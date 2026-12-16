@@ -8,7 +8,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#what-you-can-do-today"><img src="https://img.shields.io/badge/Export-1080p%20MP4%20%2B%20720p%20%2B%20GIF-394149?style=flat-square" alt="1080p MP4, 720p MP4, and Animated GIF export"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-43%20passing-246047?style=flat-square" alt="43 passing tests"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-54%20passing-246047?style=flat-square" alt="54 passing tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -90,7 +90,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS, Lucide Icons, Ope
 | --- | --- |
 | Built-in screen and mic recorder | Record screen video and mixed Web Audio microphone input directly in the browser, monitor live mic levels, and click the live preview to pin exact zoom markers. |
 | Transcript-as-editor | Transcribe recordings word by word, click words to seek, select and delete spans like text, toggle inline silence pills, and apply one-click Tighten Pacing. |
-| Automatic cleanup detection | Flag silences with breath padding, single-word and isolated multi-word fillers, and repeated false-start retakes deterministically. |
+| Automatic cleanup and fast-forward | Flag silences with breath padding, single-word and isolated multi-word fillers, and repeated false-start retakes deterministically. Choose to hard-cut pauses or fast-forward them smoothly at `2x`, `2.5x`, or `3x`, and tune the silence threshold live without re-running Whisper. |
 | OpenCV auto-zoom and Click-to-Zoom | Detect active typing and terminal regions automatically, prioritize recorded click markers, drag or resize zoom pills directly on the timeline, or click the preview stage to add manual focus points. |
 | Studio framing and live captions | Switch backdrop palettes, tune padding, corner radius, drop shadow, caption position, and target duration gauge (`60s`, `120s`, `180s`) with 50-step Undo and Redo (`Ctrl+Z` / `Ctrl+Shift+Z`). |
 | Multi-platform export | Render deterministic Studio 1080p MP4, compact Social 720p MP4, or 12fps two-pass palette Animated GIF with live progress, exact file size, and inline playback preview. |
@@ -163,7 +163,7 @@ Copy [`.env.example`](.env.example) to `.env` if you want to enable optional Fir
 Run the automated backend test suite and frontend production build check:
 
 ```powershell
-# Backend unit and end-to-end tests (43 tests covering ingest, recent projects, analyzer, auto-zoom, click-merge, sample demo, 1080p/720p MP4, and GIF export)
+# Backend unit and end-to-end tests (54 tests covering ingest, recent projects, analyzer, fast-forward spans, silence reanalysis, auto-zoom, click-merge, sample demo, 1080p/720p MP4, and GIF export)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
@@ -183,7 +183,7 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server, FFmpeg ingest, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, and 43 `pytest` tests |
+| [backend/](backend/) | FastAPI server, FFmpeg ingest, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, and 54 `pytest` tests |
 | [frontend/](frontend/) | React 18 studio UI, screen recorder modal, transcript editor, virtual-camera preview, waveform timeline, and export modal |
 | [scripts/](scripts/) | One-command development startup launchers for Windows (`dev.ps1`) and macOS/Linux (`dev.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and live UI screenshots |
