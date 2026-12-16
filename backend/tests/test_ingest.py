@@ -90,3 +90,44 @@ def test_upload_endpoint_end_to_end(tmp_path: Path) -> None:
         assert fetch.json()["projectId"] == project_id
     finally:
         shutil.rmtree(DATA_DIR / project_id, ignore_errors=True)
+
+
+def test_list_and_delete_projects(tmp_path: Path) -> None:
+    import shutil
+    from app.main import DATA_DIR
+
+    raw = tmp_path / "shelf.mp4"
+    _create_synthetic_video(raw, duration=1.5)
+
+    client = TestClient(app)
+    with raw.open("rb") as fh:
+        resp = client.post(
+            "/api/projects/upload", files={"file": ("shelf.mp4", fh, "video/mp4")}
+        )
+    assert resp.status_code == 200
+    project_id = resp.json()["projectId"]
+
+    try:
+        listed = client.get("/api/projects")
+        assert listed.status_code == 200
+        projects = listed.json()
+        assert isinstance(projects, list)
+        match = next((p for p in projects if p["projectId"] == project_id), None)
+        assert match is not None
+        assert match["filename"] == "shelf.mp4"
+        assert match["duration"] > 0
+        assert match["editedDuration"] > 0
+        assert match["cutCount"] == 0
+        assert match["zoomCount"] == 0
+        assert match["status"] == "ingested"
+        assert match["updatedAt"] > 0
+
+        deleted = client.delete(f"/api/projects/{project_id}")
+        assert deleted.status_code == 200
+        assert deleted.json() == {"deleted": project_id}
+        assert not (DATA_DIR / project_id).exists()
+
+        missing = client.delete(f"/api/projects/{project_id}")
+        assert missing.status_code == 404
+    finally:
+        shutil.rmtree(DATA_DIR / project_id, ignore_errors=True)

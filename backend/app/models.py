@@ -89,6 +89,17 @@ class ProjectEDL(BaseModel):
     errorMessage: Optional[str] = None
 
 
+class ProjectSummary(BaseModel):
+    projectId: str
+    filename: str
+    duration: float
+    editedDuration: float
+    cutCount: int
+    zoomCount: int
+    status: str
+    updatedAt: float
+
+
 ExportPreset = Literal["studio-1080p", "social-720p", "preview-gif"]
 
 

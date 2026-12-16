@@ -17,10 +17,11 @@ from .models import (
     ExportPreset,
     ExportRequest,
     ProjectEDL,
+    ProjectSummary,
     SourceMedia,
     WaveformData,
 )
-from .services.analyzer import analyze_transcript
+from .services.analyzer import analyze_transcript, compute_kept_ranges
 from .services.autozoom import detect_auto_zoom, merge_click_markers
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
@@ -193,6 +194,54 @@ def analyze_project(
         except Exception:
             pass
         raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}") from exc
+
+
+@app.get("/api/projects", response_model=list[ProjectSummary])
+def list_projects() -> list[ProjectSummary]:
+    summaries: list[ProjectSummary] = []
+    for entry in DATA_DIR.iterdir():
+        if not entry.is_dir():
+            continue
+        edl_path = entry / "edl.json"
+        if not edl_path.is_file():
+            continue
+        try:
+            edl = ProjectEDL.model_validate_json(edl_path.read_text(encoding="utf-8"))
+            updated_at = edl_path.stat().st_mtime
+            kept = compute_kept_ranges(edl.source.duration, edl.cuts)
+            edited_duration = round(sum(end - start for start, end in kept), 3)
+            summaries.append(
+                ProjectSummary(
+                    projectId=edl.projectId,
+                    filename=edl.source.filename,
+                    duration=round(edl.source.duration, 3),
+                    editedDuration=edited_duration,
+                    cutCount=len(edl.cuts),
+                    zoomCount=len(edl.zoomKeyframes),
+                    status=edl.status,
+                    updatedAt=updated_at,
+                )
+            )
+        except Exception:
+            # Skip corrupt/unreadable project folders safely.
+            continue
+    summaries.sort(key=lambda item: item.updatedAt, reverse=True)
+    return summaries[:12]
+
+
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str) -> dict:
+    proj_dir = _project_dir(project_id)
+    resolved = proj_dir.resolve()
+    if resolved.parent != DATA_DIR.resolve():
+        raise HTTPException(status_code=400, detail="Invalid project id")
+    try:
+        shutil.rmtree(proj_dir)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to delete project: {exc}"
+        ) from exc
+    return {"deleted": project_id}
 
 
 @app.get("/api/projects/{project_id}/edl", response_model=ProjectEDL)
