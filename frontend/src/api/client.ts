@@ -1,6 +1,7 @@
 import type {
   ClickMarker,
   ExportJobStatus,
+  ExportPreset,
   ProjectEDL,
 } from "../types/edl";
 
@@ -80,10 +81,17 @@ export function saveEdl(projectId: string, edl: ProjectEDL): Promise<ProjectEDL>
   );
 }
 
-export function startExport(projectId: string): Promise<ExportJobStatus> {
+export function startExport(
+  projectId: string,
+  preset: ExportPreset = "studio-1080p",
+): Promise<ExportJobStatus> {
   return request<ExportJobStatus>(
     `/api/projects/${encodeURIComponent(projectId)}/export`,
-    { method: "POST" },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preset }),
+    },
   );
 }
 

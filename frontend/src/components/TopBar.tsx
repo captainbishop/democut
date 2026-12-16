@@ -156,7 +156,7 @@ export default function TopBar({
           className="flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-950/50 transition"
         >
           <Download className="h-3.5 w-3.5" />
-          Export MP4
+          Export
         </button>
       </div>
     </header>

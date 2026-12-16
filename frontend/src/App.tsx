@@ -14,12 +14,19 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import type { ClickMarker, ProjectEDL, ZoomKeyframe } from "./types/edl";
+import type {
+  ClickMarker,
+  ExportJobStatus,
+  ExportPreset,
+  ProjectEDL,
+  ZoomKeyframe,
+} from "./types/edl";
 import {
   analyzeProject,
   checkHealth,
   loadSampleProject,
   saveEdl,
+  startExport,
   uploadRecording,
   type HealthStatus,
 } from "./api/client";
@@ -368,18 +375,29 @@ export default function App() {
     resetHistory(null);
   }, [resetHistory]);
 
-  const handleExport = useCallback(async () => {
-    const proj = projectRef.current;
-    if (!proj) return;
-    try {
-      await saveEdl(proj.projectId, proj);
-      dirtyRef.current = false;
-      setSaveState("saved");
-    } catch {
-      // Export modal surfaces backend errors with a retry action.
-    }
+  const handleExport = useCallback(() => {
     setExportOpen(true);
   }, []);
+
+  const handleStartExport = useCallback(
+    async (preset: ExportPreset): Promise<ExportJobStatus> => {
+      const proj = projectRef.current;
+      if (!proj) throw new Error("No project loaded");
+      try {
+        await saveEdl(proj.projectId, proj);
+        dirtyRef.current = false;
+        setSaveState("saved");
+      } catch (err) {
+        throw new Error(
+          err instanceof Error
+            ? `Failed to save project before export: ${err.message}`
+            : "Failed to save project before export",
+        );
+      }
+      return startExport(proj.projectId, preset);
+    },
+    [],
+  );
 
   const editedDuration = useMemo(
     () =>
@@ -580,7 +598,7 @@ export default function App() {
         onUndo={handleUndo}
         onRedo={handleRedo}
         onNewProject={handleNewProject}
-        onExport={() => void handleExport()}
+        onExport={handleExport}
       />
 
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)_300px] xl:grid-cols-[380px_minmax(0,1fr)_320px] overflow-y-auto lg:overflow-hidden">
@@ -620,8 +638,8 @@ export default function App() {
 
       <ExportModal
         open={exportOpen}
-        projectId={project.projectId}
         onClose={() => setExportOpen(false)}
+        onStartExport={handleStartExport}
       />
     </div>
   );

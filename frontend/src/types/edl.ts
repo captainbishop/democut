@@ -81,6 +81,8 @@ export interface ProjectEDL {
   errorMessage: string | null;
 }
 
+export type ExportPreset = "studio-1080p" | "social-720p" | "preview-gif";
+
 export interface ExportJobStatus {
   jobId: string;
   projectId: string;
@@ -89,4 +91,6 @@ export interface ExportJobStatus {
   message: string;
   outputUrl: string | null;
   error: string | null;
+  preset: ExportPreset;
+  fileSizeBytes: number | null;
 }
