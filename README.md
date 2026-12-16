@@ -8,7 +8,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#what-you-can-do-today"><img src="https://img.shields.io/badge/Export-1080p%20MP4%20%2B%20720p%20%2B%20GIF-394149?style=flat-square" alt="1080p MP4, 720p MP4, and Animated GIF export"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-42%20passing-246047?style=flat-square" alt="42 passing tests"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-43%20passing-246047?style=flat-square" alt="43 passing tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -163,7 +163,7 @@ Copy [`.env.example`](.env.example) to `.env` if you want to enable optional Fir
 Run the automated backend test suite and frontend production build check:
 
 ```powershell
-# Backend unit and end-to-end tests (42 tests covering ingest, analyzer, auto-zoom, click-merge, sample demo, 1080p/720p MP4, and GIF export)
+# Backend unit and end-to-end tests (43 tests covering ingest, recent projects, analyzer, auto-zoom, click-merge, sample demo, 1080p/720p MP4, and GIF export)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
@@ -183,7 +183,7 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server, FFmpeg ingest, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, and 42 `pytest` tests |
+| [backend/](backend/) | FastAPI server, FFmpeg ingest, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, and 43 `pytest` tests |
 | [frontend/](frontend/) | React 18 studio UI, screen recorder modal, transcript editor, virtual-camera preview, waveform timeline, and export modal |
 | [scripts/](scripts/) | One-command development startup launchers for Windows (`dev.ps1`) and macOS/Linux (`dev.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and live UI screenshots |
