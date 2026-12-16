@@ -8,6 +8,7 @@ interface ShortcutsModalProps {
 
 const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["Space"], label: "Play / Pause" },
+  { keys: ["Ctrl+K", "⌘K"], label: "Focus Edit with Text bar" },
   { keys: ["←", "→"], label: "Skip ±5s" },
   { keys: ["B"], label: "Toggle Original / Edited" },
   { keys: ["Z"], label: "Add zoom at playhead" },

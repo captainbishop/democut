@@ -6,7 +6,14 @@ import {
   type DragEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { AlertCircle, Loader2, Settings, Trash2, Upload } from "lucide-react";
+import {
+  AlertCircle,
+  GitBranch,
+  Loader2,
+  Settings,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import {
   deleteProject,
   listProjects,
@@ -24,6 +31,7 @@ interface HomeViewProps {
   onFileSelect: (file: File) => void;
   onOpenRecorder: () => void;
   onLoadSample: () => void;
+  onGenerateRepo: (repoUrl: string) => void;
   onOpenProject: (projectId: string) => void;
   onError: (message: string) => void;
 }
@@ -75,9 +83,11 @@ export default function HomeView({
   onFileSelect,
   onOpenRecorder,
   onLoadSample,
+  onGenerateRepo,
   onOpenProject,
   onError,
 }: HomeViewProps) {
+  const [repoUrl, setRepoUrl] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -218,8 +228,8 @@ export default function HomeView({
               Edit screen demos like text.
             </h1>
             <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-zinc-400">
-              Drop a recording or capture your screen. Cut dead air from the
-              transcript, auto-zoom active regions, and export locally.
+              Drop a recording, record your screen, or paste a GitHub repo.
+              Edit by text, auto-zoom active regions, and export locally.
             </p>
           </div>
 
@@ -294,6 +304,38 @@ export default function HomeView({
                   12s IDE clip
                 </span>
               </button>
+            </div>
+
+            <div className="border-t border-zinc-800/80 pt-3">
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const trimmed = repoUrl.trim();
+                  if (!trimmed || busy) return;
+                  onGenerateRepo(trimmed);
+                }}
+                className="flex items-center gap-2"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2 transition-colors focus-within:border-zinc-600">
+                  <GitBranch className="h-4 w-4 shrink-0 text-zinc-500" />
+                  <input
+                    type="text"
+                    value={repoUrl}
+                    disabled={busy}
+                    onChange={(event) => setRepoUrl(event.target.value)}
+                    placeholder="Paste GitHub repo URL (e.g. captainbishop/democut) or local path…"
+                    aria-label="GitHub repo URL or local path"
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy || repoUrl.trim().length === 0}
+                  className="studio-btn shrink-0 rounded-xl bg-zinc-100 px-4 py-2 text-[13px] font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Generate Demo
+                </button>
+              </form>
             </div>
 
             {pipeline && (

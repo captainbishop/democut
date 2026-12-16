@@ -459,7 +459,9 @@ export default function TimelineBar({
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();
-                onSeek(ch.time);
+                onSeek(
+                  Math.min(ch.time + 0.25, ch.time + ch.durationSec / 2),
+                );
                 onSelectChapter(ch.id);
               }}
               aria-label={`Chapter ${index + 1}: ${ch.title}`}

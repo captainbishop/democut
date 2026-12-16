@@ -589,7 +589,14 @@ export default function DirectorPanel({
                         </span>
                         <button
                           type="button"
-                          onClick={() => onSeek(ch.time)}
+                          onClick={() =>
+                            onSeek(
+                              Math.min(
+                                ch.time + 0.25,
+                                ch.time + ch.durationSec / 2,
+                              ),
+                            )
+                          }
                           title="Jump to chapter"
                           className="shrink-0 text-[11px] font-medium tabular-nums text-zinc-200 hover:text-zinc-50 transition"
                         >

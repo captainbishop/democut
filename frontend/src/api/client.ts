@@ -1,10 +1,12 @@
 import {
   normalizeProjectEdl,
   type ClickMarker,
+  type CommandResponse,
   type ExportJobStatus,
   type ExportPreset,
   type ProjectEDL,
   type ProjectSummary,
+  type VideoStyle,
 } from "../types/edl";
 
 export type { ProjectSummary };
@@ -79,6 +81,41 @@ export function loadSampleProject(): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/sample", {
     method: "POST",
   }).then(normalizeProjectEdl);
+}
+
+export function generateRepoDemo(
+  repoUrl: string,
+  backdrop?: VideoStyle["backdrop"],
+): Promise<ProjectEDL> {
+  return request<ProjectEDL>("/api/projects/from-repo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      repoUrl,
+      ...(backdrop ? { backdrop } : {}),
+    }),
+  }).then(normalizeProjectEdl);
+}
+
+export function runDirectorCommand(
+  projectId: string,
+  instruction: string,
+  useFireworks?: boolean,
+): Promise<CommandResponse> {
+  return request<CommandResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/command`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        instruction,
+        ...(useFireworks !== undefined ? { useFireworks } : {}),
+      }),
+    },
+  ).then((response) => ({
+    ...response,
+    edl: normalizeProjectEdl(response.edl),
+  }));
 }
 
 export function analyzeProject(

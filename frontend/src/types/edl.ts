@@ -122,6 +122,18 @@ export interface ProjectEDL {
   errorMessage: string | null;
 }
 
+export interface CommandAction {
+  tool: string;
+  summary: string;
+}
+
+export interface CommandResponse {
+  edl: ProjectEDL;
+  actions: CommandAction[];
+  engine: "fireworks" | "local";
+  message: string;
+}
+
 export interface ProjectSummary {
   projectId: string;
   filename: string;

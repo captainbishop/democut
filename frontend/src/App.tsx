@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ChapterMarker,
   ClickMarker,
+  CommandResponse,
   ExportJobStatus,
   ExportPreset,
   ProjectEDL,
@@ -10,9 +11,11 @@ import type {
 import {
   analyzeProject,
   checkHealth,
+  generateRepoDemo,
   loadSampleProject,
   openProject,
   reanalyzeSilences,
+  runDirectorCommand,
   saveEdl,
   startExport,
   uploadRecording,
@@ -29,6 +32,7 @@ import TopBar, { type SaveState } from "./components/TopBar";
 import TranscriptEditor from "./components/TranscriptEditor";
 import PreviewStage from "./components/PreviewStage";
 import DirectorPanel, { type DirectorTab } from "./components/DirectorPanel";
+import CommandBar from "./components/CommandBar";
 import TimelineBar from "./components/TimelineBar";
 import ExportModal from "./components/ExportModal";
 import RecordModal from "./components/RecordModal";
@@ -502,6 +506,54 @@ export default function App() {
     }
   }, [resetHistory, useFireworks]);
 
+  const handleGenerateRepo = useCallback(
+    async (repoUrl: string) => {
+      setError(null);
+      dirtyRef.current = false;
+      setSaveState("saved");
+      try {
+        setPipeline(
+          "Inspecting repository, synthesizing voiceover, and rendering walkthrough…",
+        );
+        const edl = await generateRepoDemo(repoUrl);
+        if (edl.status === "error") {
+          throw new Error(edl.errorMessage || "Repo demo generation failed");
+        }
+        setCurrentTime(0);
+        setIsPlaying(false);
+        setSelectedZoomId(null);
+        setBypassEdits(false);
+        setDirectorTab("frame");
+        resetHistory(edl);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to generate repo demo",
+        );
+      } finally {
+        setPipeline(null);
+      }
+    },
+    [resetHistory],
+  );
+
+  const handleRunCommand = useCallback(
+    async (instruction: string): Promise<CommandResponse | null> => {
+      const proj = projectRef.current;
+      if (!proj) return null;
+      const response = await runDirectorCommand(
+        proj.projectId,
+        instruction,
+        useFireworks,
+      );
+      if (response.actions.length > 0) {
+        markDirty();
+        commitEdl(response.edl);
+      }
+      return response;
+    },
+    [commitEdl, markDirty, useFireworks],
+  );
+
   const handleOpenProject = useCallback(
     async (projectId: string) => {
       setError(null);
@@ -635,6 +687,7 @@ export default function App() {
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}
+          onGenerateRepo={(repoUrl) => void handleGenerateRepo(repoUrl)}
           onOpenProject={(projectId) => void handleOpenProject(projectId)}
           onError={setError}
         />
@@ -696,6 +749,8 @@ export default function App() {
           onAddChapterAtPlayhead={handleAddChapterAtPlayhead}
         />
       </div>
+
+      <CommandBar onRun={handleRunCommand} onUndo={handleUndo} />
 
       <TimelineBar
         project={project}

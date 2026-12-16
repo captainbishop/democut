@@ -1,0 +1,191 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import { Check, Loader2, Sparkles, X } from "lucide-react";
+import type { CommandResponse } from "../types/edl";
+
+interface CommandBarProps {
+  onRun: (instruction: string) => Promise<CommandResponse | null>;
+  onUndo: () => void;
+}
+
+const QUICK_COMMANDS = [
+  "Fast-forward pauses at 2.5x",
+  "Switch to emerald, 16:10, captions top",
+  "Tighten pacing & zoom 2x",
+] as const;
+
+interface Receipt {
+  actions: CommandResponse["actions"];
+  engine: CommandResponse["engine"];
+  message: string;
+  error?: boolean;
+}
+
+export default function CommandBar({ onRun, onUndo }: CommandBarProps) {
+  const [instruction, setInstruction] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Global Ctrl+K / Cmd+K focuses the command bar from anywhere in Studio.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.select();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  async function execute(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || running) return;
+    setRunning(true);
+    setReceipt(null);
+    try {
+      const response = await onRun(trimmed);
+      if (response) {
+        setReceipt({
+          actions: response.actions,
+          engine: response.engine,
+          message: response.message,
+        });
+        setInstruction("");
+      }
+    } catch (err) {
+      setReceipt({
+        actions: [],
+        engine: "local",
+        message: err instanceof Error ? err.message : "Command failed",
+        error: true,
+      });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void execute(instruction);
+  }
+
+  function handleInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setInstruction("");
+      event.currentTarget.blur();
+    }
+  }
+
+  const showQuick = focused && instruction.length === 0 && !running && !receipt;
+
+  return (
+    <div className="relative shrink-0 border-t border-zinc-900 bg-[#0a0a0d] px-4 py-2">
+      {showQuick && (
+        <div className="popover-in absolute bottom-[calc(100%+6px)] left-4 z-30 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#0c0c0f] p-1.5 shadow-xl shadow-black/60">
+          {QUICK_COMMANDS.map((command) => (
+            <button
+              key={command}
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setInstruction(command);
+                void execute(command);
+              }}
+              className="studio-btn rounded-md border border-zinc-800 bg-zinc-900/60 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
+            >
+              {command}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {receipt && (
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+          {receipt.actions.map((action, index) => (
+            <span
+              key={`${action.tool}-${index}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-zinc-300"
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+              {action.summary}
+            </span>
+          ))}
+          {receipt.actions.length === 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300/90">
+              <Check className="h-3 w-3 shrink-0 opacity-60" />
+              {receipt.message}
+            </span>
+          )}
+          {receipt.actions.length > 0 && (
+            <>
+              <span className="inline-flex items-center rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
+                {receipt.engine === "fireworks" ? "Fireworks" : "Local"}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onUndo();
+                  setReceipt(null);
+                }}
+                className="studio-btn rounded-full px-1.5 py-0.5 text-[11px] font-medium text-zinc-400 underline decoration-zinc-700 underline-offset-2 hover:text-zinc-100"
+              >
+                Undo
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label="Dismiss action receipt"
+            onClick={() => setReceipt(null)}
+            className="studio-btn ml-auto flex h-5 w-5 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit}
+        className="flex items-center gap-2 rounded-lg border border-zinc-900 bg-[#0c0c0f] px-2.5 py-1.5 transition-colors focus-within:border-zinc-700"
+      >
+        <Sparkles className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={instruction}
+          disabled={running}
+          onChange={(event) => setInstruction(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={handleInputKeyDown}
+          placeholder="Edit with text… e.g. Switch to emerald, fast-forward pauses at 2.5x, zoom 2x on code, add chapter Live Demo at 0:04"
+          aria-label="Edit with text"
+          className="min-w-0 flex-1 bg-transparent text-[12.5px] text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
+        />
+        <kbd className="hidden shrink-0 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 sm:inline">
+          ⌘K
+        </kbd>
+        <button
+          type="submit"
+          disabled={instruction.trim().length === 0 || running}
+          className="studio-btn flex shrink-0 items-center gap-1.5 rounded-md bg-zinc-100 px-2.5 py-1 text-[11.5px] font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {running && <Loader2 className="h-3 w-3 animate-spin" />}
+          Apply
+        </button>
+      </form>
+    </div>
+  );
+}
