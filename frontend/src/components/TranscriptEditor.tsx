@@ -69,6 +69,8 @@ export default function TranscriptEditor({
   const [query, setQuery] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const silenceMode = project.style.silenceMode ?? "cut";
+  const silenceSpeed = project.style.silenceSpeed ?? 2.5;
 
   const sortedWords = useMemo(
     () => project.words.slice().sort((a, b) => a.start - b.start),
@@ -215,16 +217,31 @@ export default function TranscriptEditor({
 
   function renderSilencePill(cut: CutSegment) {
     const duration = Math.max(0, cut.end - cut.start);
+    const speedup = silenceMode === "speedup";
     return (
       <button
         key={cut.id}
         type="button"
         onClick={() => toggleSingleCut(cut)}
-        title="Click to restore this pause"
-        className="studio-btn inline-flex items-center gap-1 mx-1 mb-0.5 px-1.5 py-0.5 rounded-md border border-zinc-800 bg-zinc-900/70 text-zinc-400 text-[11px] font-medium hover:border-zinc-600 hover:text-zinc-200 transition-colors align-middle"
+        title={
+          speedup
+            ? `Click to play this pause at normal speed`
+            : "Click to restore this pause"
+        }
+        className={`studio-btn inline-flex items-center gap-1 mx-1 mb-0.5 px-1.5 py-0.5 rounded-md border text-[11px] font-medium transition-colors align-middle ${
+          speedup
+            ? "border-amber-400/25 bg-amber-500/10 text-amber-200/80 hover:border-amber-400/50 hover:text-amber-100"
+            : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
+        }`}
       >
-        <span className="h-1.5 w-1.5 rounded-full bg-sky-400/80" />
-        [{duration.toFixed(1)}s pause]
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            speedup ? "bg-amber-400/80" : "bg-sky-400/80"
+          }`}
+        />
+        {speedup
+          ? `[${duration.toFixed(1)}s → ${silenceSpeed}×]`
+          : `[${duration.toFixed(1)}s pause]`}
       </button>
     );
   }

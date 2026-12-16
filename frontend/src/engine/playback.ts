@@ -50,10 +50,147 @@ export function computeKeptRanges(
     .filter(([start, end]) => end - start >= minSegmentSec);
 }
 
-/** Total duration of the edit after removing enabled cuts. */
-export function computeEditedDuration(duration: number, cuts: CutSegment[]): number {
-  return computeKeptRanges(duration, cuts).reduce(
-    (total, [start, end]) => total + (end - start),
+export interface PlaybackSpan {
+  start: number;
+  end: number;
+  speed: number;
+  muted: boolean;
+}
+
+function mergeIntervals(
+  intervals: Array<[number, number]>,
+): Array<[number, number]> {
+  const merged: Array<[number, number]> = [];
+  for (const [start, end] of intervals.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    if (merged.length > 0 && start <= merged[merged.length - 1][1]) {
+      const last = merged[merged.length - 1];
+      merged[merged.length - 1] = [last[0], Math.max(last[1], end)];
+    } else {
+      merged.push([start, end]);
+    }
+  }
+  return merged;
+}
+
+/**
+ * Compute playback spans honoring the silence handling mode.
+ * Mirrors backend/app/services/analyzer.py::compute_playback_spans 1:1.
+ *
+ * In `cut` mode every enabled cut is removed. In `speedup` mode silence cuts
+ * are kept as muted spans played at `silenceSpeed`, while all other cuts
+ * remain hard cuts. Hard cuts take precedence where they overlap silence.
+ */
+export function computePlaybackSpans(
+  duration: number,
+  cuts: CutSegment[],
+  silenceMode: "cut" | "speedup" = "cut",
+  silenceSpeed = 2.5,
+  minSegmentSec = 0.05,
+): PlaybackSpan[] {
+  if (duration <= 0) return [];
+
+  if (silenceMode !== "speedup") {
+    return computeKeptRanges(duration, cuts, minSegmentSec).map(
+      ([start, end]) => ({ start, end, speed: 1, muted: false }),
+    );
+  }
+
+  const speed = Math.max(1, silenceSpeed);
+  const hardIntervals: Array<[number, number]> = [];
+  const silenceIntervals: Array<[number, number]> = [];
+  for (const cut of cuts) {
+    if (!cut.enabled) continue;
+    const start = Math.max(0, Math.min(cut.start, duration));
+    const end = Math.max(0, Math.min(cut.end, duration));
+    if (end <= start) continue;
+    if (cut.reason === "silence") silenceIntervals.push([start, end]);
+    else hardIntervals.push([start, end]);
+  }
+
+  const hardMerged = mergeIntervals(hardIntervals);
+  const silenceMerged = mergeIntervals(silenceIntervals);
+
+  const kept: Array<[number, number]> = [];
+  let cursor = 0;
+  for (const [start, end] of hardMerged) {
+    if (start > cursor) kept.push([cursor, start]);
+    cursor = Math.max(cursor, end);
+  }
+  if (cursor < duration) kept.push([cursor, duration]);
+  const filteredKept = kept
+    .map(([start, end]) => [round3(start), round3(end)] as [number, number])
+    .filter(([start, end]) => end - start >= minSegmentSec);
+
+  const spans: PlaybackSpan[] = [];
+  for (const [keepStart, keepEnd] of filteredKept) {
+    let spanCursor = keepStart;
+    for (const [silStart, silEnd] of silenceMerged) {
+      if (silEnd <= spanCursor || silStart >= keepEnd) continue;
+      const overlapStart = Math.max(silStart, spanCursor);
+      const overlapEnd = Math.min(silEnd, keepEnd);
+      if (overlapStart - spanCursor >= minSegmentSec) {
+        spans.push({
+          start: round3(spanCursor),
+          end: round3(overlapStart),
+          speed: 1,
+          muted: false,
+        });
+      }
+      if (overlapEnd - overlapStart >= minSegmentSec) {
+        spans.push({
+          start: round3(overlapStart),
+          end: round3(overlapEnd),
+          speed,
+          muted: true,
+        });
+      }
+      spanCursor = Math.max(spanCursor, overlapEnd);
+    }
+    if (keepEnd - spanCursor >= minSegmentSec) {
+      spans.push({
+        start: round3(spanCursor),
+        end: round3(keepEnd),
+        speed: 1,
+        muted: false,
+      });
+    }
+  }
+  return spans;
+}
+
+/** Return the span covering source time `t`, if any. */
+export function findActiveSpan(
+  t: number,
+  spans: PlaybackSpan[],
+): PlaybackSpan | null {
+  for (const span of spans) {
+    if (t >= span.start && t < span.end) return span;
+  }
+  const last = spans[spans.length - 1];
+  if (last && t === last.end) return last;
+  return null;
+}
+
+/** Return the start of the next span strictly after `t`, if any. */
+export function findNextSpanStart(
+  t: number,
+  spans: PlaybackSpan[],
+): number | null {
+  for (const span of spans) {
+    if (span.start > t) return span.start;
+  }
+  return null;
+}
+
+/** Total duration of the edit, honoring cut vs. fast-forward silence modes. */
+export function computeEditedDuration(
+  duration: number,
+  cuts: CutSegment[],
+  silenceMode: "cut" | "speedup" = "cut",
+  silenceSpeed = 2.5,
+): number {
+  return computePlaybackSpans(duration, cuts, silenceMode, silenceSpeed).reduce(
+    (total, span) => total + (span.end - span.start) / Math.max(1, span.speed),
     0,
   );
 }
@@ -74,18 +211,25 @@ export function findNextKeptTime(
   return null;
 }
 
-/** Map a raw source timestamp to its position in the edited timeline. */
+/**
+ * Map a raw source timestamp to its position in the edited timeline.
+ * Accepts either `PlaybackSpan[]` (speed-aware) or legacy kept ranges.
+ */
 export function sourceToEditedTime(
   sourceT: number,
-  keptRanges: Array<[number, number]>,
+  spans: PlaybackSpan[] | Array<[number, number]>,
 ): number {
   let edited = 0;
-  for (const [start, end] of keptRanges) {
+  for (const span of spans) {
+    const isTuple = Array.isArray(span);
+    const start = isTuple ? span[0] : span.start;
+    const end = isTuple ? span[1] : span.end;
+    const speed = isTuple ? 1 : Math.max(1, span.speed);
     if (sourceT <= start) break;
     if (sourceT >= end) {
-      edited += end - start;
+      edited += (end - start) / speed;
     } else {
-      edited += sourceT - start;
+      edited += (sourceT - start) / speed;
       break;
     }
   }
@@ -271,7 +415,9 @@ export function tightenCuts(edl: ProjectEDL): ProjectEDL {
   const words = syncWordsWithCuts(edl.words, cuts);
   const duration = edl.source.duration;
   const target = edl.style.targetDurationSec;
-  let edited = computeEditedDuration(duration, cuts);
+  const silenceMode = edl.style.silenceMode ?? "cut";
+  const silenceSpeed = edl.style.silenceSpeed ?? 2.5;
+  let edited = computeEditedDuration(duration, cuts, silenceMode, silenceSpeed);
   if (edited <= target) {
     return { ...edl, cuts, words };
   }
@@ -318,7 +464,12 @@ export function tightenCuts(edl: ProjectEDL): ProjectEDL {
         enabled: true,
       },
     ];
-    const nextEdited = computeEditedDuration(duration, trial);
+    const nextEdited = computeEditedDuration(
+      duration,
+      trial,
+      silenceMode,
+      silenceSpeed,
+    );
     if (nextEdited < edited - 0.01) {
       cuts = trial.sort((a, b) => a.start - b.start);
       edited = nextEdited;

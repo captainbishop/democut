@@ -1,9 +1,10 @@
-import type {
-  ClickMarker,
-  ExportJobStatus,
-  ExportPreset,
-  ProjectEDL,
-  ProjectSummary,
+import {
+  normalizeProjectEdl,
+  type ClickMarker,
+  type ExportJobStatus,
+  type ExportPreset,
+  type ProjectEDL,
+  type ProjectSummary,
 } from "../types/edl";
 
 export type { ProjectSummary };
@@ -53,7 +54,7 @@ export function listProjects(): Promise<ProjectSummary[]> {
 export function openProject(projectId: string): Promise<ProjectEDL> {
   return request<ProjectEDL>(
     `/api/projects/${encodeURIComponent(projectId)}/edl`,
-  );
+  ).then(normalizeProjectEdl);
 }
 
 export function deleteProject(
@@ -71,11 +72,13 @@ export function uploadRecording(file: File): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/upload", {
     method: "POST",
     body: form,
-  });
+  }).then(normalizeProjectEdl);
 }
 
 export function loadSampleProject(): Promise<ProjectEDL> {
-  return request<ProjectEDL>("/api/projects/sample", { method: "POST" });
+  return request<ProjectEDL>("/api/projects/sample", {
+    method: "POST",
+  }).then(normalizeProjectEdl);
 }
 
 export function analyzeProject(
@@ -89,7 +92,7 @@ export function analyzeProject(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(opts),
     },
-  );
+  ).then(normalizeProjectEdl);
 }
 
 export function saveEdl(projectId: string, edl: ProjectEDL): Promise<ProjectEDL> {
@@ -100,7 +103,21 @@ export function saveEdl(projectId: string, edl: ProjectEDL): Promise<ProjectEDL>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(edl),
     },
-  );
+  ).then(normalizeProjectEdl);
+}
+
+export function reanalyzeSilences(
+  projectId: string,
+  silenceThreshold: number,
+): Promise<ProjectEDL> {
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/reanalyze-silences`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ silenceThreshold }),
+    },
+  ).then(normalizeProjectEdl);
 }
 
 export function startExport(

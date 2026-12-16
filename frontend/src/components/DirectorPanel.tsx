@@ -17,6 +17,7 @@ interface DirectorPanelProps {
   onSelectZoom: (id: string) => void;
   onSeek: (t: number) => void;
   onUpdate: (updater: (edl: ProjectEDL) => ProjectEDL) => void;
+  onSilenceThresholdChange: (silenceThreshold: number) => void;
   onAddZoomAtPlayhead: () => void;
 }
 
@@ -32,6 +33,11 @@ const BACKDROPS: Array<{
 
 const ASPECT_RATIOS: VideoStyle["aspectRatio"][] = ["16:9", "16:10", "4:3"];
 const TARGET_PRESETS = [60, 120, 180];
+const SILENCE_SPEEDS = [2, 2.5, 3];
+const SILENCE_MODES: Array<{ key: VideoStyle["silenceMode"]; label: string }> = [
+  { key: "cut", label: "Cut" },
+  { key: "speedup", label: "Fast-Forward" },
+];
 
 function ToggleSwitch({
   checked,
@@ -73,10 +79,14 @@ export default function DirectorPanel({
   onSelectZoom,
   onSeek,
   onUpdate,
+  onSilenceThresholdChange,
   onAddZoomAtPlayhead,
 }: DirectorPanelProps) {
   const style = project.style;
   const captions = style.captions;
+  const silenceMode = style.silenceMode ?? "cut";
+  const silenceSpeed = style.silenceSpeed ?? 2.5;
+  const silenceThreshold = style.silenceThreshold ?? 0.6;
 
   function updateStyle(patch: Partial<VideoStyle>) {
     onUpdate((edl) => ({ ...edl, style: { ...edl.style, ...patch } }));
@@ -318,6 +328,72 @@ export default function DirectorPanel({
                 })}
               </div>
             </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] text-zinc-400">Pauses</span>
+              <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5">
+                {SILENCE_MODES.map((mode) => {
+                  const active = silenceMode === mode.key;
+                  return (
+                    <button
+                      key={mode.key}
+                      type="button"
+                      onClick={() => updateStyle({ silenceMode: mode.key })}
+                      aria-pressed={active}
+                      className={`studio-btn rounded-md py-1.5 text-[11px] font-medium transition-colors ${
+                        active
+                          ? "bg-zinc-800 text-zinc-50"
+                          : "text-zinc-500 hover:text-zinc-200"
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {silenceMode === "speedup" ? (
+                <div className="grid grid-cols-3 gap-1.5 pt-1">
+                  {SILENCE_SPEEDS.map((speed) => {
+                    const active = Math.abs(silenceSpeed - speed) < 0.01;
+                    return (
+                      <button
+                        key={speed}
+                        type="button"
+                        onClick={() => updateStyle({ silenceSpeed: speed })}
+                        aria-pressed={active}
+                        className={`studio-btn rounded-lg border py-1.5 text-[11px] font-medium tabular-nums transition-colors ${
+                          active
+                            ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                            : "border-zinc-800/80 bg-zinc-900/30 text-zinc-500 hover:border-zinc-700 hover:text-zinc-200"
+                        }`}
+                      >
+                        {speed}×
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+
+            <label className="block space-y-1.5">
+              <span className="flex items-center justify-between text-[11px] text-zinc-400">
+                Silence threshold
+                <span className="tabular-nums text-zinc-500">
+                  {clamp(silenceThreshold, 0.3, 1.5).toFixed(1)}s
+                </span>
+              </span>
+              <input
+                type="range"
+                min={0.3}
+                max={1.5}
+                step={0.1}
+                value={clamp(silenceThreshold, 0.3, 1.5)}
+                onChange={(event) =>
+                  onSilenceThresholdChange(Number(event.target.value))
+                }
+                className="w-full"
+              />
+            </label>
           </section>
         ) : (
           <section className="space-y-3">

@@ -21,7 +21,8 @@ import {
 import type { ProjectEDL } from "../types/edl";
 import { BACKDROP_GRADIENTS, evaluateCamera } from "../engine/camera";
 import {
-  computeKeptRanges,
+  computePlaybackSpans,
+  findActiveSpan,
   findNextKeptTime,
   getCaptionChunk,
   sourceToEditedTime,
@@ -71,13 +72,31 @@ export default function PreviewStage({
   const lastReportedTimeRef = useRef(-1);
   const lastScaleRef = useRef(1);
 
-  const keptRanges = useMemo(
-    () => computeKeptRanges(project.source.duration, project.cuts),
-    [project.source.duration, project.cuts],
+  const style = project.style;
+  const silenceMode = style.silenceMode ?? "cut";
+  const silenceSpeed = style.silenceSpeed ?? 2.5;
+  const spans = useMemo(
+    () =>
+      computePlaybackSpans(
+        project.source.duration,
+        project.cuts,
+        silenceMode,
+        silenceSpeed,
+      ),
+    [project.source.duration, project.cuts, silenceMode, silenceSpeed],
+  );
+  const spanRanges = useMemo(
+    () => spans.map((span) => [span.start, span.end] as [number, number]),
+    [spans],
   );
   const editedDuration = useMemo(
-    () => keptRanges.reduce((total, [start, end]) => total + (end - start), 0),
-    [keptRanges],
+    () =>
+      spans.reduce(
+        (total, span) =>
+          total + (span.end - span.start) / Math.max(1, span.speed),
+        0,
+      ),
+    [spans],
   );
 
   const captionChunk = useMemo(
@@ -85,15 +104,28 @@ export default function PreviewStage({
     [currentTime, project.words],
   );
 
+  const activeSpan = useMemo(
+    () => (bypassEdits ? null : findActiveSpan(currentTime, spans)),
+    [bypassEdits, currentTime, spans],
+  );
+  const fastForwarding =
+    !bypassEdits && activeSpan !== null && activeSpan.speed > 1;
+
   // Latest-value refs for the 60fps loop.
   const projectRef = useRef(project);
-  const keptRangesRef = useRef(keptRanges);
+  const spanRangesRef = useRef(spanRanges);
+  const spansRef = useRef(spans);
   const bypassRef = useRef(bypassEdits);
+  const mutedRef = useRef(muted);
+  const baseSpeedRef = useRef(PLAYBACK_SPEEDS[speedIndex]);
   const onTimeUpdateRef = useRef(onTimeUpdate);
   const onPlayingChangeRef = useRef(onPlayingChange);
   projectRef.current = project;
-  keptRangesRef.current = keptRanges;
+  spanRangesRef.current = spanRanges;
+  spansRef.current = spans;
   bypassRef.current = bypassEdits;
+  mutedRef.current = muted;
+  baseSpeedRef.current = PLAYBACK_SPEEDS[speedIndex];
   onTimeUpdateRef.current = onTimeUpdate;
   onPlayingChangeRef.current = onPlayingChange;
 
@@ -128,12 +160,6 @@ export default function PreviewStage({
     };
   }, [videoRef]);
 
-  // Keep the element's playbackRate synced to the transport speed button.
-  useEffect(() => {
-    const video = videoRef.current;
-    if (video) video.playbackRate = PLAYBACK_SPEEDS[speedIndex];
-  }, [speedIndex, videoRef]);
-
   // Reset reported time when project changes.
   useEffect(() => {
     lastReportedTimeRef.current = -1;
@@ -149,9 +175,26 @@ export default function PreviewStage({
       const video = videoRef.current;
       if (video) {
         const proj = projectRef.current;
-        const kept = keptRangesRef.current;
+        const kept = spanRangesRef.current;
         const bypass = bypassRef.current;
         let t = video.currentTime;
+
+        // Apply fast-forward rate + mute for the active span (Edited mode only).
+        const active = bypass ? null : findActiveSpan(t, spansRef.current);
+        const isFastForward = active !== null && active.speed > 1;
+        const desiredRate = isFastForward
+          ? baseSpeedRef.current * active.speed
+          : baseSpeedRef.current;
+        const desiredMuted =
+          mutedRef.current || (isFastForward && active.muted);
+        if (Math.abs(video.playbackRate - desiredRate) > 0.001) {
+          try {
+            video.playbackRate = desiredRate;
+          } catch {
+            // Ignore unsupported playbackRate values.
+          }
+        }
+        if (video.muted !== desiredMuted) video.muted = desiredMuted;
 
         if (!bypass && proj && !video.paused && !video.ended && kept.length > 0) {
           const lastEnd = kept[kept.length - 1][1];
@@ -204,7 +247,6 @@ export default function PreviewStage({
     return () => cancelAnimationFrame(raf);
   }, [videoRef]);
 
-  const style = project.style;
   const ratio =
     style.aspectRatio === "16:9"
       ? 16 / 9
@@ -271,7 +313,7 @@ export default function PreviewStage({
     style.captions.position === "top" ? "top-3" : "bottom-3";
   const displayTime = bypassEdits
     ? clamp(currentTime, 0, project.source.duration)
-    : clamp(sourceToEditedTime(currentTime, keptRanges), 0, editedDuration);
+    : clamp(sourceToEditedTime(currentTime, spans), 0, editedDuration);
   const displayTotal = bypassEdits ? project.source.duration : editedDuration;
   const speed = PLAYBACK_SPEEDS[speedIndex];
 
@@ -320,6 +362,13 @@ export default function PreviewStage({
               </div>
             )}
 
+            {fastForwarding && (
+              <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 rounded-md border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-amber-200 backdrop-blur-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                {silenceSpeed}× Fast-Forward
+              </div>
+            )}
+
             {flash && (
               <div
                 className="absolute pointer-events-none z-10 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-indigo-300 bg-indigo-400/20 animate-ping"
@@ -329,6 +378,7 @@ export default function PreviewStage({
 
             {!bypassEdits &&
               style.captions.enabled &&
+              !(activeSpan !== null && activeSpan.speed > 1 && activeSpan.muted) &&
               captionChunk.words.length > 0 && (
                 <div
                   className={`absolute inset-x-0 z-10 flex justify-center px-3 pointer-events-none ${captionPositionClass}`}

@@ -65,9 +65,17 @@ export default function TimelineBar({
   } | null>(null);
 
   const duration = Math.max(0.001, project.source.duration);
+  const silenceMode = project.style.silenceMode ?? "cut";
+  const silenceSpeed = project.style.silenceSpeed ?? 2.5;
   const editedDuration = useMemo(
-    () => computeEditedDuration(project.source.duration, project.cuts),
-    [project.source.duration, project.cuts],
+    () =>
+      computeEditedDuration(
+        project.source.duration,
+        project.cuts,
+        silenceMode,
+        silenceSpeed,
+      ),
+    [project.source.duration, project.cuts, silenceMode, silenceSpeed],
   );
 
   const peaks = useMemo(() => {
@@ -320,11 +328,21 @@ export default function TimelineBar({
           .map((cut) => {
             const left = clamp(cut.start / duration, 0, 1) * 100;
             const width = clamp((cut.end - cut.start) / duration, 0, 1) * 100;
+            const fastForward =
+              silenceMode === "speedup" && cut.reason === "silence";
             return (
               <div
                 key={cut.id}
-                title={`${cut.reason} cut · ${(cut.end - cut.start).toFixed(1)}s`}
-                className="absolute top-0 bottom-0 bg-rose-500/20 border-x border-rose-400/30 pointer-events-none"
+                title={
+                  fastForward
+                    ? `${cut.reason} ${silenceSpeed}× · ${(cut.end - cut.start).toFixed(1)}s`
+                    : `${cut.reason} cut · ${(cut.end - cut.start).toFixed(1)}s`
+                }
+                className={`absolute top-0 bottom-0 pointer-events-none border-x ${
+                  fastForward
+                    ? "bg-amber-400/20 border-amber-400/40"
+                    : "bg-rose-500/20 border-rose-400/30"
+                }`}
                 style={{ left: `${left}%`, width: `${Math.max(width, 0.15)}%` }}
               />
             );

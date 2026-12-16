@@ -62,6 +62,37 @@ export interface VideoStyle {
   backdrop: "midnight-indigo" | "ember-slate" | "emerald-dusk" | "clean-dark";
   captions: CaptionStyle;
   targetDurationSec: number;
+  silenceMode: "cut" | "speedup";
+  silenceSpeed: number;
+  silenceThreshold: number;
+}
+
+export const DEFAULT_SILENCE_MODE: VideoStyle["silenceMode"] = "cut";
+export const DEFAULT_SILENCE_SPEED = 2.5;
+export const DEFAULT_SILENCE_THRESHOLD = 0.6;
+
+/**
+ * Fill in newer style fields with safe defaults for EDLs saved by older
+ * backend versions that predate Smart Fast-Forward.
+ */
+export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
+  const style = edl.style ?? ({} as Partial<VideoStyle>);
+  return {
+    ...edl,
+    style: {
+      ...(style as VideoStyle),
+      silenceMode:
+        style.silenceMode === "speedup" ? "speedup" : DEFAULT_SILENCE_MODE,
+      silenceSpeed:
+        typeof style.silenceSpeed === "number"
+          ? style.silenceSpeed
+          : DEFAULT_SILENCE_SPEED,
+      silenceThreshold:
+        typeof style.silenceThreshold === "number"
+          ? style.silenceThreshold
+          : DEFAULT_SILENCE_THRESHOLD,
+    },
+  };
 }
 
 export interface WaveformData {

@@ -11,6 +11,7 @@ import {
   checkHealth,
   loadSampleProject,
   openProject,
+  reanalyzeSilences,
   saveEdl,
   startExport,
   uploadRecording,
@@ -18,7 +19,7 @@ import {
 } from "./api/client";
 import {
   computeEditedDuration,
-  computeKeptRanges,
+  computePlaybackSpans,
   findNextKeptTime,
 } from "./engine/playback";
 import useEdlHistory from "./hooks/useEdlHistory";
@@ -62,8 +63,18 @@ export default function App() {
   const dirtyRef = useRef(false);
   const projectRef = useRef<ProjectEDL | null>(null);
   const bypassRef = useRef(false);
+  const reanalyzeTimerRef = useRef<number | null>(null);
+  const reanalyzeSeqRef = useRef(0);
   projectRef.current = project;
   bypassRef.current = bypassEdits;
+
+  useEffect(() => {
+    return () => {
+      if (reanalyzeTimerRef.current !== null) {
+        window.clearTimeout(reanalyzeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     checkHealth()
@@ -106,10 +117,18 @@ export default function App() {
     const duration = proj.source.duration;
     let target = Math.max(0, Math.min(duration, t));
     if (!bypassRef.current) {
-      const kept = computeKeptRanges(duration, proj.cuts);
-      if (kept.length > 0) {
-        const next = findNextKeptTime(target, kept);
-        target = next === null ? kept[kept.length - 1][1] : next;
+      const spans = computePlaybackSpans(
+        duration,
+        proj.cuts,
+        proj.style.silenceMode ?? "cut",
+        proj.style.silenceSpeed ?? 2.5,
+      );
+      const ranges = spans.map(
+        (span) => [span.start, span.end] as [number, number],
+      );
+      if (ranges.length > 0) {
+        const next = findNextKeptTime(target, ranges);
+        target = next === null ? ranges[ranges.length - 1][1] : next;
       }
     }
     try {
@@ -133,15 +152,23 @@ export default function App() {
         seekTo(0);
       }
     } else {
-      const kept = computeKeptRanges(proj.source.duration, proj.cuts);
-      if (kept.length > 0) {
-        const lastEnd = kept[kept.length - 1][1];
+      const spans = computePlaybackSpans(
+        proj.source.duration,
+        proj.cuts,
+        proj.style.silenceMode ?? "cut",
+        proj.style.silenceSpeed ?? 2.5,
+      );
+      const ranges = spans.map(
+        (span) => [span.start, span.end] as [number, number],
+      );
+      if (ranges.length > 0) {
+        const lastEnd = ranges[ranges.length - 1][1];
         const t = video.currentTime;
         if (t >= lastEnd - 0.03) {
-          seekTo(kept[0][0]);
+          seekTo(ranges[0][0]);
         } else {
-          const next = findNextKeptTime(t, kept);
-          if (next === null) seekTo(kept[0][0]);
+          const next = findNextKeptTime(t, ranges);
+          if (next === null) seekTo(ranges[0][0]);
           else if (next > t + 0.002) seekTo(next);
         }
       }
@@ -505,10 +532,55 @@ export default function App() {
     [],
   );
 
+  const handleSilenceThresholdChange = useCallback(
+    (silenceThreshold: number) => {
+      // Optimistically reflect the slider value for instant feedback.
+      previewEdl((edl) => ({
+        ...edl,
+        style: { ...edl.style, silenceThreshold },
+      }));
+      if (reanalyzeTimerRef.current !== null) {
+        window.clearTimeout(reanalyzeTimerRef.current);
+      }
+      reanalyzeTimerRef.current = window.setTimeout(async () => {
+        reanalyzeTimerRef.current = null;
+        const proj = projectRef.current;
+        if (!proj) return;
+        const seq = (reanalyzeSeqRef.current += 1);
+        try {
+          const updated = await reanalyzeSilences(
+            proj.projectId,
+            silenceThreshold,
+          );
+          if (seq !== reanalyzeSeqRef.current) return;
+          previewEdl((edl) => ({
+            ...edl,
+            words: updated.words,
+            cuts: updated.cuts,
+            style: {
+              ...edl.style,
+              silenceThreshold: updated.style.silenceThreshold,
+            },
+          }));
+        } catch (err) {
+          setError(
+            err instanceof Error ? err.message : "Silence reanalysis failed",
+          );
+        }
+      }, 250);
+    },
+    [previewEdl],
+  );
+
   const editedDuration = useMemo(
     () =>
       project
-        ? computeEditedDuration(project.source.duration, project.cuts)
+        ? computeEditedDuration(
+            project.source.duration,
+            project.cuts,
+            project.style.silenceMode ?? "cut",
+            project.style.silenceSpeed ?? 2.5,
+          )
         : 0,
     [project],
   );
@@ -584,6 +656,7 @@ export default function App() {
           onSelectZoom={handleSelectZoom}
           onSeek={seekTo}
           onUpdate={updateProject}
+          onSilenceThresholdChange={handleSilenceThresholdChange}
           onAddZoomAtPlayhead={handleAddZoomAtPlayhead}
         />
       </div>
