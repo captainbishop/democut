@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from ..models import CutSegment, TranscriptWord
+
+CutReason = Literal["silence", "filler", "retake", "manual"]
+RawSegment = tuple[float, float, CutReason]
+
+SINGLE_WORD_FILLERS = frozenset(
+    {"um", "uh", "uhm", "erm", "hmm", "ah", "umm", "uhh", "mm", "mmm", "hm"}
+)
+MULTI_WORD_FILLERS = (("you", "know"), ("i", "mean"))
+
+RETAKE_WINDOW_SEC = 2.5
+RETAKE_MIN_PHRASE_WORDS = 2
+PHRASE_BREAK_GAP_SEC = 0.4
+BIGRAM_ISOLATION_GAP_SEC = 0.25
+BIGRAM_MAX_INTERNAL_GAP_SEC = 0.5
+
+CORRECTION_SINGLE_CUES = frozenset({"wait", "sorry", "actually"})
+CORRECTION_MULTI_CUES = (("let", "me", "redo"),)
+
+_BREAK_PUNCT = ",.;:!?…"
+_SENTENCE_END_PUNCT = ".!?…"
+_NON_WORD_RE = re.compile(r"[^\w']+")
+
+
+def _norm(text: str) -> str:
+    return _NON_WORD_RE.sub("", text.replace("’", "'")).lower()
+
+
+def _gap(prev: TranscriptWord, nxt: TranscriptWord) -> float:
+    return max(0.0, nxt.start - prev.end)
+
+
+def _ends_with_break(text: str) -> bool:
+    stripped = text.strip()
+    return bool(stripped) and stripped[-1] in _BREAK_PUNCT
+
+
+def _ends_sentence(text: str) -> bool:
+    stripped = text.strip()
+    return bool(stripped) and stripped[-1] in _SENTENCE_END_PUNCT
+
+
+def _starts_with_punct(text: str) -> bool:
+    stripped = text.strip()
+    return bool(stripped) and stripped[0] in _BREAK_PUNCT
+
+
+def _mark_cut(
+    word: TranscriptWord,
+    kind: Literal["filler", "retake"],
+    reason: Literal["filler", "retake"],
+) -> None:
+    word.kind = kind
+    word.cut = True
+    word.cutReason = reason
+
+
+def _pair_is_isolated(words: list[TranscriptWord], index: int) -> bool:
+    """True when the two words at index/index+1 form a standalone filler aside."""
+    first, second = words[index], words[index + 1]
+    if _gap(first, second) > BIGRAM_MAX_INTERNAL_GAP_SEC:
+        return False
+
+    left_ok = (
+        index == 0
+        or _gap(words[index - 1], first) >= BIGRAM_ISOLATION_GAP_SEC
+        or _ends_with_break(words[index - 1].text)
+        or _starts_with_punct(first.text)
+    )
+    right_index = index + 2
+    right_ok = (
+        right_index >= len(words)
+        or _gap(second, words[right_index]) >= BIGRAM_ISOLATION_GAP_SEC
+        or _ends_with_break(second.text)
+        or _starts_with_punct(words[right_index].text)
+    )
+    return left_ok and right_ok
+
+
+def _detect_fillers(words: list[TranscriptWord], segments: list[RawSegment]) -> None:
+    tokens = [_norm(word.text) for word in words]
+    index = 0
+    total = len(words)
+    while index < total:
+        if (
+            index + 1 < total
+            and (tokens[index], tokens[index + 1]) in MULTI_WORD_FILLERS
+            and _pair_is_isolated(words, index)
+        ):
+            _mark_cut(words[index], "filler", "filler")
+            _mark_cut(words[index + 1], "filler", "filler")
+            segments.append((words[index].start, words[index + 1].end, "filler"))
+            index += 2
+            continue
+
+        if tokens[index] in SINGLE_WORD_FILLERS:
+            _mark_cut(words[index], "filler", "filler")
+            segments.append((words[index].start, words[index].end, "filler"))
+        index += 1
+
+
+def _detect_silences(
+    words: list[TranscriptWord],
+    duration: float,
+    silence_threshold: float,
+    pad_sec: float,
+    segments: list[RawSegment],
+) -> None:
+    if duration <= 0.0:
+        return
+
+    if not words:
+        if duration > silence_threshold:
+            segments.append((0.0, duration, "silence"))
+        return
+
+    first, last = words[0], words[-1]
+
+    if first.start > silence_threshold:
+        cut_end = first.start - pad_sec
+        if cut_end > 0.0:
+            segments.append((0.0, min(cut_end, duration), "silence"))
+
+    for prev, nxt in zip(words, words[1:]):
+        if nxt.start - prev.end > silence_threshold:
+            cut_start = prev.end + pad_sec
+            cut_end = nxt.start - pad_sec
+            if cut_end > cut_start:
+                segments.append((max(0.0, cut_start), min(cut_end, duration), "silence"))
+
+    if duration - last.end > silence_threshold:
+        cut_start = last.end + pad_sec
+        if cut_start < duration:
+            segments.append((max(0.0, cut_start), duration, "silence"))
+
+
+def _detect_repeated_retakes(
+    words: list[TranscriptWord],
+    tokens: list[str],
+    segments: list[RawSegment],
+) -> None:
+    total = len(words)
+    index = 0
+    while index < total:
+        restart_index: int | None = None
+        for candidate in range(index + 1, total):
+            if words[candidate].start - words[index].start > RETAKE_WINDOW_SEC:
+                break
+            common = 0
+            while (
+                index + common < total
+                and candidate + common < total
+                and tokens[index + common]
+                and tokens[index + common] == tokens[candidate + common]
+            ):
+                common += 1
+            if common >= RETAKE_MIN_PHRASE_WORDS and candidate >= index + common:
+                restart_index = candidate
+                break
+
+        if restart_index is None:
+            index += 1
+            continue
+
+        for idx in range(index, restart_index):
+            _mark_cut(words[idx], "retake", "retake")
+        segments.append((words[index].start, words[restart_index].start, "retake"))
+        index = restart_index
+
+
+def _match_correction_cue(tokens: list[str], index: int) -> int:
+    if tokens[index] in CORRECTION_SINGLE_CUES:
+        return 1
+    for cue in CORRECTION_MULTI_CUES:
+        if tuple(tokens[index : index + len(cue)]) == cue:
+            return len(cue)
+    return 0
+
+
+def _phrase_start(words: list[TranscriptWord], cue_index: int) -> int:
+    """Walk back to the start of the utterance containing the correction cue."""
+    start = cue_index
+    while start > 0:
+        previous = words[start - 1]
+        if previous.cutReason == "retake":
+            break
+        if _gap(previous, words[start]) > PHRASE_BREAK_GAP_SEC:
+            break
+        if _ends_sentence(previous.text):
+            break
+        start -= 1
+    return start
+
+
+def _detect_correction_retakes(
+    words: list[TranscriptWord],
+    tokens: list[str],
+    segments: list[RawSegment],
+) -> None:
+    total = len(words)
+    index = 0
+    while index < total:
+        if words[index].cutReason == "retake":
+            index += 1
+            continue
+
+        cue_len = _match_correction_cue(tokens, index)
+        if cue_len == 0:
+            index += 1
+            continue
+
+        restart_index = index + cue_len
+        # A retake requires an actual restarted phrase (at least 2 words) after the cue.
+        if restart_index + 1 >= total:
+            index += 1
+            continue
+
+        abandoned_start = _phrase_start(words, index)
+        for idx in range(abandoned_start, restart_index):
+            _mark_cut(words[idx], "retake", "retake")
+        segments.append(
+            (words[abandoned_start].start, words[restart_index].start, "retake")
+        )
+        index = restart_index
+
+
+def analyze_transcript(
+    words: list[TranscriptWord],
+    duration: float,
+    silence_threshold: float = 0.6,
+    pad_sec: float = 0.08,
+) -> tuple[list[TranscriptWord], list[CutSegment]]:
+    """Analyze a transcript for filler words, silences, and retakes.
+
+    Returns cloned, annotated words plus de-duplicated ``CutSegment`` entries
+    sorted by start time.
+    """
+    clamped_duration = max(0.0, float(duration))
+    analyzed = [word.model_copy() for word in sorted(words, key=lambda w: w.start)]
+    raw_segments: list[RawSegment] = []
+
+    _detect_fillers(analyzed, raw_segments)
+    _detect_silences(
+        analyzed,
+        clamped_duration,
+        silence_threshold,
+        pad_sec,
+        raw_segments,
+    )
+
+    tokens = [_norm(word.text) for word in analyzed]
+    _detect_repeated_retakes(analyzed, tokens, raw_segments)
+    _detect_correction_retakes(analyzed, tokens, raw_segments)
+
+    cuts: list[CutSegment] = []
+    for start, end, reason in sorted(raw_segments, key=lambda seg: (seg[0], seg[1])):
+        cut_start = round(max(0.0, min(start, clamped_duration)), 3)
+        cut_end = round(max(0.0, min(end, clamped_duration)), 3)
+        if cut_end <= cut_start:
+            continue
+        cuts.append(
+            CutSegment(
+                id=f"cut_{len(cuts)}",
+                start=cut_start,
+                end=cut_end,
+                reason=reason,
+            )
+        )
+    return analyzed, cuts
+
+
+def compute_kept_ranges(
+    duration: float,
+    cuts: list[CutSegment],
+    min_segment_sec: float = 0.05,
+) -> list[tuple[float, float]]:
+    """Compute sorted kept (start, end) ranges after removing enabled cuts."""
+    if duration <= 0.0:
+        return []
+
+    spans: list[tuple[float, float]] = []
+    for cut in cuts:
+        if not cut.enabled:
+            continue
+        start = max(0.0, min(cut.start, duration))
+        end = max(0.0, min(cut.end, duration))
+        if end <= start:
+            continue
+        spans.append((start, end))
+
+    spans.sort()
+    merged: list[tuple[float, float]] = []
+    for start, end in spans:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+
+    kept: list[tuple[float, float]] = []
+    cursor = 0.0
+    for start, end in merged:
+        if start > cursor:
+            kept.append((cursor, start))
+        cursor = max(cursor, end)
+    if cursor < duration:
+        kept.append((cursor, duration))
+
+    return [
+        (round(start, 3), round(end, 3))
+        for start, end in kept
+        if end - start >= min_segment_sec
+    ]

@@ -9,6 +9,7 @@ venv/
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 
 # Local project media & exports
 backend/data/
