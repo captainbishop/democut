@@ -1,0 +1,623 @@
+from __future__ import annotations
+
+import math
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from ..models import ProjectEDL, TranscriptWord
+from .analyzer import compute_kept_ranges
+from .autozoom import evaluate_camera
+from .ffmpeg_utils import resolve_ffmpeg
+
+TARGET_FPS = 30
+ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
+    "16:9": (1920, 1080),
+    "16:10": (1920, 1200),
+    "4:3": (1440, 1080),
+}
+
+# Mirrors frontend/src/engine/camera.ts::BACKDROP_GRADIENTS.
+_BACKDROP_RADIAL: dict[str, tuple[tuple[float, float], list[tuple[float, str]]]] = {
+    "midnight-indigo": ((0.18, 0.08), [(0.0, "#3730a3"), (0.40, "#1e1b4b"), (1.0, "#09090f")]),
+    "ember-slate": ((0.82, 0.12), [(0.0, "#c2410c"), (0.42, "#3b2320"), (1.0, "#0b0d12")]),
+    "emerald-dusk": ((0.20, 0.85), [(0.0, "#059669"), (0.38, "#134e4a"), (1.0, "#141126")]),
+}
+_CLEAN_DARK_STOPS: list[tuple[float, str]] = [
+    (0.0, "#27272a"),
+    (0.45, "#18181b"),
+    (1.0, "#09090b"),
+]
+_CLEAN_DARK_ANGLE_DEG = 160.0
+
+_FONT_CANDIDATES = (
+    "C:/Windows/Fonts/segoeuib.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+)
+
+
+def _hex_to_bgr(color: str) -> tuple[int, int, int]:
+    h = color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return (b, g, r)
+
+
+def _interpolate_stops(
+    t: np.ndarray, stops: list[tuple[float, tuple[int, int, int]]]
+) -> np.ndarray:
+    """Piecewise-linear color lookup; returns float32 (H, W, 3) BGR."""
+    out = np.empty(t.shape + (3,), dtype=np.float32)
+    xs = [stop[0] for stop in stops]
+    for channel in range(3):
+        ys = [float(stop[1][channel]) for stop in stops]
+        out[..., channel] = np.interp(t, xs, ys)
+    return out
+
+
+def _build_backdrop(width: int, height: int, name: str) -> np.ndarray:
+    """Pre-render the gradient backdrop canvas as BGR uint8."""
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    nx = (xx + 0.5) / float(width)
+    ny = (yy + 0.5) / float(height)
+
+    if name in _BACKDROP_RADIAL:
+        (cx, cy), hex_stops = _BACKDROP_RADIAL[name]
+        stops = [(pos, _hex_to_bgr(color)) for pos, color in hex_stops]
+        # CSS: radial-gradient(130% 130% at cx cy, ...)
+        dist = np.sqrt(((nx - cx) / 1.3) ** 2 + ((ny - cy) / 1.3) ** 2)
+        rgb = _interpolate_stops(dist, stops)
+    else:
+        stops = [(pos, _hex_to_bgr(color)) for pos, color in _CLEAN_DARK_STOPS]
+        angle = math.radians(_CLEAN_DARK_ANGLE_DEG)
+        dx, dy = math.sin(angle), -math.cos(angle)
+        line_length = abs(width * dx) + abs(height * dy)
+        projection = ((xx + 0.5 - width / 2.0) * dx + (yy + 0.5 - height / 2.0) * dy) / line_length
+        rgb = _interpolate_stops(projection + 0.5, stops)
+
+    return np.clip(rgb, 0.0, 255.0).round().astype(np.uint8)
+
+
+def _compute_inner_rect(
+    width: int, height: int, padding: int, source_width: int, source_height: int
+) -> tuple[int, int, int, int]:
+    """Return (inner_w, inner_h, offset_x, offset_y) preserving source aspect."""
+    safe_pad = max(0, min(padding, min(width, height) // 2 - 8))
+    avail_w = max(2, width - 2 * safe_pad)
+    avail_h = max(2, height - 2 * safe_pad)
+
+    src_aspect = (
+        source_width / source_height
+        if source_width > 0 and source_height > 0
+        else 16.0 / 9.0
+    )
+    if avail_w / avail_h > src_aspect:
+        inner_h = avail_h
+        inner_w = int(round(avail_h * src_aspect))
+    else:
+        inner_w = avail_w
+        inner_h = int(round(avail_w / src_aspect))
+
+    inner_w = max(2, inner_w - (inner_w % 2))
+    inner_h = max(2, inner_h - (inner_h % 2))
+    offset_x = (width - inner_w) // 2
+    offset_y = (height - inner_h) // 2
+    return inner_w, inner_h, offset_x, offset_y
+
+
+def _apply_drop_shadow(
+    backdrop: np.ndarray,
+    inner_w: int,
+    inner_h: int,
+    offset_x: int,
+    offset_y: int,
+    corner_radius: int,
+) -> np.ndarray:
+    height, width = backdrop.shape[:2]
+    radius = min(corner_radius, min(inner_w, inner_h) // 2)
+    shadow = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(shadow)
+    drop = max(6, int(round(height * 0.012)))
+    blur = max(8, int(round(height * 0.022)))
+    draw.rounded_rectangle(
+        [offset_x, offset_y + drop, offset_x + inner_w - 1, offset_y + inner_h - 1 + drop],
+        radius=radius,
+        fill=255,
+    )
+    shadow = shadow.filter(ImageFilter.GaussianBlur(blur))
+    alpha = (np.asarray(shadow, dtype=np.float32) / 255.0) * 0.55
+    result = backdrop.astype(np.float32) * (1.0 - alpha[..., None])
+    return np.clip(result, 0.0, 255.0).round().astype(np.uint8)
+
+
+def _build_corner_mask(inner_w: int, inner_h: int, corner_radius: int) -> np.ndarray:
+    """Anti-aliased float32 alpha mask in [0, 1], shape (inner_h, inner_w)."""
+    radius = min(corner_radius, min(inner_w, inner_h) // 2)
+    supersample = 2
+    mask_img = Image.new("L", (inner_w * supersample, inner_h * supersample), 0)
+    draw = ImageDraw.Draw(mask_img)
+    draw.rounded_rectangle(
+        [0, 0, inner_w * supersample - 1, inner_h * supersample - 1],
+        radius=radius * supersample,
+        fill=255,
+    )
+    mask_img = mask_img.resize((inner_w, inner_h), Image.Resampling.LANCZOS)
+    if radius > 0:
+        mask_img = mask_img.filter(ImageFilter.GaussianBlur(0.6))
+    return np.asarray(mask_img, dtype=np.float32) / 255.0
+
+
+def _load_caption_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for candidate in _FONT_CANDIDATES:
+        if Path(candidate).is_file():
+            try:
+                return ImageFont.truetype(candidate, size)
+            except Exception:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _caption_chunk(
+    t: float, visible: list[TranscriptWord], max_words: int = 6
+) -> tuple[list[TranscriptWord], str | None]:
+    """Mirrors frontend/src/engine/playback.ts::getCaptionChunk."""
+    if not visible:
+        return [], None
+
+    active_index = -1
+    for index, word in enumerate(visible):
+        if word.start <= t <= word.end:
+            active_index = index
+            break
+
+    if active_index >= 0:
+        anchor = active_index
+    else:
+        anchor = next(
+            (index for index, word in enumerate(visible) if word.start > t),
+            len(visible) - 1,
+        )
+
+    window = max(1, max_words)
+    start_index = max(0, min(anchor - (window - 1) // 2, len(visible) - window))
+    chunk = visible[start_index : start_index + window]
+    return chunk, (visible[active_index].id if active_index >= 0 else None)
+
+
+class _CaptionRenderer:
+    """Draws a translucent rounded caption pill with word highlighting."""
+
+    def __init__(
+        self,
+        words: list[TranscriptWord],
+        width: int,
+        height: int,
+        position: str,
+        highlight_active: bool,
+    ) -> None:
+        self.visible = sorted(
+            (word for word in words if not word.cut and word.end > word.start),
+            key=lambda word: word.start,
+        )
+        self.width = width
+        self.height = height
+        self.position = position
+        self.highlight_active = highlight_active
+        self._margin = max(16, height // 36)
+        self._cache: dict[tuple[tuple[str, ...], str | None], Image.Image] = {}
+
+    def apply(self, frame: np.ndarray, t: float) -> None:
+        if not self.visible:
+            return
+        chunk, active_id = _caption_chunk(t, self.visible)
+        if not chunk:
+            return
+
+        key = (
+            tuple(word.id for word in chunk),
+            active_id if self.highlight_active else None,
+        )
+        overlay = self._cache.get(key)
+        if overlay is None:
+            overlay = self._render_overlay(chunk, key[1])
+            self._cache[key] = overlay
+
+        pill_w, pill_h = overlay.size
+        x = max(0, (self.width - pill_w) // 2)
+        if self.position == "top":
+            y = self._margin
+        else:
+            y = self.height - self._margin - pill_h
+        y = max(0, min(self.height - pill_h, y))
+
+        region = frame[y : y + pill_h, x : x + pill_w]
+        pil_region = Image.fromarray(cv2.cvtColor(region, cv2.COLOR_BGR2RGB)).convert("RGBA")
+        pil_region.alpha_composite(overlay)
+        frame[y : y + pill_h, x : x + pill_w] = cv2.cvtColor(
+            np.asarray(pil_region.convert("RGB")), cv2.COLOR_RGB2BGR
+        )
+
+    def _render_overlay(
+        self, chunk: list[TranscriptWord], active_id: str | None
+    ) -> Image.Image:
+        base_size = max(16, int(round(self.height * 0.034)))
+        measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        font = _load_caption_font(base_size)
+        font_size = base_size
+        gap = max(6, int(round(font_size * 0.35)))
+        pad_x = max(12, int(round(font_size * 0.75)))
+        pad_y = max(8, int(round(font_size * 0.42)))
+        max_text_width = int(self.width * 0.88) - 2 * pad_x
+
+        def measure(font_obj: ImageFont.FreeTypeFont | ImageFont.ImageFont, gap_px: int):
+            widths = [float(measure_draw.textlength(word.text, font=font_obj)) for word in chunk]
+            total = sum(widths) + gap_px * max(0, len(chunk) - 1)
+            return widths, total
+
+        widths, total_width = measure(font, gap)
+        while total_width > max_text_width and font_size > 12:
+            font_size -= 2
+            font = _load_caption_font(font_size)
+            gap = max(4, int(round(font_size * 0.35)))
+            pad_x = max(10, int(round(font_size * 0.75)))
+            pad_y = max(6, int(round(font_size * 0.42)))
+            max_text_width = int(self.width * 0.88) - 2 * pad_x
+            widths, total_width = measure(font, gap)
+
+        bbox = font.getbbox("Ag")
+        text_height = max(1, int(bbox[3] - bbox[1]))
+        pill_w = int(math.ceil(total_width)) + 2 * pad_x
+        pill_h = text_height + 2 * pad_y
+        radius = max(6, min(pill_h // 2, int(round(pill_h * 0.32))))
+
+        overlay = Image.new("RGBA", (pill_w, pill_h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+        draw.rounded_rectangle(
+            [0, 0, pill_w - 1, pill_h - 1],
+            radius=radius,
+            fill=(10, 10, 16, 200),
+            outline=(255, 255, 255, 34),
+            width=1,
+        )
+
+        text_y = pad_y - bbox[1]
+        cursor_x = float(pad_x)
+        for word, word_width in zip(chunk, widths):
+            is_active = self.highlight_active and word.id == active_id
+            if is_active:
+                highlight_pad_x = max(4, font_size // 8)
+                highlight_pad_y = max(2, font_size // 12)
+                draw.rounded_rectangle(
+                    [
+                        cursor_x - highlight_pad_x,
+                        pad_y - highlight_pad_y,
+                        cursor_x + word_width + highlight_pad_x,
+                        pad_y + text_height + highlight_pad_y,
+                    ],
+                    radius=max(4, font_size // 4),
+                    fill=(79, 70, 229, 255),
+                )
+            draw.text((cursor_x, text_y), word.text, font=font, fill=(255, 255, 255, 255))
+            cursor_x += word_width + gap
+
+        return overlay
+
+
+def _splice_audio(
+    ffmpeg: str,
+    source_video: Path,
+    kept_ranges: list[tuple[float, float]],
+    output_audio: Path,
+) -> None:
+    """Trim kept ranges, join with 15ms acrossfade (or concat), loudnorm to m4a."""
+    segment_count = len(kept_ranges)
+    parts: list[str] = []
+    for index, (start, end) in enumerate(kept_ranges):
+        parts.append(
+            f"[0:a]atrim=start={start:.6f}:end={end:.6f},"
+            f"asetpts=PTS-STARTPTS,"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a{index}]"
+        )
+
+    if segment_count == 1:
+        current = "a0"
+    elif any((end - start) < 0.04 for start, end in kept_ranges):
+        joined = "".join(f"[a{index}]" for index in range(segment_count))
+        parts.append(f"{joined}concat=n={segment_count}:v=0:a=1[joined]")
+        current = "joined"
+    else:
+        current = "a0"
+        for index in range(1, segment_count):
+            label = f"xf{index}"
+            parts.append(
+                f"[{current}][a{index}]acrossfade=d=0.015:c1=tri:c2=tri[{label}]"
+            )
+            current = label
+
+    parts.append(f"[{current}]loudnorm=I=-16:TP=-1.5:LRA=11[outa]")
+    filter_complex = ";".join(parts)
+
+    cmd = [
+        ffmpeg,
+        "-y",
+        "-i",
+        str(source_video),
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        "[outa]",
+        "-vn",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        str(output_audio),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"FFmpeg audio splice failed: {proc.stderr[-800:]}")
+
+
+def render_project(
+    project_dir: Path,
+    edl: ProjectEDL,
+    output_path: Path,
+    progress_cb: Callable[[float, str], None] | None = None,
+) -> Path:
+    """Render the EDL into a deterministic framed, captioned, cut MP4."""
+    project_dir = Path(project_dir)
+    output_path = Path(output_path)
+
+    kept_ranges = compute_kept_ranges(edl.source.duration, edl.cuts)
+    if not kept_ranges:
+        raise ValueError(
+            "All content is cut; restore at least one segment before exporting."
+        )
+
+    def report(progress: float, message: str) -> None:
+        if progress_cb is not None:
+            progress_cb(max(0.05, min(1.0, float(progress))), message)
+
+    width, height = ASPECT_DIMENSIONS.get(edl.style.aspectRatio, (1920, 1080))
+    source_video = project_dir / "normalized.mp4"
+    if not source_video.is_file():
+        raise FileNotFoundError(f"Normalized source video not found: {source_video}")
+
+    report(0.05, "Preparing export")
+
+    inner_w, inner_h, offset_x, offset_y = _compute_inner_rect(
+        width, height, edl.style.padding, edl.source.width, edl.source.height
+    )
+    backdrop = _build_backdrop(width, height, edl.style.backdrop)
+    if edl.style.shadow:
+        backdrop = _apply_drop_shadow(
+            backdrop, inner_w, inner_h, offset_x, offset_y, edl.style.cornerRadius
+        )
+    corner_mask = _build_corner_mask(inner_w, inner_h, edl.style.cornerRadius)
+    mask3 = corner_mask[..., None]
+
+    caption_renderer: _CaptionRenderer | None = None
+    if edl.style.captions.enabled:
+        caption_renderer = _CaptionRenderer(
+            edl.words,
+            width,
+            height,
+            edl.style.captions.position,
+            edl.style.captions.highlightActiveWord,
+        )
+
+    ffmpeg = resolve_ffmpeg()
+    temp_audio = project_dir / "rendered_audio.m4a"
+    audio_path: Path | None = None
+    cap = cv2.VideoCapture(str(source_video))
+    if not cap.isOpened():
+        raise RuntimeError(f"Unable to open source video: {source_video}")
+
+    proc: subprocess.Popen[bytes] | None = None
+    stderr_file = tempfile.TemporaryFile(mode="w+b")
+    try:
+        if edl.source.hasAudio:
+            report(0.08, "Splicing audio")
+            _splice_audio(ffmpeg, source_video, kept_ranges, temp_audio)
+            audio_path = temp_audio
+
+        src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        if src_fps <= 0.0:
+            src_fps = float(TARGET_FPS)
+        total_src_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+
+        segment_counts = [
+            max(1, int(math.ceil((end - start) * TARGET_FPS - 1e-6)))
+            for start, end in kept_ranges
+        ]
+        total_output_frames = sum(segment_counts)
+        written = 0
+        last_reported = -1
+
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "-s",
+            f"{width}x{height}",
+            "-r",
+            str(TARGET_FPS),
+            "-i",
+            "pipe:0",
+        ]
+        if audio_path is not None:
+            cmd.extend(
+                [
+                    "-i",
+                    str(audio_path),
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "1:a:0",
+                    "-c:a",
+                    "copy",
+                ]
+            )
+        else:
+            cmd.append("-an")
+        cmd.extend(
+            [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "fast",
+                "-crf",
+                "20",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                "-shortest",
+                str(output_path),
+            ]
+        )
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=stderr_file,
+        )
+        assert proc.stdin is not None
+
+        report(0.12, "Compositing frames")
+
+        last_src_index = -1
+        last_frame: np.ndarray | None = None
+
+        def read_source_frame(index: int) -> np.ndarray:
+            nonlocal last_src_index, last_frame
+            if total_src_frames > 0:
+                index = max(0, min(total_src_frames - 1, index))
+            else:
+                index = max(0, index)
+            if index == last_src_index and last_frame is not None:
+                return last_frame
+            if index != last_src_index + 1:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, float(index))
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                if last_frame is not None:
+                    return last_frame
+                raise RuntimeError(f"Failed to read source frame at index {index}")
+            last_src_index = index
+            last_frame = frame
+            return frame
+
+        pipe_broken = False
+        for (seg_start, _seg_end), frame_count in zip(kept_ranges, segment_counts):
+            if pipe_broken:
+                break
+            for frame_in_seg in range(frame_count):
+                src_t = seg_start + frame_in_seg / float(TARGET_FPS)
+                src_index = int(round(src_t * src_fps))
+                frame = read_source_frame(src_index)
+
+                center_x, center_y, scale = evaluate_camera(src_t, edl.zoomKeyframes)
+                scale = max(1.0, float(scale))
+                src_h, src_w = frame.shape[:2]
+                crop_w = src_w / scale
+                crop_h = src_h / scale
+                origin_x = center_x * src_w - crop_w / 2.0
+                origin_y = center_y * src_h - crop_h / 2.0
+                scale_x = inner_w / crop_w
+                scale_y = inner_h / crop_h
+                matrix = np.array(
+                    [
+                        [scale_x, 0.0, -origin_x * scale_x],
+                        [0.0, scale_y, -origin_y * scale_y],
+                    ],
+                    dtype=np.float32,
+                )
+                warped = cv2.warpAffine(
+                    frame,
+                    matrix,
+                    (inner_w, inner_h),
+                    flags=cv2.INTER_LINEAR,
+                    borderMode=cv2.BORDER_REPLICATE,
+                )
+
+                canvas = backdrop.copy()
+                roi = canvas[offset_y : offset_y + inner_h, offset_x : offset_x + inner_w]
+                blended = (
+                    roi.astype(np.float32) * (1.0 - mask3)
+                    + warped.astype(np.float32) * mask3
+                )
+                roi[:] = np.clip(blended, 0.0, 255.0).round().astype(np.uint8)
+
+                if caption_renderer is not None:
+                    caption_renderer.apply(canvas, src_t)
+
+                try:
+                    proc.stdin.write(canvas.tobytes())
+                except BrokenPipeError:
+                    pipe_broken = True
+                    break
+
+                written += 1
+                fraction = written / float(total_output_frames)
+                percent_step = int(fraction * 100)
+                if percent_step != last_reported:
+                    last_reported = percent_step
+                    report(
+                        0.15 + 0.80 * fraction,
+                        f"Rendering frame {written}/{total_output_frames}",
+                    )
+
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        returncode = proc.wait()
+
+        if returncode != 0:
+            stderr_file.seek(0)
+            stderr_tail = stderr_file.read()[-1200:].decode("utf-8", errors="replace")
+            raise RuntimeError(f"FFmpeg video encode failed ({returncode}): {stderr_tail}")
+
+        report(1.0, "Export complete")
+        return output_path
+    except Exception:
+        if proc is not None:
+            try:
+                if proc.stdin is not None and not proc.stdin.closed:
+                    proc.stdin.close()
+            except Exception:
+                pass
+            try:
+                proc.kill()
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+        raise
+    finally:
+        cap.release()
+        stderr_file.close()
+        if temp_audio.exists():
+            try:
+                temp_audio.unlink()
+            except OSError:
+                pass

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 import uuid
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .models import ProjectEDL, SourceMedia, WaveformData
+from .models import ExportJobStatus, ProjectEDL, SourceMedia, WaveformData
 from .services.analyzer import analyze_transcript
 from .services.autozoom import detect_auto_zoom
 from .services.ffmpeg_utils import (
@@ -20,6 +21,8 @@ from .services.ffmpeg_utils import (
     resolve_ffmpeg,
     resolve_ffprobe,
 )
+from .services.renderer import render_project
+from .services.sample_demo import create_sample_project
 from .services.transcribe import transcribe_audio
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -191,3 +194,93 @@ def update_edl(project_id: str, edl: ProjectEDL) -> ProjectEDL:
         raise HTTPException(status_code=400, detail="projectId in payload does not match URL")
     _save_edl(proj_dir, edl)
     return edl
+
+
+@app.post("/api/projects/sample", response_model=ProjectEDL)
+def create_sample() -> ProjectEDL:
+    try:
+        return create_sample_project(DATA_DIR)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to create sample project: {exc}"
+        ) from exc
+
+
+EXPORT_JOBS: dict[str, ExportJobStatus] = {}
+_EXPORT_LOCK = threading.Lock()
+
+
+def _update_export_job(job_id: str, **updates: object) -> None:
+    with _EXPORT_LOCK:
+        job = EXPORT_JOBS.get(job_id)
+        if job is not None:
+            EXPORT_JOBS[job_id] = job.model_copy(update=updates)
+
+
+def _export_worker(
+    job_id: str,
+    project_id: str,
+    proj_dir: Path,
+    edl: ProjectEDL,
+    output_path: Path,
+) -> None:
+    def progress_cb(progress: float, message: str) -> None:
+        _update_export_job(
+            job_id,
+            status="rendering",
+            progress=max(0.0, min(1.0, float(progress))),
+            message=message,
+        )
+
+    try:
+        _update_export_job(job_id, status="rendering", message="Starting render")
+        render_project(proj_dir, edl, output_path, progress_cb=progress_cb)
+        _update_export_job(
+            job_id,
+            status="completed",
+            progress=1.0,
+            message="Export complete",
+            outputUrl=f"/media/{project_id}/{output_path.name}",
+            error=None,
+        )
+    except Exception as exc:
+        _update_export_job(
+            job_id,
+            status="failed",
+            message=str(exc),
+            error=str(exc),
+        )
+
+
+@app.post("/api/projects/{project_id}/export", response_model=ExportJobStatus)
+def start_export(project_id: str) -> ExportJobStatus:
+    proj_dir = _project_dir(project_id)
+    edl = _load_edl(proj_dir)
+    job_id = uuid.uuid4().hex[:12]
+    job = ExportJobStatus(
+        jobId=job_id,
+        projectId=project_id,
+        status="queued",
+        progress=0.0,
+        message="Queued",
+    )
+    with _EXPORT_LOCK:
+        EXPORT_JOBS[job_id] = job
+    output_path = proj_dir / f"export_{job_id}.mp4"
+    thread = threading.Thread(
+        target=_export_worker,
+        args=(job_id, project_id, proj_dir, edl, output_path),
+        daemon=True,
+        name=f"export-{job_id}",
+    )
+    thread.start()
+    return job
+
+
+@app.get("/api/exports/{job_id}", response_model=ExportJobStatus)
+def get_export_status(job_id: str) -> ExportJobStatus:
+    with _EXPORT_LOCK:
+        job = EXPORT_JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Export job '{job_id}' not found")
+    return job
