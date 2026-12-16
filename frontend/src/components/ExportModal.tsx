@@ -347,7 +347,7 @@ export default function ExportModal({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900 border border-zinc-800">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-[width] duration-500"
+                    className="h-full rounded-full bg-indigo-500 transition-[width] duration-500"
                     style={{ width: `${Math.max(progress, starting ? 4 : 0)}%` }}
                   />
                 </div>

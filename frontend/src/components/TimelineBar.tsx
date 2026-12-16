@@ -227,12 +227,6 @@ export default function TimelineBar({
             className="absolute inset-0 h-full w-full pointer-events-none"
             aria-hidden="true"
           >
-            <defs>
-              <linearGradient id="waveGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="rgba(129,140,248,0.85)" />
-                <stop offset="100%" stopColor="rgba(99,102,241,0.35)" />
-              </linearGradient>
-            </defs>
             {peaks.map((peak, index) => {
               const normalized = clamp(peak, 0, 1);
               const height = Math.max(2, normalized * 88);
@@ -247,7 +241,7 @@ export default function TimelineBar({
                   width={barWidth}
                   height={height}
                   rx={barWidth / 2}
-                  fill="url(#waveGrad)"
+                  fill="rgba(129, 140, 248, 0.72)"
                 />
               );
             })}

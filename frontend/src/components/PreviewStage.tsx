@@ -261,16 +261,8 @@ export default function PreviewStage({
   return (
     <section
       ref={stageRef}
-      className="relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-[#08080c] p-6 pb-16"
+      className="relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-[#09090b] p-6 pb-16"
     >
-      <div
-        className="absolute inset-0 opacity-40 pointer-events-none"
-        style={{
-          background:
-            "radial-gradient(60% 50% at 50% 0%, rgba(99,102,241,0.18), transparent 70%)",
-        }}
-      />
-
       <div
         className="relative flex items-center justify-center max-w-full max-h-full"
         style={frameStyle}

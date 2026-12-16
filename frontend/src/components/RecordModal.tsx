@@ -461,7 +461,7 @@ export default function RecordModal({
                 type="button"
                 disabled={!supported}
                 onClick={() => void startRecording()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 transition hover:from-indigo-400 hover:to-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span className="h-2.5 w-2.5 rounded-full bg-white" />
                 Start Recording
@@ -515,7 +515,7 @@ export default function RecordModal({
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
                   <div
                     ref={levelBarRef}
-                    className="h-full w-0 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-[width] duration-75"
+                    className="h-full w-0 rounded-full bg-emerald-500 transition-[width] duration-75"
                   />
                 </div>
                 <span className="w-12 shrink-0 text-right text-[10px] uppercase tracking-wider text-zinc-500">

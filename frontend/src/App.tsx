@@ -412,15 +412,7 @@ export default function App() {
   if (!project) {
     return (
       <div className="relative min-h-screen overflow-hidden bg-zinc-950 text-zinc-100 flex flex-col">
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(60% 50% at 50% -10%, rgba(99,102,241,0.22), transparent 65%), radial-gradient(40% 40% at 85% 100%, rgba(6,182,212,0.12), transparent 70%)",
-          }}
-        />
-
-        <header className="relative z-10 h-14 px-6 flex items-center justify-between">
+        <header className="relative z-10 h-14 px-6 flex items-center justify-between border-b border-zinc-900">
           <div className="flex items-center gap-2.5 font-semibold tracking-tight">
             <div className="h-7 w-7 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
               <Clapperboard className="h-4 w-4" />
@@ -522,7 +514,7 @@ export default function App() {
                   type="button"
                   disabled={busy}
                   onClick={() => setRecordOpen(true)}
-                  className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 hover:from-indigo-400 hover:to-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                  className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition"
                 >
                   <Monitor className="h-4 w-4" />
                   Record Screen
