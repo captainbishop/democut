@@ -8,8 +8,11 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from .models import ProjectEDL, SourceMedia, WaveformData
+from .services.analyzer import analyze_transcript
+from .services.autozoom import detect_auto_zoom
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
     extract_mono_wav,
@@ -17,6 +20,7 @@ from .services.ffmpeg_utils import (
     resolve_ffmpeg,
     resolve_ffprobe,
 )
+from .services.transcribe import transcribe_audio
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE_DIR / "data" / "projects"
@@ -124,6 +128,55 @@ async def upload_project(file: UploadFile = File(...)) -> ProjectEDL:
     except Exception as exc:
         shutil.rmtree(proj_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"Failed to ingest recording: {exc}") from exc
+
+
+class AnalyzeRequest(BaseModel):
+    modelSize: str = "base.en"
+    silenceThreshold: float = Field(ge=0.0, default=0.6)
+    useFireworks: bool = False
+    skipTranscription: bool = False
+
+
+@app.post("/api/projects/{project_id}/analyze", response_model=ProjectEDL)
+def analyze_project(
+    project_id: str, request: AnalyzeRequest | None = None
+) -> ProjectEDL:
+    proj_dir = _project_dir(project_id)
+    edl = _load_edl(proj_dir)
+    options = request or AnalyzeRequest()
+
+    try:
+        words = list(edl.words)
+        wav_path = proj_dir / "audio.wav"
+        if not options.skipTranscription and wav_path.exists():
+            words = transcribe_audio(
+                wav_path,
+                model_size=options.modelSize,
+                use_fireworks=options.useFireworks,
+            )
+
+        analyzed_words, cuts = analyze_transcript(
+            words,
+            edl.source.duration,
+            silence_threshold=options.silenceThreshold,
+        )
+        zoom_keyframes = detect_auto_zoom(proj_dir / "normalized.mp4")
+
+        edl.words = analyzed_words
+        edl.cuts = cuts
+        edl.zoomKeyframes = zoom_keyframes
+        edl.status = "ready"
+        edl.errorMessage = None
+        _save_edl(proj_dir, edl)
+        return edl
+    except Exception as exc:
+        edl.status = "error"
+        edl.errorMessage = str(exc)
+        try:
+            _save_edl(proj_dir, edl)
+        except Exception:
+            pass
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}") from exc
 
 
 @app.get("/api/projects/{project_id}/edl", response_model=ProjectEDL)
