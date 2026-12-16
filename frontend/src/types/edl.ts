@@ -147,6 +147,8 @@ export interface ProjectSummary {
 
 export type ExportPreset = "studio-1080p" | "social-720p" | "preview-gif";
 
+export type RepoDemoMode = "product" | "technical";
+
 export interface ExportJobStatus {
   jobId: string;
   projectId: string;

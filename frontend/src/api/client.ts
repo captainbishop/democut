@@ -6,7 +6,7 @@ import {
   type ExportPreset,
   type ProjectEDL,
   type ProjectSummary,
-  type VideoStyle,
+  type RepoDemoMode,
 } from "../types/edl";
 
 export type { ProjectSummary };
@@ -85,13 +85,15 @@ export function loadSampleProject(): Promise<ProjectEDL> {
 
 export function generateRepoDemo(
   repoUrl: string,
-  backdrop?: VideoStyle["backdrop"],
+  mode: RepoDemoMode = "product",
+  backdrop?: string,
 ): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/from-repo", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       repoUrl,
+      mode,
       ...(backdrop ? { backdrop } : {}),
     }),
   }).then(normalizeProjectEdl);

@@ -20,6 +20,7 @@ import {
   type HealthStatus,
   type ProjectSummary,
 } from "../api/client";
+import type { RepoDemoMode } from "../types/edl";
 
 interface HomeViewProps {
   health: HealthStatus | null;
@@ -31,7 +32,7 @@ interface HomeViewProps {
   onFileSelect: (file: File) => void;
   onOpenRecorder: () => void;
   onLoadSample: () => void;
-  onGenerateRepo: (repoUrl: string) => void;
+  onGenerateRepo: (repoUrl: string, mode: RepoDemoMode) => void;
   onOpenProject: (projectId: string) => void;
   onError: (message: string) => void;
 }
@@ -88,6 +89,7 @@ export default function HomeView({
   onError,
 }: HomeViewProps) {
   const [repoUrl, setRepoUrl] = useState("");
+  const [repoMode, setRepoMode] = useState<RepoDemoMode>("product");
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -312,9 +314,9 @@ export default function HomeView({
                   event.preventDefault();
                   const trimmed = repoUrl.trim();
                   if (!trimmed || busy) return;
-                  onGenerateRepo(trimmed);
+                  onGenerateRepo(trimmed, repoMode);
                 }}
-                className="flex items-center gap-2"
+                className="flex flex-col gap-2 sm:flex-row sm:items-center"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2 transition-colors focus-within:border-zinc-600">
                   <GitBranch className="h-4 w-4 shrink-0 text-zinc-500" />
@@ -327,6 +329,36 @@ export default function HomeView({
                     aria-label="GitHub repo URL or local path"
                     className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
                   />
+                </div>
+                <div
+                  role="group"
+                  aria-label="Demo mode"
+                  className="flex shrink-0 items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900 p-0.5"
+                >
+                  {(
+                    [
+                      { value: "product", label: "Product Demo" },
+                      { value: "technical", label: "Code Tour" },
+                    ] as const
+                  ).map(({ value, label }) => {
+                    const active = repoMode === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={active}
+                        onClick={() => setRepoMode(value)}
+                        className={`studio-btn rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+                          active
+                            ? "bg-zinc-100 font-medium text-zinc-950"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
                 <button
                   type="submit"

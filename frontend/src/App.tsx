@@ -6,6 +6,7 @@ import type {
   ExportJobStatus,
   ExportPreset,
   ProjectEDL,
+  RepoDemoMode,
   ZoomKeyframe,
 } from "./types/edl";
 import {
@@ -507,15 +508,17 @@ export default function App() {
   }, [resetHistory, useFireworks]);
 
   const handleGenerateRepo = useCallback(
-    async (repoUrl: string) => {
+    async (repoUrl: string, mode: RepoDemoMode = "product") => {
       setError(null);
       dirtyRef.current = false;
       setSaveState("saved");
       try {
         setPipeline(
-          "Inspecting repository, synthesizing voiceover, and rendering walkthrough…",
+          mode === "product"
+            ? "Inspecting repo screenshots & generating product demo…"
+            : "Inspecting repo & generating code tour…",
         );
-        const edl = await generateRepoDemo(repoUrl);
+        const edl = await generateRepoDemo(repoUrl, mode);
         if (edl.status === "error") {
           throw new Error(edl.errorMessage || "Repo demo generation failed");
         }
@@ -687,7 +690,9 @@ export default function App() {
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}
-          onGenerateRepo={(repoUrl) => void handleGenerateRepo(repoUrl)}
+          onGenerateRepo={(repoUrl, mode) =>
+            void handleGenerateRepo(repoUrl, mode)
+          }
           onOpenProject={(projectId) => void handleOpenProject(projectId)}
           onError={setError}
         />
