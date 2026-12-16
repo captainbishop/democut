@@ -10,11 +10,18 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
-import type { ExportJobStatus, ExportPreset } from "../types/edl";
+import type {
+  ExportJobStatus,
+  ExportPreset,
+  VideoStyle,
+} from "../types/edl";
 import { getExportStatus } from "../api/client";
+import { formatClock } from "../lib/format";
 
 interface ExportModalProps {
   open: boolean;
+  aspectRatio: VideoStyle["aspectRatio"];
+  editedDuration: number;
   onClose: () => void;
   onStartExport: (preset: ExportPreset) => Promise<ExportJobStatus>;
 }
@@ -30,22 +37,43 @@ const PRESET_OPTIONS: PresetOption[] = [
   {
     id: "studio-1080p",
     title: "Studio 1080p MP4",
-    description: "Demos, HackerSquad & YouTube · 1080p · 30fps · H.264 + AAC",
+    description: "Demos, HackerSquad & YouTube · 30fps · H.264 + AAC",
     icon: Monitor,
   },
   {
     id: "social-720p",
     title: "Social 720p MP4",
-    description: "Compact for X, Discord & web · 720p · 30fps · lightweight",
+    description: "Compact for X, Discord & web · 30fps · lightweight",
     icon: Smartphone,
   },
   {
     id: "preview-gif",
     title: "Animated GIF",
-    description: "Looping preview for READMEs & PRs · 540p · 12fps · palette GIF",
+    description: "Looping preview for READMEs & PRs · 12fps · palette GIF",
     icon: ImageIcon,
   },
 ];
+
+const RESOLUTIONS: Record<
+  ExportPreset,
+  Record<VideoStyle["aspectRatio"], string>
+> = {
+  "studio-1080p": {
+    "16:9": "1920×1080",
+    "16:10": "1920×1200",
+    "4:3": "1440×1080",
+  },
+  "social-720p": {
+    "16:9": "1280×720",
+    "16:10": "1152×720",
+    "4:3": "960×720",
+  },
+  "preview-gif": {
+    "16:9": "960×540",
+    "16:10": "864×540",
+    "4:3": "720×540",
+  },
+};
 
 type Phase = "select" | "rendering" | "completed" | "error";
 
@@ -58,6 +86,8 @@ function formatFileSize(bytes: number | null | undefined): string | null {
 
 export default function ExportModal({
   open,
+  aspectRatio,
+  editedDuration,
   onClose,
   onStartExport,
 }: ExportModalProps) {
@@ -119,11 +149,11 @@ export default function ExportModal({
   useEffect(() => {
     if (!open) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && phase !== "rendering") onClose();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, phase]);
 
   if (!open) return null;
 
@@ -173,9 +203,9 @@ export default function ExportModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl shadow-black/70 overflow-hidden">
-        <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
-          <div>
+      <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70 overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
               {phase === "select" ? "Choose export format" : "Export"}
             </h2>
@@ -183,14 +213,23 @@ export default function ExportModal({
               Deterministic render with framing, captions &amp; camera motion
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-white transition"
-            title="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2 py-1 text-[10.5px] font-medium tabular-nums text-zinc-400"
+              title="Edited duration"
+            >
+              {formatClock(editedDuration)} edited
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="studio-btn h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              title="Close"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="p-5 space-y-4">
@@ -206,24 +245,27 @@ export default function ExportModal({
                       type="button"
                       onClick={() => setPreset(option.id)}
                       aria-pressed={selected}
-                      className={`w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
+                      className={`studio-btn w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left ${
                         selected
-                          ? "border-indigo-400/70 bg-indigo-500/10 ring-1 ring-indigo-400/40"
-                          : "border-zinc-800 bg-zinc-900/50 hover:border-zinc-700 hover:bg-zinc-900"
+                          ? "border-zinc-600 bg-zinc-900/80 ring-1 ring-zinc-400/30"
+                          : "border-zinc-800 bg-zinc-900/30 hover:border-zinc-700 hover:bg-zinc-900/60"
                       }`}
                     >
                       <span
                         className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center border ${
                           selected
-                            ? "border-indigo-400/50 bg-indigo-500/20 text-indigo-200"
+                            ? "border-zinc-600 bg-zinc-800 text-zinc-100"
                             : "border-zinc-800 bg-zinc-900 text-zinc-400"
                         }`}
                       >
                         <Icon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-xs font-semibold text-zinc-100">
+                        <span className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
                           {option.title}
+                          <span className="rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-400">
+                            {RESOLUTIONS[option.id][aspectRatio]}
+                          </span>
                         </span>
                         <span className="block text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
                           {option.description}
@@ -232,12 +274,12 @@ export default function ExportModal({
                       <span
                         className={`h-4 w-4 shrink-0 rounded-full border flex items-center justify-center ${
                           selected
-                            ? "border-indigo-400 bg-indigo-500"
+                            ? "border-zinc-200 bg-zinc-100"
                             : "border-zinc-600"
                         }`}
                       >
                         {selected && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-zinc-950" />
                         )}
                       </span>
                     </button>
@@ -248,14 +290,14 @@ export default function ExportModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 transition"
+                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleStart()}
-                  className="flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Start Export
@@ -277,14 +319,14 @@ export default function ExportModal({
                 <button
                   type="button"
                   onClick={handleExportAnother}
-                  className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 transition"
+                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
                 >
                   Export Another Format
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleStart()}
-                  className="flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Retry
@@ -321,14 +363,14 @@ export default function ExportModal({
                 <button
                   type="button"
                   onClick={handleExportAnother}
-                  className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 transition"
+                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
                 >
                   Export Another Format
                 </button>
                 <a
                   href={job.outputUrl}
                   download
-                  className="flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
                 >
                   <Download className="h-3.5 w-3.5" />
                   {isGif ? "Download GIF" : "Download MP4"}
@@ -340,14 +382,14 @@ export default function ExportModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="flex items-center gap-2 text-zinc-300">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-300" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
                     {message}
                   </span>
                   <span className="tabular-nums text-zinc-400">{progress}%</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900 border border-zinc-800">
                   <div
-                    className="h-full rounded-full bg-indigo-500 transition-[width] duration-500"
+                    className="h-full rounded-full bg-zinc-100 transition-[width] duration-500"
                     style={{ width: `${Math.max(progress, starting ? 4 : 0)}%` }}
                   />
                 </div>
@@ -356,7 +398,7 @@ export default function ExportModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 transition"
+                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
                 >
                   Hide
                 </button>

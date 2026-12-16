@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Clock } from "lucide-react";
+import { Clock, Plus } from "lucide-react";
 import type { ProjectEDL, ZoomKeyframe } from "../types/edl";
 import { computeEditedDuration } from "../engine/playback";
 import { clamp, formatClock, formatPrecise } from "../lib/format";
@@ -17,6 +17,7 @@ interface TimelineBarProps {
     start: number,
     end: number,
   ) => void;
+  onAddZoomAtPlayhead: () => void;
 }
 
 const MAX_BUCKETS = 420;
@@ -24,6 +25,7 @@ const MAX_BUCKETS = 420;
 const MIN_ZOOM_WINDOW = 0.4;
 /** Pointer travel (in timeline seconds) before a press counts as a drag. */
 const DRAG_THRESHOLD_S = 0.02;
+const RULER_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
 
 type ZoomDragMode = "start" | "end" | "move";
 
@@ -49,9 +51,12 @@ export default function TimelineBar({
   onSelectZoom,
   onPreviewZoom,
   onCommitZoom,
+  onAddZoomAtPlayhead,
 }: TimelineBarProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+  const [scrubbing, setScrubbing] = useState(false);
+  const [hoverTime, setHoverTime] = useState<number | null>(null);
 
   const zoomDragRef = useRef<ZoomDragInfo | null>(null);
   const [zoomDragView, setZoomDragView] = useState<{
@@ -77,6 +82,18 @@ export default function TimelineBar({
     return buckets;
   }, [project.waveform.peaks]);
 
+  const rulerStep = useMemo(() => {
+    const target = duration / 10;
+    return RULER_STEPS.find((step) => step >= target) ?? 600;
+  }, [duration]);
+
+  const rulerTicks = useMemo(() => {
+    const ticks: number[] = [];
+    const count = Math.floor(duration / rulerStep + 1e-6);
+    for (let i = 0; i <= count; i += 1) ticks.push(round3(i * rulerStep));
+    return ticks;
+  }, [duration, rulerStep]);
+
   function timeFromClientX(clientX: number): number {
     const el = trackRef.current;
     if (!el) return 0;
@@ -93,17 +110,21 @@ export default function TimelineBar({
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     draggingRef.current = true;
+    setScrubbing(true);
     event.currentTarget.setPointerCapture(event.pointerId);
     onSeek(timeFromPointer(event));
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const t = timeFromPointer(event);
+    setHoverTime(t);
     if (!draggingRef.current) return;
-    onSeek(timeFromPointer(event));
+    onSeek(t);
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
     draggingRef.current = false;
+    setScrubbing(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -115,6 +136,7 @@ export default function TimelineBar({
   ) {
     if (event.button !== 0) return;
     event.stopPropagation();
+    setHoverTime(null);
     const handleEl = (event.target as HTMLElement).closest<HTMLElement>(
       "[data-zoom-handle]",
     );
@@ -197,6 +219,10 @@ export default function TimelineBar({
   }
 
   const playheadPct = clamp(currentTime / duration, 0, 1) * 100;
+  const hoverPct =
+    hoverTime !== null ? clamp(hoverTime / duration, 0, 1) * 100 : 0;
+  const showHover =
+    hoverTime !== null && zoomDragView === null && !scrubbing;
 
   return (
     <footer className="shrink-0 border-t border-zinc-800/80 bg-zinc-950/95 px-4 pt-2 pb-3">
@@ -205,10 +231,45 @@ export default function TimelineBar({
           <Clock className="h-3 w-3" />
           Timeline
         </span>
-        <span className="tabular-nums">
-          Raw {formatClock(project.source.duration)} · Edited{" "}
-          {formatClock(editedDuration)}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="tabular-nums">
+            Raw {formatClock(project.source.duration)} · Edited{" "}
+            {formatClock(editedDuration)}
+          </span>
+          <button
+            type="button"
+            onClick={onAddZoomAtPlayhead}
+            title="Add zoom keyframe at playhead (Z)"
+            className="studio-btn flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1 text-[10px] font-medium text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 transition-colors"
+          >
+            <Plus className="h-3 w-3" />
+            Zoom
+          </button>
+        </div>
+      </div>
+
+      {/* Time ruler */}
+      <div className="relative mb-1 h-3.5 mx-0.5 select-none pointer-events-none">
+        {rulerTicks.map((tick) => {
+          const pct = clamp(tick / duration, 0, 1) * 100;
+          const transform =
+            pct <= 0.01
+              ? "none"
+              : pct >= 99.99
+                ? "translateX(-100%)"
+                : "translateX(-50%)";
+          return (
+            <div
+              key={tick}
+              className="absolute top-0"
+              style={{ left: `${pct}%`, transform }}
+            >
+              <span className="text-[9.5px] leading-none tabular-nums text-zinc-600">
+                {rulerStep < 1 ? formatPrecise(tick) : formatClock(tick)}
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       <div
@@ -217,6 +278,7 @@ export default function TimelineBar({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={() => setHoverTime(null)}
         className="relative h-20 w-full rounded-xl border border-zinc-800/80 bg-zinc-900/60 overflow-hidden cursor-ew-resize select-none touch-none"
       >
         {/* Waveform */}
@@ -241,7 +303,7 @@ export default function TimelineBar({
                   width={barWidth}
                   height={height}
                   rx={barWidth / 2}
-                  fill="rgba(129, 140, 248, 0.72)"
+                  fill="rgba(161, 161, 170, 0.55)"
                 />
               );
             })}
@@ -262,11 +324,23 @@ export default function TimelineBar({
               <div
                 key={cut.id}
                 title={`${cut.reason} cut · ${(cut.end - cut.start).toFixed(1)}s`}
-                className="absolute top-0 bottom-0 bg-rose-500/25 border-x border-rose-400/40 pointer-events-none"
+                className="absolute top-0 bottom-0 bg-rose-500/20 border-x border-rose-400/30 pointer-events-none"
                 style={{ left: `${left}%`, width: `${Math.max(width, 0.15)}%` }}
               />
             );
           })}
+
+        {/* Hover scrub hairline */}
+        {showHover && (
+          <div
+            className="pointer-events-none absolute top-0 bottom-0 z-[8] w-px bg-white/25"
+            style={{ left: `${hoverPct}%` }}
+          >
+            <div className="absolute top-1 left-0 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-700/80 bg-zinc-950/95 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-zinc-200 shadow-md">
+              {formatPrecise(hoverTime ?? 0)}
+            </div>
+          </div>
+        )}
 
         {/* Zoom keyframe pills — draggable edges & body */}
         {project.zoomKeyframes.map((kf) => {
@@ -294,8 +368,8 @@ export default function TimelineBar({
               onKeyDown={(event) => handleZoomKeyDown(event, kf)}
               className={`group absolute top-1.5 z-10 h-4 rounded-full border px-2.5 text-[9px] font-semibold leading-none text-white shadow transition touch-none cursor-grab active:cursor-grabbing ${
                 isManual
-                  ? "bg-cyan-500/80 border-cyan-300/60"
-                  : "bg-indigo-500/80 border-indigo-300/60"
+                  ? "bg-cyan-500/70 border-cyan-300/50"
+                  : "bg-zinc-600/90 border-zinc-400/50"
               } ${kf.enabled ? "" : "opacity-35"} ${
                 isSelected ? "ring-2 ring-white/70 ring-offset-1 ring-offset-zinc-900" : ""
               } ${isDragging ? "brightness-125 z-20" : "hover:brightness-125"}`}
@@ -335,7 +409,7 @@ export default function TimelineBar({
                 />
               </div>
               {/* Body label */}
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden tabular-nums">
                 {kf.scale.toFixed(1)}×
               </span>
               {/* Live time tooltip while dragging */}

@@ -33,22 +33,28 @@ interface PreviewStageProps {
   videoRef: RefObject<HTMLVideoElement>;
   currentTime: number;
   isPlaying: boolean;
+  bypassEdits: boolean;
   onTimeUpdate: (t: number) => void;
   onPlayingChange: (playing: boolean) => void;
   onSeek: (t: number) => void;
   onTogglePlay: () => void;
+  onToggleBypass: () => void;
   onAddManualZoom: (targetX: number, targetY: number) => void;
 }
+
+const PLAYBACK_SPEEDS = [1, 1.25, 1.5, 2] as const;
 
 export default function PreviewStage({
   project,
   videoRef,
   currentTime,
   isPlaying,
+  bypassEdits,
   onTimeUpdate,
   onPlayingChange,
   onSeek,
   onTogglePlay,
+  onToggleBypass,
   onAddManualZoom,
 }: PreviewStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +63,7 @@ export default function PreviewStage({
   const [zoomScale, setZoomScale] = useState(1);
   const [clickToZoom, setClickToZoom] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [speedIndex, setSpeedIndex] = useState(0);
   const [flash, setFlash] = useState<{ x: number; y: number; id: number } | null>(
     null,
   );
@@ -81,10 +88,12 @@ export default function PreviewStage({
   // Latest-value refs for the 60fps loop.
   const projectRef = useRef(project);
   const keptRangesRef = useRef(keptRanges);
+  const bypassRef = useRef(bypassEdits);
   const onTimeUpdateRef = useRef(onTimeUpdate);
   const onPlayingChangeRef = useRef(onPlayingChange);
   projectRef.current = project;
   keptRangesRef.current = keptRanges;
+  bypassRef.current = bypassEdits;
   onTimeUpdateRef.current = onTimeUpdate;
   onPlayingChangeRef.current = onPlayingChange;
 
@@ -119,6 +128,12 @@ export default function PreviewStage({
     };
   }, [videoRef]);
 
+  // Keep the element's playbackRate synced to the transport speed button.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) video.playbackRate = PLAYBACK_SPEEDS[speedIndex];
+  }, [speedIndex, videoRef]);
+
   // Reset reported time when project changes.
   useEffect(() => {
     lastReportedTimeRef.current = -1;
@@ -135,9 +150,10 @@ export default function PreviewStage({
       if (video) {
         const proj = projectRef.current;
         const kept = keptRangesRef.current;
+        const bypass = bypassRef.current;
         let t = video.currentTime;
 
-        if (proj && !video.paused && !video.ended && kept.length > 0) {
+        if (!bypass && proj && !video.paused && !video.ended && kept.length > 0) {
           const lastEnd = kept[kept.length - 1][1];
           const next = findNextKeptTime(t, kept);
           if (next === null || t >= lastEnd - 0.004) {
@@ -161,9 +177,10 @@ export default function PreviewStage({
           }
         }
 
-        const camera = proj
-          ? evaluateCamera(t, proj.zoomKeyframes)
-          : { centerX: 0.5, centerY: 0.5, scale: 1 };
+        const camera =
+          !bypass && proj
+            ? evaluateCamera(t, proj.zoomKeyframes)
+            : { centerX: 0.5, centerY: 0.5, scale: 1 };
         video.style.transform = `scale(${camera.scale}) translate(${(
           (0.5 - camera.centerX) *
           100
@@ -252,11 +269,11 @@ export default function PreviewStage({
 
   const captionPositionClass =
     style.captions.position === "top" ? "top-3" : "bottom-3";
-  const displayTime = clamp(
-    sourceToEditedTime(currentTime, keptRanges),
-    0,
-    editedDuration,
-  );
+  const displayTime = bypassEdits
+    ? clamp(currentTime, 0, project.source.duration)
+    : clamp(sourceToEditedTime(currentTime, keptRanges), 0, editedDuration);
+  const displayTotal = bypassEdits ? project.source.duration : editedDuration;
+  const speed = PLAYBACK_SPEEDS[speedIndex];
 
   return (
     <section
@@ -296,6 +313,13 @@ export default function PreviewStage({
               style={{ transformOrigin: "center center" }}
             />
 
+            {bypassEdits && (
+              <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 rounded-md border border-white/15 bg-black/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-200 backdrop-blur-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
+                Original (Raw)
+              </div>
+            )}
+
             {flash && (
               <div
                 className="absolute pointer-events-none z-10 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-indigo-300 bg-indigo-400/20 animate-ping"
@@ -303,46 +327,48 @@ export default function PreviewStage({
               />
             )}
 
-            {style.captions.enabled && captionChunk.words.length > 0 && (
-              <div
-                className={`absolute inset-x-0 z-10 flex justify-center px-3 pointer-events-none ${captionPositionClass}`}
-              >
-                <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 max-w-[88%] rounded-xl bg-black/70 px-3 py-1.5 backdrop-blur-sm border border-white/10 shadow-lg">
-                  {captionChunk.words.map((word) => {
-                    const isActive =
-                      style.captions.highlightActiveWord &&
-                      word.id === captionChunk.activeWordId;
-                    return (
-                      <span
-                        key={word.id}
-                        className={`text-sm sm:text-base font-semibold tracking-tight leading-tight ${
-                          isActive ? "text-indigo-300" : "text-white"
-                        }`}
-                      >
-                        {word.text}
-                      </span>
-                    );
-                  })}
+            {!bypassEdits &&
+              style.captions.enabled &&
+              captionChunk.words.length > 0 && (
+                <div
+                  className={`absolute inset-x-0 z-10 flex justify-center px-3 pointer-events-none ${captionPositionClass}`}
+                >
+                  <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 max-w-[88%] rounded-xl bg-black/70 px-3 py-1.5 backdrop-blur-sm border border-white/10 shadow-lg">
+                    {captionChunk.words.map((word) => {
+                      const isActive =
+                        style.captions.highlightActiveWord &&
+                        word.id === captionChunk.activeWordId;
+                      return (
+                        <span
+                          key={word.id}
+                          className={`text-sm sm:text-base font-semibold tracking-tight leading-tight ${
+                            isActive ? "text-indigo-300" : "text-white"
+                          }`}
+                        >
+                          {word.text}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
           </div>
         </div>
       </div>
 
       {clickToZoom && (
-        <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 rounded-full border border-indigo-400/40 bg-indigo-500/20 px-2.5 py-1 text-[11px] font-medium text-indigo-200 backdrop-blur pointer-events-none">
+        <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/90 px-2.5 py-1 text-[11px] font-medium text-zinc-200 backdrop-blur pointer-events-none">
           <Crosshair className="h-3.5 w-3.5" />
           Click video to add zoom keyframe
         </div>
       )}
 
-      <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex flex-nowrap items-center gap-1 whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-3 py-1.5 shadow-xl shadow-black/50 backdrop-blur">
+      <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex flex-nowrap items-center gap-1 whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2.5 py-1.5 shadow-xl shadow-black/50 backdrop-blur">
         <button
           type="button"
           onClick={() => onSeek(currentTime - 5)}
-          title="Back 5s"
-          className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
+          title="Back 5s (←)"
+          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white"
         >
           <RotateCcw className="h-4 w-4" />
         </button>
@@ -351,7 +377,7 @@ export default function PreviewStage({
           type="button"
           onClick={onTogglePlay}
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          className="h-9 w-9 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white flex items-center justify-center shadow-lg shadow-indigo-950/50 transition"
+          className="studio-btn h-9 w-9 shrink-0 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 flex items-center justify-center"
         >
           {isPlaying ? (
             <Pause className="h-4 w-4" />
@@ -363,8 +389,8 @@ export default function PreviewStage({
         <button
           type="button"
           onClick={() => onSeek(currentTime + 5)}
-          title="Forward 5s"
-          className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
+          title="Forward 5s (→)"
+          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white"
         >
           <RotateCw className="h-4 w-4" />
         </button>
@@ -373,7 +399,7 @@ export default function PreviewStage({
           type="button"
           onClick={toggleMute}
           title={muted ? "Unmute" : "Mute"}
-          className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
+          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white"
         >
           {muted ? (
             <VolumeX className="h-4 w-4" />
@@ -382,21 +408,66 @@ export default function PreviewStage({
           )}
         </button>
 
-        <div className="mx-1 h-5 w-px bg-zinc-800" />
+        <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
 
         <div className="px-1 shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-zinc-300">
           {formatPrecise(displayTime)}
           <span className="text-zinc-600"> / </span>
-          {formatPrecise(editedDuration)}
+          {formatPrecise(displayTotal)}
         </div>
 
-        <div className="mx-1 h-5 w-px bg-zinc-800" />
+        <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
+
+        {/* Original / Edited A/B toggle */}
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950/60 p-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (bypassEdits) onToggleBypass();
+            }}
+            aria-pressed={!bypassEdits}
+            title="Edited playback (B to toggle)"
+            className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors ${
+              !bypassEdits
+                ? "bg-zinc-800 text-zinc-50"
+                : "text-zinc-500 hover:text-zinc-300"
+            }`}
+          >
+            Edited
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!bypassEdits) onToggleBypass();
+            }}
+            aria-pressed={bypassEdits}
+            title="Original raw playback (B to toggle)"
+            className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors ${
+              bypassEdits
+                ? "bg-zinc-800 text-zinc-50"
+                : "text-zinc-500 hover:text-zinc-300"
+            }`}
+          >
+            Original
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            setSpeedIndex((prev) => (prev + 1) % PLAYBACK_SPEEDS.length)
+          }
+          title="Playback speed"
+          className="studio-btn shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium tabular-nums text-zinc-300 hover:bg-zinc-800 hover:text-white"
+        >
+          {speed}×
+        </button>
 
         <div
           className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-zinc-800/80 px-2 py-1 text-[11px] font-medium text-zinc-200 tabular-nums"
           title="Current camera zoom"
         >
-          <ZoomIn className="h-3.5 w-3.5 text-indigo-300" />
+          <ZoomIn className="h-3.5 w-3.5 text-zinc-400" />
           {zoomScale.toFixed(2)}×
         </div>
 
@@ -404,10 +475,10 @@ export default function PreviewStage({
           type="button"
           onClick={() => setClickToZoom((prev) => !prev)}
           title="Click-to-Zoom: click the preview to add a zoom keyframe"
-          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+          className={`studio-btn flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors ${
             clickToZoom
-              ? "bg-indigo-500/25 border border-indigo-400/50 text-indigo-200"
-              : "border border-transparent text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              ? "bg-zinc-800 text-zinc-100"
+              : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
           }`}
         >
           <MousePointerClick className="h-3.5 w-3.5" />

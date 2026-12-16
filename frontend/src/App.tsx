@@ -26,10 +26,11 @@ import HomeView from "./components/HomeView";
 import TopBar, { type SaveState } from "./components/TopBar";
 import TranscriptEditor from "./components/TranscriptEditor";
 import PreviewStage from "./components/PreviewStage";
-import DirectorPanel from "./components/DirectorPanel";
+import DirectorPanel, { type DirectorTab } from "./components/DirectorPanel";
 import TimelineBar from "./components/TimelineBar";
 import ExportModal from "./components/ExportModal";
 import RecordModal from "./components/RecordModal";
+import ShortcutsModal from "./components/ShortcutsModal";
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -53,11 +54,16 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
+  const [bypassEdits, setBypassEdits] = useState(false);
+  const [directorTab, setDirectorTab] = useState<DirectorTab>("frame");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const dirtyRef = useRef(false);
   const projectRef = useRef<ProjectEDL | null>(null);
+  const bypassRef = useRef(false);
   projectRef.current = project;
+  bypassRef.current = bypassEdits;
 
   useEffect(() => {
     checkHealth()
@@ -99,10 +105,12 @@ export default function App() {
     if (!video || !proj) return;
     const duration = proj.source.duration;
     let target = Math.max(0, Math.min(duration, t));
-    const kept = computeKeptRanges(duration, proj.cuts);
-    if (kept.length > 0) {
-      const next = findNextKeptTime(target, kept);
-      target = next === null ? kept[kept.length - 1][1] : next;
+    if (!bypassRef.current) {
+      const kept = computeKeptRanges(duration, proj.cuts);
+      if (kept.length > 0) {
+        const next = findNextKeptTime(target, kept);
+        target = next === null ? kept[kept.length - 1][1] : next;
+      }
     }
     try {
       video.currentTime = target;
@@ -120,16 +128,22 @@ export default function App() {
       video.pause();
       return;
     }
-    const kept = computeKeptRanges(proj.source.duration, proj.cuts);
-    if (kept.length > 0) {
-      const lastEnd = kept[kept.length - 1][1];
-      const t = video.currentTime;
-      if (t >= lastEnd - 0.03) {
-        seekTo(kept[0][0]);
-      } else {
-        const next = findNextKeptTime(t, kept);
-        if (next === null) seekTo(kept[0][0]);
-        else if (next > t + 0.002) seekTo(next);
+    if (bypassRef.current) {
+      if (video.ended || video.currentTime >= proj.source.duration - 0.03) {
+        seekTo(0);
+      }
+    } else {
+      const kept = computeKeptRanges(proj.source.duration, proj.cuts);
+      if (kept.length > 0) {
+        const lastEnd = kept[kept.length - 1][1];
+        const t = video.currentTime;
+        if (t >= lastEnd - 0.03) {
+          seekTo(kept[0][0]);
+        } else {
+          const next = findNextKeptTime(t, kept);
+          if (next === null) seekTo(kept[0][0]);
+          else if (next > t + 0.002) seekTo(next);
+        }
       }
     }
     void video.play().catch(() => {
@@ -154,12 +168,13 @@ export default function App() {
         }
       }
       if (!projectRef.current) return;
+      if (exportOpen || shortcutsOpen) return;
       event.preventDefault();
       togglePlay();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay]);
+  }, [togglePlay, exportOpen, shortcutsOpen]);
 
   const markDirty = useCallback(() => {
     dirtyRef.current = true;
@@ -278,9 +293,81 @@ export default function App() {
           (a, b) => a.start - b.start,
         ),
       }));
+      setSelectedZoomId(id);
+      setDirectorTab("camera");
     },
     [updateProject],
   );
+
+  const handleAddZoomAtPlayhead = useCallback(() => {
+    handleAddManualZoom(0.5, 0.5);
+  }, [handleAddManualZoom]);
+
+  const handleSelectZoom = useCallback((id: string) => {
+    setSelectedZoomId(id);
+    setDirectorTab("camera");
+  }, []);
+
+  // Studio shortcuts: B / Z / E / ? / ← / → (ignored while typing or in modals).
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (!projectRef.current) return;
+      if (exportOpen) return;
+      if (shortcutsOpen) {
+        if (event.key === "?") {
+          event.preventDefault();
+          setShortcutsOpen(false);
+        }
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        seekTo((videoRef.current?.currentTime ?? 0) - 5);
+        return;
+      }
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        seekTo((videoRef.current?.currentTime ?? 0) + 5);
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === "b") {
+        event.preventDefault();
+        setBypassEdits((prev) => !prev);
+      } else if (key === "z") {
+        event.preventDefault();
+        handleAddZoomAtPlayhead();
+      } else if (key === "e") {
+        event.preventDefault();
+        setExportOpen(true);
+      } else if (event.key === "?") {
+        event.preventDefault();
+        setShortcutsOpen(true);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    seekTo,
+    handleAddZoomAtPlayhead,
+    exportOpen,
+    shortcutsOpen,
+  ]);
 
   const handleFileSelect = useCallback(
     async (file: File, clickMarkers: ClickMarker[] = []) => {
@@ -305,6 +392,8 @@ export default function App() {
         setCurrentTime(0);
         setIsPlaying(false);
         setSelectedZoomId(null);
+        setBypassEdits(false);
+        setDirectorTab("frame");
         resetHistory(analyzed);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Processing failed");
@@ -341,6 +430,8 @@ export default function App() {
       setCurrentTime(0);
       setIsPlaying(false);
       setSelectedZoomId(null);
+      setBypassEdits(false);
+      setDirectorTab("frame");
       resetHistory(edl);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load sample");
@@ -363,6 +454,8 @@ export default function App() {
         setCurrentTime(0);
         setIsPlaying(false);
         setSelectedZoomId(null);
+        setBypassEdits(false);
+        setDirectorTab("frame");
         resetHistory(edl);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to open project");
@@ -381,6 +474,9 @@ export default function App() {
     setCurrentTime(0);
     setIsPlaying(false);
     setSelectedZoomId(null);
+    setBypassEdits(false);
+    setDirectorTab("frame");
+    setShortcutsOpen(false);
     setError(null);
     resetHistory(null);
   }, [resetHistory]);
@@ -455,7 +551,8 @@ export default function App() {
         canRedo={canRedo}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onNewProject={handleNewProject}
+        onHome={handleNewProject}
+        onShowShortcuts={() => setShortcutsOpen(true)}
         onExport={handleExport}
       />
 
@@ -471,16 +568,23 @@ export default function App() {
           videoRef={videoRef}
           currentTime={currentTime}
           isPlaying={isPlaying}
+          bypassEdits={bypassEdits}
           onTimeUpdate={handleTimeUpdate}
           onPlayingChange={handlePlayingChange}
           onSeek={seekTo}
           onTogglePlay={togglePlay}
+          onToggleBypass={() => setBypassEdits((prev) => !prev)}
           onAddManualZoom={handleAddManualZoom}
         />
         <DirectorPanel
           project={project}
+          activeTab={directorTab}
+          onTabChange={setDirectorTab}
+          selectedZoomId={selectedZoomId}
+          onSelectZoom={handleSelectZoom}
           onSeek={seekTo}
           onUpdate={updateProject}
+          onAddZoomAtPlayhead={handleAddZoomAtPlayhead}
         />
       </div>
 
@@ -489,15 +593,23 @@ export default function App() {
         currentTime={currentTime}
         selectedZoomId={selectedZoomId}
         onSeek={seekTo}
-        onSelectZoom={setSelectedZoomId}
+        onSelectZoom={handleSelectZoom}
         onPreviewZoom={handlePreviewZoom}
         onCommitZoom={handleCommitZoom}
+        onAddZoomAtPlayhead={handleAddZoomAtPlayhead}
       />
 
       <ExportModal
         open={exportOpen}
+        aspectRatio={project.style.aspectRatio}
+        editedDuration={editedDuration}
         onClose={() => setExportOpen(false)}
         onStartExport={handleStartExport}
+      />
+
+      <ShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
     </div>
   );

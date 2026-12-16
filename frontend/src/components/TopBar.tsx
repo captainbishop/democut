@@ -1,10 +1,8 @@
 import {
   AlertCircle,
   Check,
-  Clapperboard,
   Download,
   Loader2,
-  Plus,
   Redo2,
   Undo2,
 } from "lucide-react";
@@ -21,8 +19,39 @@ interface TopBarProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  onNewProject: () => void;
+  onHome: () => void;
+  onShowShortcuts: () => void;
   onExport: () => void;
+}
+
+/** Minimal DemoCut mark: a screen with a single cut through it. */
+function DemoMark() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect
+        x="1.25"
+        y="3.25"
+        width="17.5"
+        height="13.5"
+        rx="3.25"
+        stroke="#d4d4d8"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M4.75 12.75 L15.25 7.25"
+        stroke="#fafafa"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 export default function TopBar({
@@ -33,7 +62,8 @@ export default function TopBar({
   canRedo,
   onUndo,
   onRedo,
-  onNewProject,
+  onHome,
+  onShowShortcuts,
   onExport,
 }: TopBarProps) {
   const rawDuration = project.source.duration;
@@ -44,21 +74,24 @@ export default function TopBar({
   const onTarget = editedDuration <= target;
 
   return (
-    <header className="h-14 shrink-0 min-w-0 border-b border-zinc-800/80 bg-zinc-950/95 px-4 flex items-center gap-4">
-      <div className="flex items-center gap-2.5 font-semibold tracking-tight shrink-0">
-        <div className="h-7 w-7 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
-          <Clapperboard className="h-4 w-4" />
-        </div>
+    <header className="h-12 shrink-0 min-w-0 border-b border-zinc-800/80 bg-zinc-950 px-3.5 flex items-center gap-3">
+      <button
+        type="button"
+        onClick={onHome}
+        title="Back to home"
+        className="studio-btn flex shrink-0 items-center gap-2 rounded-lg px-1.5 py-1 text-sm font-semibold tracking-tight text-zinc-100 hover:bg-zinc-900"
+      >
+        <DemoMark />
         <span>DemoCut</span>
-        <span className="hidden sm:inline text-[10px] font-normal text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-full px-2 py-0.5">
+        <span className="hidden sm:inline rounded-md border border-zinc-800 bg-zinc-900/60 px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.12em] text-zinc-500">
           Studio
         </span>
-      </div>
+      </button>
 
-      <div className="hidden md:block h-5 w-px bg-zinc-800" />
+      <div className="hidden md:block h-5 w-px shrink-0 bg-zinc-800" />
 
       <div
-        className="min-w-0 flex-1 text-xs text-zinc-300 truncate"
+        className="min-w-0 flex-1 truncate text-xs text-zinc-400"
         title={project.source.filename}
       >
         {project.source.filename}
@@ -66,27 +99,14 @@ export default function TopBar({
 
       <div className="flex items-center gap-2 shrink-0">
         <div
-          className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tabular-nums ${
-            onTarget
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-          }`}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-800/80 bg-zinc-900/40 px-2.5 py-1 text-[11px] font-medium tabular-nums text-zinc-400"
           title={`Target duration ${formatClock(target)}`}
         >
-          <span className="hidden sm:inline text-[10px] uppercase tracking-wider opacity-70">
-            Pacing
-          </span>
-          <span>
-            Raw {formatClock(rawDuration)} <span className="opacity-60">→</span> Edited{" "}
-            {formatClock(editedDuration)}
-          </span>
-          <span
-            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-              onTarget
-                ? "bg-emerald-400/20 text-emerald-200"
-                : "bg-amber-400/20 text-amber-200"
-            }`}
-          >
+          <span className="text-zinc-300">{formatClock(rawDuration)}</span>
+          <span className="text-zinc-600">→</span>
+          <span className="text-zinc-300">{formatClock(editedDuration)}</span>
+          <span className="text-zinc-600">·</span>
+          <span className={onTarget ? "text-emerald-400" : "text-amber-400"}>
             {deltaLabel}
           </span>
         </div>
@@ -118,14 +138,14 @@ export default function TopBar({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-0.5">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5">
           <button
             type="button"
             onClick={onUndo}
             disabled={!canUndo}
             title="Undo (Ctrl+Z)"
             aria-label="Undo"
-            className="h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 disabled:cursor-not-allowed transition"
+            className="studio-btn h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 disabled:cursor-not-allowed"
           >
             <Undo2 className="h-3.5 w-3.5" />
           </button>
@@ -135,7 +155,7 @@ export default function TopBar({
             disabled={!canRedo}
             title="Redo (Ctrl+Shift+Z)"
             aria-label="Redo"
-            className="h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 disabled:cursor-not-allowed transition"
+            className="studio-btn h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 disabled:cursor-not-allowed"
           >
             <Redo2 className="h-3.5 w-3.5" />
           </button>
@@ -143,17 +163,19 @@ export default function TopBar({
 
         <button
           type="button"
-          onClick={onNewProject}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition"
+          onClick={onShowShortcuts}
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          className="studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800/80 bg-zinc-900/40 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
         >
-          <Plus className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">New Project</span>
+          ?
         </button>
 
         <button
           type="button"
           onClick={onExport}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-950/50 transition"
+          title="Export (E)"
+          className="studio-btn flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
         >
           <Download className="h-3.5 w-3.5" />
           Export

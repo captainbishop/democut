@@ -10,8 +10,8 @@ import {
   MicOff,
   RotateCcw,
   Scissors,
-  Sparkles,
-  VolumeX,
+  Search,
+  X,
   Zap,
 } from "lucide-react";
 import type { CutSegment, ProjectEDL, TranscriptWord } from "../types/edl";
@@ -34,26 +34,26 @@ type CutReason = CutSegment["reason"];
 const CHIPS: Array<{
   reason: Extract<CutReason, "silence" | "filler" | "retake">;
   label: string;
+  dotClass: string;
   activeClass: string;
-  icon: typeof VolumeX;
 }> = [
   {
     reason: "silence",
     label: "Silences",
-    activeClass: "border-sky-400/40 bg-sky-500/15 text-sky-200",
-    icon: VolumeX,
+    dotClass: "bg-sky-400",
+    activeClass: "border-sky-400/30 bg-sky-500/10 text-sky-200",
   },
   {
     reason: "filler",
     label: "Fillers",
-    activeClass: "border-amber-400/40 bg-amber-500/15 text-amber-200",
-    icon: Sparkles,
+    dotClass: "bg-amber-400",
+    activeClass: "border-amber-400/30 bg-amber-500/10 text-amber-200",
   },
   {
     reason: "retake",
     label: "Retakes",
-    activeClass: "border-rose-400/40 bg-rose-500/15 text-rose-200",
-    icon: RotateCcw,
+    dotClass: "bg-rose-400",
+    activeClass: "border-rose-400/30 bg-rose-500/10 text-rose-200",
   },
 ];
 
@@ -65,7 +65,10 @@ export default function TranscriptEditor({
 }: TranscriptEditorProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const sortedWords = useMemo(
     () => project.words.slice().sort((a, b) => a.start - b.start),
@@ -82,6 +85,19 @@ export default function TranscriptEditor({
         .sort((a, b) => a.start - b.start),
     [project.cuts],
   );
+
+  const enabledCutCount = useMemo(
+    () => project.cuts.filter((cut) => cut.enabled && cut.end > cut.start).length,
+    [project.cuts],
+  );
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const searchMatchCount = useMemo(() => {
+    if (!normalizedQuery) return 0;
+    return sortedWords.filter((word) =>
+      word.text.toLowerCase().includes(normalizedQuery),
+    ).length;
+  }, [sortedWords, normalizedQuery]);
 
   const activeWordId = useMemo(() => {
     const active = sortedWords.find(
@@ -117,6 +133,16 @@ export default function TranscriptEditor({
     );
     if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [activeWordId]);
+
+  // Focus the inline search input when opened.
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  function closeSearch() {
+    setSearchOpen(false);
+    setQuery("");
+  }
 
   // Backspace / Delete toggles manual cut on selected word range.
   useEffect(() => {
@@ -178,6 +204,15 @@ export default function TranscriptEditor({
     });
   }
 
+  function restoreAllCuts() {
+    onUpdate((edl) => {
+      const cuts = edl.cuts.map((item) =>
+        item.enabled ? { ...item, enabled: false } : item,
+      );
+      return { ...edl, cuts, words: syncWordsWithCuts(edl.words, cuts) };
+    });
+  }
+
   function renderSilencePill(cut: CutSegment) {
     const duration = Math.max(0, cut.end - cut.start);
     return (
@@ -186,8 +221,9 @@ export default function TranscriptEditor({
         type="button"
         onClick={() => toggleSingleCut(cut)}
         title="Click to restore this pause"
-        className="inline-flex items-center gap-1 mx-1 mb-1 px-1.5 py-0.5 rounded-md border border-sky-400/30 bg-sky-500/10 text-sky-200/90 text-[11px] font-medium hover:bg-sky-500/20 hover:border-sky-400/60 transition align-middle"
+        className="studio-btn inline-flex items-center gap-1 mx-1 mb-0.5 px-1.5 py-0.5 rounded-md border border-zinc-800 bg-zinc-900/70 text-zinc-400 text-[11px] font-medium hover:border-zinc-600 hover:text-zinc-200 transition-colors align-middle"
       >
+        <span className="h-1.5 w-1.5 rounded-full bg-sky-400/80" />
         [{duration.toFixed(1)}s pause]
       </button>
     );
@@ -207,11 +243,14 @@ export default function TranscriptEditor({
 
     const isActive = word.id === activeWordId;
     const isSelected = selectedIds.includes(word.id);
+    const isSearchHit =
+      normalizedQuery.length > 0 &&
+      word.text.toLowerCase().includes(normalizedQuery);
     const kindClass =
       word.kind === "filler"
-        ? "text-amber-300 decoration-amber-400/70"
+        ? "text-amber-300/90 decoration-amber-400/60"
         : word.kind === "retake"
-          ? "text-rose-300 decoration-rose-400/70"
+          ? "text-rose-300/90 decoration-rose-400/60"
           : "text-zinc-200";
 
     items.push(
@@ -224,15 +263,19 @@ export default function TranscriptEditor({
           word.cut ? ` · cut (${word.cutReason ?? "manual"})` : ""
         }`}
         className={[
-          "inline-block mr-1 mb-0.5 px-1 py-0.5 rounded-md text-left text-[13px] leading-snug transition-colors cursor-pointer align-baseline",
+          "inline-block mr-1 mb-0.5 px-1 rounded-md text-left text-[13.5px] leading-8 transition-colors cursor-pointer align-baseline",
           isActive
-            ? "bg-indigo-500 text-white shadow-[0_0_0_1px_rgba(129,140,248,0.65)]"
-            : kindClass,
-          word.cut && !isActive ? "line-through opacity-45" : "",
+            ? "bg-zinc-100 text-zinc-950"
+            : isSearchHit
+              ? "bg-amber-400/20 text-amber-100"
+              : kindClass,
+          word.cut && !isActive ? "line-through opacity-40" : "",
           isSelected && !isActive
-            ? "ring-2 ring-indigo-400/70 bg-indigo-500/10"
+            ? "ring-1 ring-zinc-400/70 bg-zinc-800/70"
             : "",
-          !isActive && !isSelected ? "hover:bg-zinc-800/80" : "",
+          !isActive && !isSelected && !isSearchHit
+            ? "hover:bg-zinc-900"
+            : "",
         ]
           .filter(Boolean)
           .join(" ")}
@@ -251,29 +294,56 @@ export default function TranscriptEditor({
   return (
     <aside className="flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-zinc-800/80 bg-zinc-950">
       <div className="shrink-0 px-3.5 pt-3 pb-2.5 border-b border-zinc-800/70 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2 min-w-0">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               Transcript
             </h2>
-            <span className="text-[10px] text-zinc-500">
+            <span className="text-[10px] text-zinc-500 tabular-nums">
               {sortedWords.length} words
             </span>
           </div>
-          <span className="text-[10px] text-zinc-600 hidden xl:inline">
-            click seek · shift-click cut
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            {enabledCutCount > 0 && (
+              <button
+                type="button"
+                onClick={restoreAllCuts}
+                title="Restore all cuts"
+                className="studio-btn flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-medium text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200 transition-colors"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Restore all
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (searchOpen) closeSearch();
+                else setSearchOpen(true);
+              }}
+              aria-label="Search transcript"
+              aria-pressed={searchOpen}
+              title="Search transcript"
+              className={`studio-btn flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
+                searchOpen
+                  ? "bg-zinc-800 text-zinc-100"
+                  : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => onUpdate(tightenCuts)}
             disabled={isEmpty}
-            className="flex items-center gap-1.5 rounded-lg border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            className="studio-btn flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/60 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200 hover:border-zinc-600 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
-            <Zap className="h-3.5 w-3.5" />
-            Tighten Pacing
+            <Zap className="h-3.5 w-3.5 text-zinc-400" />
+            Tighten
           </button>
 
           {CHIPS.map((chip) => {
@@ -284,7 +354,6 @@ export default function TranscriptEditor({
             const allEnabled =
               count > 0 && matching.every((cut) => cut.enabled);
             const someEnabled = matching.some((cut) => cut.enabled);
-            const Icon = chip.icon;
             return (
               <button
                 key={chip.reason}
@@ -295,25 +364,64 @@ export default function TranscriptEditor({
                     toggleCutsByReason(edl, chip.reason, !allEnabled),
                   )
                 }
-                className={`flex items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-medium transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`studio-btn flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                   allEnabled
                     ? chip.activeClass
                     : someEnabled
                       ? "border-zinc-700 bg-zinc-900 text-zinc-300"
-                      : "border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300"
+                      : "border-zinc-800/80 bg-zinc-900/30 text-zinc-500 hover:border-zinc-700 hover:text-zinc-300"
                 }`}
               >
-                <Icon className="h-3 w-3" />
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${chip.dotClass} ${
+                    allEnabled ? "" : "opacity-40"
+                  }`}
+                />
                 {chip.label}
-                <span className="tabular-nums opacity-70">{count}</span>
+                <span className="tabular-nums opacity-60">{count}</span>
               </button>
             );
           })}
         </div>
 
+        {searchOpen && (
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5">
+            <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (query) setQuery("");
+                  else closeSearch();
+                }
+              }}
+              placeholder="Search words…"
+              className="min-w-0 flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-600 outline-none"
+            />
+            <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
+              {normalizedQuery
+                ? `${searchMatchCount} ${searchMatchCount === 1 ? "match" : "matches"}`
+                : "0"}
+            </span>
+            <button
+              type="button"
+              onClick={closeSearch}
+              aria-label="Clear search"
+              className="studio-btn flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
+
         {selectedWords.length > 0 && (
-          <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5">
-            <span className="text-[11px] text-zinc-400">
+          <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5">
+            <span className="text-[11px] text-zinc-400 tabular-nums">
               {selectedWords.length} word{selectedWords.length === 1 ? "" : "s"}{" "}
               selected
             </span>
@@ -322,14 +430,10 @@ export default function TranscriptEditor({
                 type="button"
                 onClick={() =>
                   onUpdate((edl) =>
-                    toggleWordRangeCut(
-                      edl,
-                      selectedIds,
-                      !allSelectedCut,
-                    ),
+                    toggleWordRangeCut(edl, selectedIds, !allSelectedCut),
                   )
                 }
-                className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700 transition"
+                className="studio-btn flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
               >
                 {allSelectedCut ? (
                   <>
@@ -349,7 +453,7 @@ export default function TranscriptEditor({
                   setSelectedIds([]);
                   setAnchorId(null);
                 }}
-                className="text-[11px] text-zinc-500 hover:text-zinc-300 px-1"
+                className="studio-btn rounded px-1 py-0.5 text-[11px] text-zinc-500 hover:text-zinc-200"
               >
                 Clear
               </button>
@@ -360,7 +464,7 @@ export default function TranscriptEditor({
 
       <div
         ref={scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 scrollbar-thin"
+        className="flex-1 min-h-0 overflow-y-auto px-4 py-4 scrollbar-thin"
       >
         {isEmpty ? (
           <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center gap-2 text-zinc-500 px-4">
@@ -370,7 +474,7 @@ export default function TranscriptEditor({
             </p>
           </div>
         ) : (
-          <div className="leading-relaxed">{items}</div>
+          <div className="text-[13.5px] leading-8">{items}</div>
         )}
       </div>
     </aside>
