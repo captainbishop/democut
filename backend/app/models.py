@@ -121,6 +121,12 @@ class ExportRequest(BaseModel):
     preset: ExportPreset = "studio-1080p"
 
 
+class RepoDemoRequest(BaseModel):
+    repoUrl: str
+    title: Optional[str] = None
+    backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
+
+
 class CommandRequest(BaseModel):
     instruction: str
     useFireworks: bool = True

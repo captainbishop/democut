@@ -22,6 +22,7 @@ from .models import (
     ExportRequest,
     ProjectEDL,
     ProjectSummary,
+    RepoDemoRequest,
     SourceMedia,
     WaveformData,
 )
@@ -40,6 +41,7 @@ from .services.ffmpeg_utils import (
     resolve_ffprobe,
 )
 from .services.renderer import render_project
+from .services.repo_demo import create_repo_demo_project
 from .services.sample_demo import create_sample_project
 from .services.subtitles import export_subtitles
 from .services.transcribe import transcribe_audio
@@ -356,6 +358,23 @@ def create_sample() -> ProjectEDL:
     except Exception as exc:
         raise HTTPException(
             status_code=500, detail=f"Failed to create sample project: {exc}"
+        ) from exc
+
+
+@app.post("/api/projects/from-repo", response_model=ProjectEDL)
+def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
+    try:
+        return create_repo_demo_project(
+            DATA_DIR,
+            request.repoUrl,
+            request.title,
+            request.backdrop,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to generate repo demo: {exc}"
         ) from exc
 
 
