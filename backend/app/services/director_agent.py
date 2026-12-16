@@ -85,6 +85,10 @@ _ZOOM_SCALE_LABEL = re.compile(
     r"\bzoom\s+scale\s*(?:to|at|=)?\s*(\d+(?:\.\d+)?)\s*x?\b",
     re.I,
 )
+_ZOOM_SCALE_BARE = re.compile(
+    r"\bzoom(?:\s+in)?\s*(?:to|at|=)?\s*(\d+(?:\.\d+)?)\s*x\b",
+    re.I,
+)
 
 _CUT_RANGE = re.compile(
     r"\b(?:cut|trim|remove|delete)\b(?:\s+out)?\s+(?:from\s+)?"
@@ -340,7 +344,12 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
             "name": "set_zoom_scale",
             "arguments": {"scale": scale, "index": index},
         }
-    for pattern in (_ZOOM_SCALE, _ZOOM_SCALE_SHORT, _ZOOM_SCALE_LABEL):
+    for pattern in (
+        _ZOOM_SCALE,
+        _ZOOM_SCALE_SHORT,
+        _ZOOM_SCALE_LABEL,
+        _ZOOM_SCALE_BARE,
+    ):
         match = pattern.search(scrubbed)
         if match:
             scale = round(_clamp(float(match.group(1)), 1.0, 3.0), 2)

@@ -431,7 +431,7 @@ class _CaptionRenderer:
 
 
 class _ChapterRenderer:
-    """Draws a minimalist matte chapter title card in the framed video's top-left."""
+    """Draws a minimalist matte chapter title card in the framed video's corner."""
 
     def __init__(
         self,
@@ -441,12 +441,14 @@ class _ChapterRenderer:
         offset_x: int,
         offset_y: int,
         height: int,
+        at_bottom: bool = False,
     ) -> None:
         self.chapters = list(chapters)
         self.inner_w = inner_w
         self.inner_h = inner_h
         self.offset_x = offset_x
         self.offset_y = offset_y
+        self.at_bottom = at_bottom
         self.unit = height / 1080.0
         self.margin = max(10, int(round(26 * self.unit)))
         # Cache each chapter badge as pre-split BGR + alpha arrays, matching
@@ -489,7 +491,11 @@ class _ChapterRenderer:
         pill_h, pill_w = pill_alpha.shape
         frame_h, frame_w = frame.shape[:2]
         x = min(max(0, self.offset_x + self.margin), max(0, frame_w - pill_w))
-        y = min(max(0, self.offset_y + self.margin), max(0, frame_h - pill_h))
+        if self.at_bottom:
+            y = self.offset_y + self.inner_h - self.margin - pill_h
+        else:
+            y = self.offset_y + self.margin
+        y = min(max(0, y), max(0, frame_h - pill_h))
 
         region = frame[y : y + pill_h, x : x + pill_w]
         if fade < 1.0:
@@ -735,6 +741,10 @@ def render_project(
             offset_x,
             offset_y,
             height,
+            at_bottom=(
+                edl.style.captions.enabled
+                and edl.style.captions.position == "top"
+            ),
         )
 
     ffmpeg = resolve_ffmpeg()

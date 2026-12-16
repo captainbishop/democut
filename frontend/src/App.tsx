@@ -716,7 +716,7 @@ export default function App() {
         onExport={handleExport}
       />
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)_300px] xl:grid-cols-[380px_minmax(0,1fr)_320px] overflow-y-auto lg:overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_272px] xl:grid-cols-[310px_minmax(0,1fr)_310px] overflow-y-auto lg:overflow-hidden">
         <TranscriptEditor
           project={project}
           currentTime={currentTime}

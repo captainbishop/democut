@@ -541,6 +541,7 @@ def inspect_repo(source: str, clone_dir: Path) -> RepoSnapshot:
         raise ValueError("Repository source is empty. Provide a local folder path or GitHub URL.")
 
     repo_root: Path | None = None
+    remote_name: str | None = None
     local_candidate = Path(raw_source).expanduser()
     if local_candidate.exists():
         if not local_candidate.is_dir():
@@ -557,9 +558,12 @@ def inspect_repo(source: str, clone_dir: Path) -> RepoSnapshot:
                 "Provide an existing local folder path or a GitHub URL like "
                 "https://github.com/owner/repo or owner/repo."
             )
+        remote_name = remote_url.rsplit("/", 1)[-1]
+        if remote_name.endswith(".git"):
+            remote_name = remote_name[:-4]
         repo_root = _clone_repo(remote_url, Path(clone_dir))
 
-    name = repo_root.name
+    name = remote_name or repo_root.name
     files = _iter_repo_files(repo_root)
     languages = _compute_languages(files)
     tagline = _extract_tagline(repo_root, name)
@@ -1111,15 +1115,18 @@ def _draw_scene_code(
     top = y0 + 66
     text_x = x0 + 84
 
-    total_chars = sum(len(line) for line in lines)
-    start_t = 0.25
-    end_t = max(start_t + 0.8, duration * 0.78)
-    if t <= start_t:
+    # The first four lines are always drawn from frame 0 so seeking straight
+    # into Chapter 3 immediately shows vivid, bright syntax-highlighted code.
+    base_lines = min(4, len(lines))
+    remaining_chars = sum(len(line) for line in lines[base_lines:])
+    start_t = 0.0
+    end_t = max(0.8, duration * 0.78)
+    if remaining_chars <= 0 or t >= end_t:
+        revealed = remaining_chars
+    elif t <= start_t:
         revealed = 0
-    elif t >= end_t:
-        revealed = total_chars
     else:
-        revealed = int((t - start_t) / (end_t - start_t) * total_chars)
+        revealed = int((t - start_t) / (end_t - start_t) * remaining_chars)
 
     budget = revealed
     cursor_x = float(text_x)
@@ -1129,9 +1136,13 @@ def _draw_scene_code(
         number = str(index + 1)
         num_w = draw.textlength(number, font=num_font)
         draw.text((gutter_x - 18 - num_w, ly + 3), number, font=num_font, fill=_DIM)
-        if budget <= 0:
-            continue
-        take = min(budget, len(line))
+        if index < base_lines:
+            take = len(line)
+        else:
+            if budget <= 0:
+                continue
+            take = min(budget, len(line))
+            budget -= take
         x = float(text_x)
         drawn = 0
         for segment, color in _highlight_line(line, path):
@@ -1142,11 +1153,10 @@ def _draw_scene_code(
             x += draw.textlength(piece, font=code_font)
             drawn += len(piece)
         cursor_x, cursor_y = x, float(ly)
-        budget -= take
-        if take < len(line):
+        if index >= base_lines and take < len(line):
             break
 
-    typing = start_t <= t <= end_t
+    typing = start_t < t < end_t and budget > 0
     if typing or int(t * 2.2) % 2 == 0:
         draw.rectangle(
             (cursor_x + 2, cursor_y - 2, cursor_x + 5, cursor_y + 22),
@@ -1483,19 +1493,20 @@ def _build_narrations(
     if len(commands) >= 2:
         quick = (
             f"To run it locally, start with {commands[0]}, then {commands[1]}. "
-            f"That is everything needed to launch {display_name}."
+            f"That is {display_name}, ready to run locally."
         )
     elif commands:
         quick = (
             f"To run it locally, start with {commands[0]}. "
-            f"That is everything needed to launch {display_name}."
+            f"That is {display_name}, ready to run locally."
         )
     else:
-        quick = f"Clone the repository and launch {display_name} locally."
+        quick = (
+            f"Clone the repository and launch {display_name} locally. "
+            f"That is {display_name}, ready to run locally."
+        )
 
-    overview = (
-        f"{display_name} is {tagline}. {file_phrase}"
-    )
+    overview = f"Meet {display_name}. {tagline}. {file_phrase}"
     return [overview, architecture, code_script, quick]
 
 
@@ -1565,7 +1576,10 @@ def create_repo_demo_project(
         combined_wav = proj_dir / "audio.wav"
         total_audio = _combine_scene_audio(scene_wavs, durations, combined_wav)
 
-        scene_labels = ("01 Overview", "02 Architecture", "03 Code Walkthrough", "04 Quick Start")
+        scene_titles = ("Overview", "Architecture", "Code Walkthrough", "Quick Start")
+        scene_labels = tuple(
+            f"0{index + 1} {title}" for index, title in enumerate(scene_titles)
+        )
         scene_specs: list[SceneSpec] = []
         scene_starts: list[float] = []
         cursor = 0.0
@@ -1576,7 +1590,7 @@ def create_repo_demo_project(
                 SceneSpec(
                     index=index,
                     label=scene_labels[index],
-                    title=scene_labels[index],
+                    title=scene_titles[index],
                     duration=durations[index],
                     start=round(cursor, 4),
                     pause_after=pause,
@@ -1613,7 +1627,7 @@ def create_repo_demo_project(
             ChapterMarker(
                 id=f"ch_{index}",
                 time=round(min(scene_starts[index], max(0.0, video_duration - 0.1)), 3),
-                title=scene_labels[index],
+                title=scene_titles[index],
                 durationSec=2.6,
             )
             for index in range(4)
@@ -1656,11 +1670,10 @@ def create_repo_demo_project(
         ]
 
         peaks = compute_waveform_peaks(combined_wav, samples_per_second=20)
-        slug = _slugify(display_name)
         edl = ProjectEDL(
             projectId=project_id,
             source=SourceMedia(
-                filename=f"{slug}-demo.mp4",
+                filename=f"{snapshot.name}-demo.mp4",
                 width=probe.width,
                 height=probe.height,
                 fps=probe.fps,

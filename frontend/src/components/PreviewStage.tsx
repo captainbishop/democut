@@ -349,6 +349,8 @@ export default function PreviewStage({
 
   const captionPositionClass =
     style.captions.position === "top" ? "top-3" : "bottom-3";
+  const chapterAtBottom =
+    style.captions.enabled && style.captions.position === "top";
   const displayTime = bypassEdits
     ? clamp(currentTime, 0, project.source.duration)
     : clamp(sourceToEditedTime(currentTime, spans), 0, editedDuration);
@@ -411,7 +413,8 @@ export default function PreviewStage({
               <div
                 className="pointer-events-none absolute z-20 flex items-center border border-white/15 bg-zinc-950/90"
                 style={{
-                  top: chapterMargin,
+                  top: chapterAtBottom ? undefined : chapterMargin,
+                  bottom: chapterAtBottom ? chapterMargin : undefined,
                   left: chapterMargin,
                   padding: `${chapterPadY}px ${chapterPadX}px`,
                   borderRadius: chapterRadius,
@@ -488,7 +491,7 @@ export default function PreviewStage({
         </div>
       )}
 
-      <div className="absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2.5 py-1.5 shadow-xl shadow-black/50 backdrop-blur xl:gap-2 xl:px-3">
+      <div className="absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 flex flex-nowrap items-center gap-1.5 whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2.5 py-1.5 shadow-xl shadow-black/50 backdrop-blur">
         <button
           type="button"
           onClick={() => onSeek(currentTime - 5)}

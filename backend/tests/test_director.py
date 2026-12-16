@@ -203,6 +203,55 @@ def test_key_tool_semantics() -> None:
     assert fitted.style.targetDurationSec == 30
 
 
+def test_standalone_zoom_scale_and_caption_top_compound() -> None:
+    edl = _sample_edl()
+    instruction = (
+        "Switch to emerald, fast-forward pauses at 2.5x, "
+        "zoom 2x, and move captions to top"
+    )
+    calls = parse_local_commands(edl, instruction)
+    assert [call["name"] for call in calls] == [
+        "set_backdrop",
+        "set_pauses_mode",
+        "set_zoom_scale",
+        "set_captions",
+    ]
+
+    new_edl, actions = execute_tool_calls(edl, calls)
+    assert [action.tool for action in actions] == [
+        "set_backdrop",
+        "set_pauses_mode",
+        "set_zoom_scale",
+        "set_captions",
+    ]
+    assert new_edl.style.backdrop == "emerald-dusk"
+    assert new_edl.style.silenceMode == "speedup"
+    assert abs(new_edl.style.silenceSpeed - 2.5) < 0.01
+    assert all(zoom.scale == 2.0 for zoom in new_edl.zoomKeyframes)
+    assert new_edl.style.captions.position == "top"
+
+
+@pytest.mark.parametrize(
+    ("instruction", "expected_scale"),
+    [
+        ("zoom 2x", 2.0),
+        ("zoom to 2x", 2.0),
+        ("zoom 1.8x", 1.8),
+        ("zoom in 2x", 2.0),
+    ],
+)
+def test_bare_zoom_scale_phrasings(instruction: str, expected_scale: float) -> None:
+    edl = _sample_edl()
+    calls = parse_local_commands(edl, instruction)
+    assert calls == [
+        {"name": "set_zoom_scale", "arguments": {"scale": expected_scale}}
+    ]
+
+    new_edl, actions = execute_tool_calls(edl, calls)
+    assert [action.tool for action in actions] == ["set_zoom_scale"]
+    assert all(zoom.scale == expected_scale for zoom in new_edl.zoomKeyframes)
+
+
 def test_unrecognized_prompt_is_noop() -> None:
     edl = _sample_edl()
     calls = parse_local_commands(edl, "make it pop with extra sparkle")
