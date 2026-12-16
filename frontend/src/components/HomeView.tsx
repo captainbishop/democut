@@ -325,7 +325,7 @@ export default function HomeView({
                     value={repoUrl}
                     disabled={busy}
                     onChange={(event) => setRepoUrl(event.target.value)}
-                    placeholder="Paste GitHub repo URL (e.g. captainbishop/democut) or local path…"
+                    placeholder="GitHub repo (owner/repo) or local path…"
                     aria-label="GitHub repo URL or local path"
                     className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
                   />

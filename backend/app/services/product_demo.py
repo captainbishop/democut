@@ -646,20 +646,30 @@ def extract_product_brief(
 # ---------------------------------------------------------------------------
 
 
+def _phrase(text: str) -> str:
+    return (text or "").strip().rstrip(" .!?:;…—–-")
+
+
 def _sentence(text: str) -> str:
-    value = (text or "").strip()
+    value = _phrase(text)
     if not value:
         return ""
-    if value[-1] not in ".!?":
-        value += "."
-    return value
+    return value + "."
+
+
+def _clean_narration(text: str) -> str:
+    value = re.sub(r"\s+", " ", (text or "").strip())
+    value = re.sub(r"([.!?…])\s*[:;]+", r"\1", value)
+    value = re.sub(r"…\.", ".", value)
+    value = re.sub(r"\.{2,}", ".", value)
+    return value.strip()
 
 
 def _short_detail(detail: str, limit: int = 110) -> str:
     value = _sentence(detail)
     if len(value) <= limit:
         return value
-    cut = value[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    cut = value[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-.")
     return cut + "."
 
 
@@ -671,57 +681,62 @@ def _fallback_beats(brief: ProductBrief) -> list[ProductBeat]:
 
     feat1_title, feat1_detail = features[0]
     feat2_title, feat2_detail = features[1] if len(features) > 1 else features[0]
+    f1 = _phrase(feat1_title)
+    f2 = _phrase(feat2_title)
 
     if shots:
-        caption1 = shots[0].caption
-        beat2_headline = caption1
-        beat2_callout = caption1
-        beat2_narration = (
+        caption1 = _phrase(shots[0].caption)
+        beat2_headline = shots[0].caption
+        beat2_callout = shots[0].caption
+        beat2_narration = _clean_narration(
             f"Here is the {caption1} in {name}. "
-            f"{_sentence(feat1_title)}: {_short_detail(feat1_detail)}"
+            f"{f1}: {_short_detail(feat1_detail)}"
         )
     else:
         beat2_headline = "Product Tour"
         beat2_callout = feat1_title
-        beat2_narration = (
+        beat2_narration = _clean_narration(
             f"Here is {name} at a glance. "
-            f"{_sentence(feat1_title)}: {_short_detail(feat1_detail)}"
+            f"{f1}: {_short_detail(feat1_detail)}"
         )
 
     if len(shots) >= 3:
+        cap2 = _phrase(shots[1].caption)
+        cap3 = _phrase(shots[2].caption)
         beat3_callout = feat2_title
-        beat3_narration = (
-            f"In action, {shots[1].caption} flows straight into {shots[2].caption}. "
-            f"{_sentence(feat2_title)} keeps every step clear."
+        beat3_narration = _clean_narration(
+            f"In action, {cap2} flows straight into {cap3}. "
+            f"{f2} keeps every step clear."
         )
     elif len(shots) == 2:
+        cap2 = _phrase(shots[1].caption)
         beat3_callout = shots[1].caption
-        beat3_narration = (
-            f"In action, {shots[1].caption} shows {name} working end to end. "
-            f"{_sentence(feat2_title)} keeps the workflow moving."
+        beat3_narration = _clean_narration(
+            f"In action, {cap2} shows {name} working end to end. "
+            f"{f2} keeps the workflow moving."
         )
     elif len(shots) == 1:
         beat3_callout = feat2_title
-        beat3_narration = (
+        beat3_narration = _clean_narration(
             f"Zoom in and the details stand out. "
-            f"{_sentence(feat2_title)}: {_short_detail(feat2_detail)}"
+            f"{f2}: {_short_detail(feat2_detail)}"
         )
     else:
         beat3_callout = feat2_title
-        beat3_narration = (
+        beat3_narration = _clean_narration(
             f"The workflow stays simple from start to finish. "
-            f"{_sentence(feat2_title)}: {_short_detail(feat2_detail)}"
+            f"{f2}: {_short_detail(feat2_detail)}"
         )
 
     stats_phrase = ", ".join(f"{value} {label}" for value, label in brief.proof_stats)
-    beat4_narration = (
+    beat4_narration = _clean_narration(
         f"Built to ship: {stats_phrase}. {name} is ready for real work."
         if stats_phrase
         else f"Built to ship with a clean, focused codebase. {name} is ready for real work."
     )
 
     target = brief.live_url or f"github.com/{brief.repo_slug}"
-    beat5_narration = (
+    beat5_narration = _clean_narration(
         f"Try {name} now at {target}. Get started with {brief.quickstart_cmd}."
     )
 
@@ -957,6 +972,12 @@ def _to_np(image: Image.Image) -> np.ndarray:
 def _draw_product_header(draw: ImageDraw.ImageDraw, chapter: str, display_name: str) -> None:
     draw.ellipse((72, 51, 84, 63), fill=_ACCENT)
     draw.text((96, 46), chapter.upper(), font=_font(15, bold=True), fill=_MUTED)
+    _draw_product_header_right(draw, display_name)
+
+
+def _draw_product_header_right(draw: ImageDraw.ImageDraw, display_name: str) -> None:
+    """Header without the top-left chapter eyebrow (beats whose chapter
+    eyebrow must avoid the player's top-left overlay badge)."""
     name_font = _font(15)
     width = draw.textlength(display_name, font=name_font)
     draw.text(
@@ -965,6 +986,13 @@ def _draw_product_header(draw: ImageDraw.ImageDraw, chapter: str, display_name: 
         font=name_font,
         fill=_MUTED,
     )
+
+
+def _draw_centered_eyebrow(draw: ImageDraw.ImageDraw, text: str, y: int) -> None:
+    font = _font(15, bold=True)
+    label = text.upper()
+    width = draw.textlength(label, font=font)
+    draw.text(((REPO_WIDTH - width) / 2, y), label, font=font, fill=_MUTED)
 
 
 def _draw_caption_pill(
@@ -1170,7 +1198,9 @@ def _build_problem_renderer(
 
     def render(local_t: float, duration: float) -> np.ndarray:
         slide = _ease(_clamp01(local_t / 0.65))
-        alpha = _clamp01(local_t / 0.42)
+        # Start nearly opaque (0.88) so frame 0 / thumbnails show the intro
+        # card instead of a black fade-in.
+        alpha = 0.88 + 0.12 * _clamp01(local_t / 0.42)
         if slide >= 1.0 and alpha >= 1.0:
             return full
         dy = int(round((1.0 - slide) * 18))
@@ -1453,15 +1483,19 @@ def _build_ship_renderer(
 ) -> Callable[[float, float], np.ndarray]:
     canvas = _canvas()
     draw = ImageDraw.Draw(canvas)
-    _draw_product_header(draw, beat.chapter, brief.display_name)
-    draw.text((72, 92), "Built to ship", font=_font(42, bold=True), fill=_TEXT)
+    _draw_product_header_right(draw, brief.display_name)
+    _draw_centered_eyebrow(draw, beat.chapter, 54)
+    heading_font = _font(40, bold=True)
+    heading = "Built to ship"
+    heading_w = draw.textlength(heading, font=heading_font)
+    draw.text(((REPO_WIDTH - heading_w) / 2, 82), heading, font=heading_font, fill=_TEXT)
 
     stats = brief.proof_stats[:4] or [(brief.name or "Ready", "Product")]
     cols = 2
     rows = max(1, math.ceil(len(stats) / cols))
-    gap = 20
-    grid_top = 170
-    grid_bottom = 600
+    gap = 18
+    grid_top = 150
+    grid_bottom = 508
     card_w = (REPO_WIDTH - 144 - gap) // cols
     card_h = (grid_bottom - grid_top - (rows - 1) * gap) // rows
 
@@ -1473,23 +1507,23 @@ def _build_ship_renderer(
         draw.rounded_rectangle(
             (x0, y0, x0 + card_w, y0 + card_h), radius=16, fill=_CARD, outline=_BORDER, width=1
         )
-        draw.rounded_rectangle((x0 + 28, y0 + 26, x0 + 58, y0 + 31), radius=2, fill=_ACCENT)
-        value_font = _font(50 if len(value) <= 12 else 36, bold=True)
+        draw.rounded_rectangle((x0 + 28, y0 + 22, x0 + 58, y0 + 27), radius=2, fill=_ACCENT)
+        value_font = _font(46 if len(value) <= 12 else 34, bold=True)
         draw.text(
-            (x0 + 28, y0 + 48),
+            (x0 + 28, y0 + 42),
             _fit_text(draw, value, value_font, card_w - 56),
             font=value_font,
             fill=_TEXT,
         )
         draw.text(
-            (x0 + 28, y0 + card_h - 50),
-            _fit_text(draw, label, _font(19), card_w - 56),
-            font=_font(19),
+            (x0 + 28, y0 + card_h - 44),
+            _fit_text(draw, label, _font(18), card_w - 56),
+            font=_font(18),
             fill=_BODY,
         )
 
-    # Bottom row of top features (no raw code imports).
-    row_y = 628
+    # Feature pills kept above the bottom caption safe-area (y=532..572).
+    row_y = 532
     draw.text((72, row_y + 13), "TOP FEATURES", font=_font(13, bold=True), fill=_MUTED)
     x = 72 + int(draw.textlength("TOP FEATURES", font=_font(13, bold=True))) + 22
     for title, _detail in brief.features[:3]:
@@ -1520,18 +1554,19 @@ def _build_try_renderer(
 ) -> Callable[[float, float], np.ndarray]:
     canvas = _canvas()
     draw = ImageDraw.Draw(canvas)
-    _draw_product_header(draw, beat.chapter, brief.display_name)
+    _draw_product_header_right(draw, brief.display_name)
+    _draw_centered_eyebrow(draw, beat.chapter, 174)
 
-    title_font = _font(74, bold=True)
+    title_font = _font(72, bold=True)
     title = _fit_text(draw, brief.display_name, title_font, 1100)
     title_w = draw.textlength(title, font=title_font)
-    draw.text(((REPO_WIDTH - title_w) / 2, 178), title, font=title_font, fill=_TEXT)
+    draw.text(((REPO_WIDTH - title_w) / 2, 208), title, font=title_font, fill=_TEXT)
 
     target = brief.live_url or f"github.com/{brief.repo_slug}"
     target_font = _font(25, mono=True)
     target_label = _fit_text(draw, target, target_font, 1000)
     target_w = draw.textlength(target_label, font=target_font)
-    target_y = 288
+    target_y = 314
     draw.ellipse(
         (REPO_WIDTH / 2 - target_w / 2 - 24, target_y + 11, REPO_WIDTH / 2 - target_w / 2 - 12, target_y + 23),
         fill=_ACCENT,
@@ -1549,7 +1584,7 @@ def _build_try_renderer(
     pill_w = int(prompt_w + cmd_w) + 72
     pill_h = 72
     px0 = (REPO_WIDTH - pill_w) // 2
-    py0 = 388
+    py0 = 404
     draw.rounded_rectangle(
         (px0, py0, px0 + pill_w, py0 + pill_h),
         radius=18,

@@ -352,8 +352,11 @@ export default function TranscriptEditor({
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               Transcript
             </h2>
-            <span className="text-[10px] text-zinc-500 tabular-nums">
-              {sortedWords.length} words
+            <span
+              title={`${sortedWords.length} words`}
+              className="shrink-0 whitespace-nowrap text-[10px] text-zinc-500 tabular-nums"
+            >
+              {sortedWords.length}w
             </span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
