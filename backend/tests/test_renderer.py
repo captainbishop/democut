@@ -42,6 +42,17 @@ def test_sample_project_end_to_end() -> None:
         assert len(keyframes) >= 1
         assert all(kf["source"] == "auto" for kf in keyframes)
 
+        chapters = edl["chapters"]
+        assert len(chapters) == 2
+        assert chapters[0]["id"] == "ch_0"
+        assert chapters[0]["title"] == "Live Code Editor"
+        assert chapters[0]["time"] == pytest.approx(1.3)
+        assert chapters[0]["durationSec"] == pytest.approx(2.4)
+        assert chapters[1]["id"] == "ch_1"
+        assert chapters[1]["title"] == "Test Suite & Ship"
+        assert chapters[1]["time"] == pytest.approx(6.3)
+        assert chapters[1]["durationSec"] == pytest.approx(2.4)
+
         peaks = edl["waveform"]["peaks"]
         assert len(peaks) > 50
         assert max(peaks) > 0.05
@@ -96,6 +107,38 @@ def test_export_endpoint_renders_cut_video() -> None:
 
         unknown = client.get("/api/exports/does-not-exist")
         assert unknown.status_code == 404
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+
+
+def test_export_with_chapters_renders_1080p() -> None:
+    client = TestClient(app)
+    sample_resp = client.post("/api/projects/sample")
+    assert sample_resp.status_code == 200
+    edl = sample_resp.json()
+    project_id = edl["projectId"]
+    proj_dir = DATA_DIR / project_id
+    try:
+        assert len(edl["chapters"]) == 2
+        assert all(chapter["enabled"] for chapter in edl["chapters"])
+
+        start_resp = client.post(
+            f"/api/projects/{project_id}/export",
+            json={"preset": "studio-1080p"},
+        )
+        assert start_resp.status_code == 200
+        job = start_resp.json()
+
+        status = _wait_for_export(client, job["jobId"])
+        assert status["status"] == "completed", status.get("error") or status.get("message")
+        assert status["outputUrl"] == f"/media/{project_id}/export_{job['jobId']}.mp4"
+
+        output_path = proj_dir / f"export_{job['jobId']}.mp4"
+        assert output_path.is_file()
+        assert output_path.stat().st_size > 10_000
+        probe = probe_video(output_path)
+        assert (probe.width, probe.height) == (1920, 1080)
+        assert probe.duration > 3.0
     finally:
         shutil.rmtree(proj_dir, ignore_errors=True)
 

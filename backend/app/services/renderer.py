@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from ..models import ExportPreset, ProjectEDL, TranscriptWord
+from ..models import ChapterMarker, ExportPreset, ProjectEDL, TranscriptWord
 from .analyzer import PlaybackSpan, compute_playback_spans
 from .autozoom import evaluate_camera
 from .ffmpeg_utils import resolve_ffmpeg
@@ -87,6 +87,19 @@ _FONT_CANDIDATES = (
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
 )
+
+_MONO_FONT_CANDIDATES = (
+    "C:/Windows/Fonts/consolab.ttf",
+    "C:/Windows/Fonts/consola.ttf",
+    "C:/Windows/Fonts/courbd.ttf",
+    "C:/Windows/Fonts/cour.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+)
+
+_CHAPTER_FADE_SEC = 0.25
 
 
 def _hex_to_bgr(color: str) -> tuple[int, int, int]:
@@ -238,6 +251,19 @@ def _muldiv255(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 def _load_caption_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     for candidate in _FONT_CANDIDATES:
+        if Path(candidate).is_file():
+            try:
+                return ImageFont.truetype(candidate, size)
+            except Exception:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _load_mono_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for candidate in _MONO_FONT_CANDIDATES:
         if Path(candidate).is_file():
             try:
                 return ImageFont.truetype(candidate, size)
@@ -404,6 +430,168 @@ class _CaptionRenderer:
         return overlay
 
 
+class _ChapterRenderer:
+    """Draws a minimalist matte chapter title card in the framed video's top-left."""
+
+    def __init__(
+        self,
+        chapters: list[ChapterMarker],
+        inner_w: int,
+        inner_h: int,
+        offset_x: int,
+        offset_y: int,
+        height: int,
+    ) -> None:
+        self.chapters = list(chapters)
+        self.inner_w = inner_w
+        self.inner_h = inner_h
+        self.offset_x = offset_x
+        self.offset_y = offset_y
+        self.unit = height / 1080.0
+        self.margin = max(10, int(round(26 * self.unit)))
+        # Cache each chapter badge as pre-split BGR + alpha arrays, matching
+        # _CaptionRenderer's fast small-strip NumPy compositing pattern.
+        self._cache: dict[tuple[int, str, str], tuple[np.ndarray, np.ndarray]] = {}
+
+    def apply(self, frame: np.ndarray, t: float) -> None:
+        if not self.chapters:
+            return
+
+        active: tuple[int, ChapterMarker, float] | None = None
+        for index, chapter in enumerate(self.chapters):
+            if not chapter.enabled:
+                continue
+            end = chapter.time + chapter.durationSec
+            if chapter.time <= t <= end:
+                fade = min(
+                    1.0,
+                    (t - chapter.time) / _CHAPTER_FADE_SEC,
+                    (end - t) / _CHAPTER_FADE_SEC,
+                )
+                if fade > 0.0:
+                    active = (index, chapter, fade)
+                    break
+        if active is None:
+            return
+
+        index, chapter, fade = active
+        key = (index, chapter.id, chapter.title)
+        cached = self._cache.get(key)
+        if cached is None:
+            rgba = np.asarray(self._render_overlay(index, chapter.title))
+            cached = (
+                np.ascontiguousarray(rgba[..., 2::-1]),  # RGB -> BGR
+                np.ascontiguousarray(rgba[..., 3]),
+            )
+            self._cache[key] = cached
+
+        pill_bgr, pill_alpha = cached
+        pill_h, pill_w = pill_alpha.shape
+        frame_h, frame_w = frame.shape[:2]
+        x = min(max(0, self.offset_x + self.margin), max(0, frame_w - pill_w))
+        y = min(max(0, self.offset_y + self.margin), max(0, frame_h - pill_h))
+
+        region = frame[y : y + pill_h, x : x + pill_w]
+        if fade < 1.0:
+            alpha = np.clip(
+                pill_alpha.astype(np.float32) * fade, 0.0, 255.0
+            ).round().astype(np.uint8)[..., None]
+        else:
+            alpha = pill_alpha[..., None]
+        inv_alpha = 255 - alpha
+        blended = _muldiv255(pill_bgr, alpha) + _muldiv255(region, inv_alpha)
+        region[:] = np.clip(blended, 0, 255).astype(np.uint8)
+
+    def _render_overlay(self, index: int, title: str) -> Image.Image:
+        unit = self.unit
+        measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        number_text = f"{index + 1:02d}"
+
+        title_size = max(13, int(round(28 * unit)))
+        number_size = max(11, int(round(21 * unit)))
+        title_font = _load_caption_font(title_size)
+        number_font = _load_mono_font(number_size)
+
+        pad_x = max(10, int(round(18 * unit)))
+        pad_y = max(7, int(round(13 * unit)))
+        accent_w = max(1, int(round(2 * unit)))
+        accent_gap = max(8, int(round(12 * unit)))
+        number_gap = max(8, int(round(12 * unit)))
+        radius = max(6, int(round(11 * unit)))
+        max_pill_w = max(80, self.inner_w - 2 * self.margin)
+
+        def measure(font_t, font_n):
+            title_bbox = font_t.getbbox("Ag")
+            num_bbox = font_n.getbbox("01")
+            title_w = float(measure_draw.textlength(title, font=font_t))
+            num_w = float(measure_draw.textlength(number_text, font=font_n))
+            text_h = max(
+                1,
+                int(title_bbox[3] - title_bbox[1]),
+                int(num_bbox[3] - num_bbox[1]),
+            )
+            content_w = accent_w + accent_gap + num_w + number_gap + title_w
+            pill_w = int(math.ceil(content_w)) + 2 * pad_x
+            pill_h = text_h + 2 * pad_y
+            return title_bbox, num_bbox, num_w, text_h, pill_w, pill_h
+
+        title_bbox, num_bbox, num_w, text_h, pill_w, pill_h = measure(
+            title_font, number_font
+        )
+        while pill_w > max_pill_w and title_size > 13:
+            title_size -= 1
+            title_font = _load_caption_font(title_size)
+            title_bbox, num_bbox, num_w, text_h, pill_w, pill_h = measure(
+                title_font, number_font
+            )
+
+        overlay = Image.new("RGBA", (pill_w, pill_h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+        draw.rounded_rectangle(
+            [0, 0, pill_w - 1, pill_h - 1],
+            radius=radius,
+            fill=(9, 9, 11, 224),  # rgba(9, 9, 11, 0.88)
+            outline=(255, 255, 255, 41),  # rgba(255, 255, 255, 0.16)
+            width=1,
+        )
+
+        # 2px vertical indigo accent bar.
+        accent_x = pad_x
+        accent_y = pad_y
+        draw.rounded_rectangle(
+            [
+                accent_x,
+                accent_y,
+                accent_x + accent_w - 1,
+                accent_y + text_h - 1,
+            ],
+            radius=max(1, accent_w // 2),
+            fill=(129, 140, 248, 255),
+        )
+
+        number_x = pad_x + accent_w + accent_gap
+        number_h = int(num_bbox[3] - num_bbox[1])
+        number_y = pad_y + (text_h - number_h) // 2 - num_bbox[1]
+        draw.text(
+            (number_x, number_y),
+            number_text,
+            font=number_font,
+            fill=(161, 161, 170, 255),  # muted zinc
+        )
+
+        title_x = number_x + num_w + number_gap
+        title_h = int(title_bbox[3] - title_bbox[1])
+        title_y = pad_y + (text_h - title_h) // 2 - title_bbox[1]
+        draw.text(
+            (title_x, title_y),
+            title,
+            font=title_font,
+            fill=(250, 250, 250, 255),  # crisp white
+        )
+
+        return overlay
+
+
 def _splice_audio(
     ffmpeg: str,
     source_video: Path,
@@ -536,6 +724,17 @@ def render_project(
             height,
             edl.style.captions.position,
             edl.style.captions.highlightActiveWord,
+        )
+
+    chapter_renderer: _ChapterRenderer | None = None
+    if any(chapter.enabled for chapter in edl.chapters):
+        chapter_renderer = _ChapterRenderer(
+            edl.chapters,
+            inner_w,
+            inner_h,
+            offset_x,
+            offset_y,
+            height,
         )
 
     ffmpeg = resolve_ffmpeg()
@@ -716,6 +915,8 @@ def render_project(
 
                 if caption_renderer is not None and not span.muted:
                     caption_renderer.apply(canvas, src_t)
+                if chapter_renderer is not None and not span.muted:
+                    chapter_renderer.apply(canvas, src_t)
 
                 try:
                     proc.stdin.write(canvas.tobytes())

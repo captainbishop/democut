@@ -12,7 +12,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..models import ProjectEDL, SourceMedia, TranscriptWord, WaveformData
+from ..models import (
+    ChapterMarker,
+    ProjectEDL,
+    SourceMedia,
+    TranscriptWord,
+    WaveformData,
+)
 from .analyzer import analyze_transcript
 from .autozoom import detect_auto_zoom
 from .ffmpeg_utils import (
@@ -676,6 +682,20 @@ def create_sample_project(data_dir: Path) -> ProjectEDL:
             words=analyzed_words,
             cuts=cuts,
             zoomKeyframes=zoom_keyframes,
+            chapters=[
+                ChapterMarker(
+                    id="ch_0",
+                    time=1.3,
+                    title="Live Code Editor",
+                    durationSec=2.4,
+                ),
+                ChapterMarker(
+                    id="ch_1",
+                    time=6.3,
+                    title="Test Suite & Ship",
+                    durationSec=2.4,
+                ),
+            ],
             waveform=WaveformData(samplesPerSecond=20, peaks=peaks),
             status="ready",
         )

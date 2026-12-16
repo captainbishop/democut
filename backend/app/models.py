@@ -75,6 +75,16 @@ class VideoStyle(BaseModel):
     silenceThreshold: float = Field(ge=0.25, le=2.0, default=0.6)
 
 
+class ChapterMarker(BaseModel):
+    """A minimalist lower-third chapter title card anchored to source time."""
+
+    id: str
+    time: float = Field(ge=0.0)
+    title: str = Field(min_length=1, max_length=60)
+    durationSec: float = Field(ge=1.0, le=6.0, default=2.6)
+    enabled: bool = True
+
+
 class WaveformData(BaseModel):
     samplesPerSecond: int = 20
     peaks: list[float] = Field(default_factory=list)
@@ -86,6 +96,7 @@ class ProjectEDL(BaseModel):
     words: list[TranscriptWord] = Field(default_factory=list)
     cuts: list[CutSegment] = Field(default_factory=list)
     zoomKeyframes: list[ZoomKeyframe] = Field(default_factory=list)
+    chapters: list[ChapterMarker] = Field(default_factory=list)
     waveform: WaveformData = Field(default_factory=WaveformData)
     style: VideoStyle = Field(default_factory=VideoStyle)
     status: Literal["ingested", "analyzing", "ready", "error"] = "ingested"
