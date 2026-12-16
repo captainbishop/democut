@@ -34,7 +34,7 @@ export default function TopBar({
   const onTarget = editedDuration <= target;
 
   return (
-    <header className="h-14 shrink-0 border-b border-zinc-800/80 bg-zinc-950/95 px-4 flex items-center gap-4">
+    <header className="h-14 shrink-0 min-w-0 border-b border-zinc-800/80 bg-zinc-950/95 px-4 flex items-center gap-4">
       <div className="flex items-center gap-2.5 font-semibold tracking-tight shrink-0">
         <div className="h-7 w-7 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
           <Clapperboard className="h-4 w-4" />
@@ -56,7 +56,7 @@ export default function TopBar({
 
       <div className="flex items-center gap-2 shrink-0">
         <div
-          className={`flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tabular-nums ${
+          className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tabular-nums ${
             onTarget
               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
               : "border-amber-500/30 bg-amber-500/10 text-amber-300"
@@ -111,7 +111,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={onNewProject}
-          className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition"
         >
           <Plus className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">New Project</span>
@@ -120,7 +120,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={onExport}
-          className="flex items-center gap-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-950/50 transition"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-950/50 transition"
         >
           <Download className="h-3.5 w-3.5" />
           Export MP4

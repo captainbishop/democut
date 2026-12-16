@@ -24,6 +24,7 @@ import {
   computeKeptRanges,
   findNextKeptTime,
   getCaptionChunk,
+  sourceToEditedTime,
 } from "../engine/playback";
 import { clamp, formatPrecise } from "../lib/format";
 
@@ -251,6 +252,11 @@ export default function PreviewStage({
 
   const captionPositionClass =
     style.captions.position === "top" ? "top-3" : "bottom-3";
+  const displayTime = clamp(
+    sourceToEditedTime(currentTime, keptRanges),
+    0,
+    editedDuration,
+  );
 
   return (
     <section
@@ -339,7 +345,7 @@ export default function PreviewStage({
         </div>
       )}
 
-      <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex items-center gap-1 rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2 py-1.5 shadow-xl shadow-black/50 backdrop-blur">
+      <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex flex-nowrap items-center gap-1 whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-3 py-1.5 shadow-xl shadow-black/50 backdrop-blur">
         <button
           type="button"
           onClick={() => onSeek(currentTime - 5)}
@@ -386,8 +392,8 @@ export default function PreviewStage({
 
         <div className="mx-1 h-5 w-px bg-zinc-800" />
 
-        <div className="px-1 text-[11px] font-medium tabular-nums text-zinc-300">
-          {formatPrecise(currentTime)}
+        <div className="px-1 shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-zinc-300">
+          {formatPrecise(displayTime)}
           <span className="text-zinc-600"> / </span>
           {formatPrecise(editedDuration)}
         </div>
@@ -395,7 +401,7 @@ export default function PreviewStage({
         <div className="mx-1 h-5 w-px bg-zinc-800" />
 
         <div
-          className="flex items-center gap-1 rounded-lg bg-zinc-800/80 px-2 py-1 text-[11px] font-medium text-zinc-200 tabular-nums"
+          className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-zinc-800/80 px-2 py-1 text-[11px] font-medium text-zinc-200 tabular-nums"
           title="Current camera zoom"
         >
           <ZoomIn className="h-3.5 w-3.5 text-indigo-300" />
@@ -406,7 +412,7 @@ export default function PreviewStage({
           type="button"
           onClick={() => setClickToZoom((prev) => !prev)}
           title="Click-to-Zoom: click the preview to add a zoom keyframe"
-          className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
             clickToZoom
               ? "bg-indigo-500/25 border border-indigo-400/50 text-indigo-200"
               : "border border-transparent text-zinc-300 hover:bg-zinc-800 hover:text-white"

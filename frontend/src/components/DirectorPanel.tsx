@@ -52,8 +52,9 @@ function ToggleSwitch({
       }`}
     >
       <span
-        className="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform"
-        style={{ transform: checked ? "translateX(18px)" : "translateX(2px)" }}
+        className={`absolute top-0.5 left-0 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+          checked ? "translate-x-[18px]" : "translate-x-0.5"
+        }`}
       />
     </button>
   );
