@@ -97,6 +97,15 @@ export default function HomeView({
     if (pipeline === null) void refreshProjects();
   }, [pipeline, refreshProjects]);
 
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSettingsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [settingsOpen]);
+
   const handleDelete = useCallback(
     async (event: ReactMouseEvent, projectId: string) => {
       event.stopPropagation();
@@ -307,8 +316,8 @@ export default function HomeView({
               <div className="text-[10px] font-medium tracking-[0.14em] text-zinc-500">
                 RECENT PROJECTS
               </div>
-              <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-                {projects.map((project) => (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {projects.slice(0, 6).map((project) => (
                   <div key={project.projectId} className="group relative">
                     <button
                       type="button"
@@ -318,18 +327,14 @@ export default function HomeView({
                       <div className="truncate pr-6 text-[13px] font-medium text-zinc-200">
                         {project.filename}
                       </div>
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500 tabular-nums">
-                        <span>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 tabular-nums whitespace-nowrap">
+                        <span className="text-zinc-300">
                           {formatDuration(project.duration)} →{" "}
                           {formatDuration(project.editedDuration)}
                         </span>
-                        <span aria-hidden="true">·</span>
                         <span>
                           {project.cutCount}{" "}
-                          {project.cutCount === 1 ? "cut" : "cuts"}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
+                          {project.cutCount === 1 ? "cut" : "cuts"} ·{" "}
                           {project.zoomCount}{" "}
                           {project.zoomCount === 1 ? "zoom" : "zooms"}
                         </span>

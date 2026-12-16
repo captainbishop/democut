@@ -251,8 +251,10 @@ export default function DirectorPanel({
               />
             </label>
 
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] text-zinc-400">Drop shadow</span>
+            <div className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-900/30 px-3 py-2.5">
+              <span className="text-[11px] font-medium text-zinc-300">
+                Drop shadow
+              </span>
               <ToggleSwitch
                 checked={style.shadow}
                 onChange={(value) => updateStyle({ shadow: value })}

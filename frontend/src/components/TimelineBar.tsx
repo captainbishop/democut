@@ -333,10 +333,10 @@ export default function TimelineBar({
         {/* Hover scrub hairline */}
         {showHover && (
           <div
-            className="pointer-events-none absolute top-0 bottom-0 z-[8] w-px bg-white/25"
+            className="pointer-events-none absolute top-0 bottom-0 z-[8] w-px bg-white/35"
             style={{ left: `${hoverPct}%` }}
           >
-            <div className="absolute top-1 left-0 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-700/80 bg-zinc-950/95 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-zinc-200 shadow-md">
+            <div className="absolute top-1 left-0 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-600 bg-zinc-900 px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums text-zinc-100 shadow-md">
               {formatPrecise(hoverTime ?? 0)}
             </div>
           </div>

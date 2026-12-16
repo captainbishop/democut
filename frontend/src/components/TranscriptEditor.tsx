@@ -263,15 +263,15 @@ export default function TranscriptEditor({
           word.cut ? ` · cut (${word.cutReason ?? "manual"})` : ""
         }`}
         className={[
-          "inline-block mr-1 mb-0.5 px-1 rounded-md text-left text-[13.5px] leading-8 transition-colors cursor-pointer align-baseline",
+          "inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded-md text-left text-[13.5px] leading-6 cursor-pointer align-baseline",
           isActive
-            ? "bg-zinc-100 text-zinc-950"
+            ? "bg-zinc-100 text-zinc-950 font-semibold"
             : isSearchHit
               ? "bg-amber-400/20 text-amber-100"
               : kindClass,
           word.cut && !isActive ? "line-through opacity-40" : "",
           isSelected && !isActive
-            ? "ring-1 ring-zinc-400/70 bg-zinc-800/70"
+            ? "ring-1 ring-zinc-400/70 bg-zinc-800/80 text-zinc-100"
             : "",
           !isActive && !isSelected && !isSearchHit
             ? "hover:bg-zinc-900"
