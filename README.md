@@ -8,7 +8,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#what-you-can-do-today"><img src="https://img.shields.io/badge/Export-1080p%20MP4%20%2B%20720p%20%2B%20GIF-394149?style=flat-square" alt="1080p MP4, 720p MP4, and Animated GIF export"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-99%20passing-246047?style=flat-square" alt="99 passing tests (92 pytest + 7 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-102%20passing-246047?style=flat-square" alt="102 passing tests (95 pytest + 7 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -29,7 +29,7 @@
 
 Recording a short product or engineering demo usually takes far longer than expected. Raw screen captures accumulate long pauses, filler words, botched takes, and small unreadable code panels, while existing tools split the workflow across macOS-only screen recorders and cloud subscription editors.
 
-DemoCut puts GitHub repo demo generation, natural-language text editing, transcript-based cuts, computer-vision auto-zoom, and studio framing into a single local application that runs on Windows, macOS, and Linux. Paste any public GitHub repository URL or local folder path to generate a voiced 4-scene code and terminal walkthrough automatically, drop in an existing recording, or record your screen and microphone directly in the browser. Edit the result by typing plain English commands in the studio Command Bar (`Ctrl+K`) or by manipulating the transcript, timeline, and inspector directly, then export a 1080p MP4, compact 720p MP4, looping palette GIF, and time-remapped `.SRT`/`.VTT` subtitles.
+DemoCut puts GitHub repo-to-demo generation, natural-language text editing, transcript-based cuts, computer-vision auto-zoom, and studio framing into a single local application that runs on Windows, macOS, and Linux. Paste any public GitHub repository URL or local folder path to generate a voiced 5-beat Product Demo (using the repo's real UI screenshots, value proposition, proof metrics, and launch CTA) or switch to Code Tour mode for a 4-scene source walkthrough. You can also drop in an existing recording or record your screen and microphone directly in the browser, edit by typing plain English commands in the studio Command Bar (`Ctrl+K`) or manipulating the transcript, timeline, and inspector directly, and export a 1080p MP4, compact 720p MP4, looping palette GIF, and time-remapped `.SRT`/`.VTT` subtitles.
 
 Both the 60fps browser preview and the final renderer read one shared `edl.json` state using matching camera smoothstep math (`autozoom.py` and `camera.ts`) and kept-range math (`analyzer.py` and `playback.ts`). You do not need to install cloud plugins or configure FFmpeg by hand to get a reproducible result. [Technical architecture](docs/architecture.md)
 
@@ -37,7 +37,7 @@ Both the 60fps browser preview and the final renderer read one shared `edl.json`
 
 Start the backend and frontend locally (see [Run locally](#run-locally)), open `http://localhost:5173`, and walk through these four flows:
 
-1. Paste any public GitHub repo (for example `captainbishop/democut`) or a local repo path into the **Generate Demo** bar on the landing page. DemoCut shallow-clones and inspects the repository, synthesizes spoken narration, renders a 4-scene Overview, Architecture, Code Walkthrough, and Quick Start video with aligned chapters and auto-zooms, and opens it directly in the studio.
+1. Paste any public GitHub repo (for example `captainbishop/democut`) or a local repo path into the **Generate Demo** bar on the landing page, pick **Product Demo** (default) or **Code Tour**, and click **Generate Demo**. Product Demo mode discovers the repo's real product screenshots, extracts proof metrics and capabilities, writes a 5-beat narration (using optional Fireworks DeepSeek v3.1 or the built-in deterministic scriptwriter), renders animated Ken Burns UI showcases with aligned chapters and auto-zooms, and opens the result straight in the studio.
 2. Or click **Load Sample Demo** for an instant 12-second IDE recording, or **Record Screen + Mic** to capture your screen while clicking the live preview to pin exact zoom markers.
 3. In the studio, press `Ctrl+K` (or use the **Edit with text** bar above the timeline) to run compound natural-language edits across 16 studio tools (for example: `"Switch to emerald, fast-forward pauses at 2.5x, zoom 2x, and move captions to top"`), review the inline tool-call receipt pills, or refine manually by clicking transcript words, dragging timeline zoom handles, and undoing/redoing with `Ctrl+Z` / `Ctrl+Shift+Z`.
 4. Click **Export**, choose **Studio 1080p MP4**, **Social 720p MP4**, or **Animated GIF**, watch live frame-by-frame progress, preview the finished file inline with its byte size, and download the video plus time-remapped `.SRT` or `.VTT` subtitles.
@@ -88,7 +88,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS, Lucide Icons, Ope
 
 | Area | Available in DemoCut |
 | --- | --- |
-| GitHub Repo-to-Demo generator | Paste any public GitHub URL (`owner/repo`) or local repository path to shallow-clone, inspect real source files and quickstart commands, synthesize voiceover narration, and generate a 4-scene animated walkthrough ready to edit in the studio. |
+| GitHub Repo-to-Demo generator | Paste any public GitHub URL (`owner/repo`) or local path in **Product Demo** mode (5-beat launch video with real README/docs UI screenshots, Ken Burns motion, metric bento, and CTA) or **Code Tour** mode (4-scene source and terminal walkthrough), opening straight into the studio for editing. |
 | Natural-language Edit with Text (`Ctrl+K`) | Run compound plain-English commands across 16 deterministic studio tools (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, fit-to-duration) via optional Fireworks open-weight tool calling or the built-in offline local parser, complete with inline action receipts and 1-click Undo. |
 | Built-in screen and mic recorder | Record screen video and mixed Web Audio microphone input directly in the browser, monitor live mic levels, and click the live preview to pin exact zoom markers. |
 | Transcript-as-editor | Transcribe recordings word by word, click words to seek, select and delete spans like text, toggle inline silence pills, and apply one-click Tighten Pacing. |
@@ -177,7 +177,7 @@ Run the full verification script (backend `pytest`, frontend `Vitest`, cross-lan
 Or run each stage individually:
 
 ```powershell
-# Backend unit, parity, director, repo-demo, and end-to-end tests (92 tests)
+# Backend unit, parity, director, repo-demo, and end-to-end tests (95 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
@@ -198,7 +198,7 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server, FFmpeg ingest, Repo-to-Demo generator, 16-tool Text-Edit Director, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitle exporter, and 92 `pytest` tests |
+| [backend/](backend/) | FastAPI server, FFmpeg ingest, Product Demo and Code Tour generators, 16-tool Text-Edit Director, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitle exporter, and 95 `pytest` tests |
 | [frontend/](frontend/) | React 18 studio UI, screen recorder modal, transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 7 `Vitest` tests |
 | [scripts/](scripts/) | One-command development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and live UI screenshots |
