@@ -1,24 +1,63 @@
-import { useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Clock } from "lucide-react";
-import type { ProjectEDL } from "../types/edl";
+import type { ProjectEDL, ZoomKeyframe } from "../types/edl";
 import { computeEditedDuration } from "../engine/playback";
-import { clamp, formatClock } from "../lib/format";
+import { clamp, formatClock, formatPrecise } from "../lib/format";
 
 interface TimelineBarProps {
   project: ProjectEDL;
   currentTime: number;
+  selectedZoomId: string | null;
   onSeek: (t: number) => void;
+  onSelectZoom: (id: string) => void;
+  onPreviewZoom: (id: string, start: number, end: number) => void;
+  onCommitZoom: (
+    beforeDrag: ProjectEDL,
+    id: string,
+    start: number,
+    end: number,
+  ) => void;
 }
 
 const MAX_BUCKETS = 420;
+/** Minimum zoom window length in seconds. */
+const MIN_ZOOM_WINDOW = 0.4;
+/** Pointer travel (in timeline seconds) before a press counts as a drag. */
+const DRAG_THRESHOLD_S = 0.02;
+
+type ZoomDragMode = "start" | "end" | "move";
+
+interface ZoomDragInfo {
+  id: string;
+  mode: ZoomDragMode;
+  windowLength: number;
+  grabOffset: number;
+  originTime: number;
+  moved: boolean;
+  lastStart: number;
+  lastEnd: number;
+  before: ProjectEDL;
+}
+
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
 export default function TimelineBar({
   project,
   currentTime,
+  selectedZoomId,
   onSeek,
+  onSelectZoom,
+  onPreviewZoom,
+  onCommitZoom,
 }: TimelineBarProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+
+  const zoomDragRef = useRef<ZoomDragInfo | null>(null);
+  const [zoomDragView, setZoomDragView] = useState<{
+    id: string;
+    mode: ZoomDragMode;
+  } | null>(null);
 
   const duration = Math.max(0.001, project.source.duration);
   const editedDuration = useMemo(
@@ -38,13 +77,17 @@ export default function TimelineBar({
     return buckets;
   }, [project.waveform.peaks]);
 
-  function timeFromPointer(event: ReactPointerEvent<HTMLDivElement>): number {
+  function timeFromClientX(clientX: number): number {
     const el = trackRef.current;
     if (!el) return 0;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return 0;
-    const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    return ratio * project.source.duration;
+    const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+    return ratio * duration;
+  }
+
+  function timeFromPointer(event: ReactPointerEvent<HTMLElement>): number {
+    return timeFromClientX(event.clientX);
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -64,6 +107,93 @@ export default function TimelineBar({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+  }
+
+  function handleZoomPointerDown(
+    event: ReactPointerEvent<HTMLDivElement>,
+    kf: ZoomKeyframe,
+  ) {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const handleEl = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-zoom-handle]",
+    );
+    const handleKind = handleEl?.dataset.zoomHandle;
+    const mode: ZoomDragMode =
+      handleKind === "start" ? "start" : handleKind === "end" ? "end" : "move";
+    const t = timeFromPointer(event);
+    zoomDragRef.current = {
+      id: kf.id,
+      mode,
+      windowLength: kf.end - kf.start,
+      grabOffset: mode === "move" ? t - kf.start : 0,
+      originTime: t,
+      moved: false,
+      lastStart: kf.start,
+      lastEnd: kf.end,
+      before: project,
+    };
+    setZoomDragView({ id: kf.id, mode });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleZoomPointerMove(
+    event: ReactPointerEvent<HTMLDivElement>,
+    kf: ZoomKeyframe,
+  ) {
+    const drag = zoomDragRef.current;
+    if (!drag || drag.id !== kf.id) return;
+    event.stopPropagation();
+    const t = timeFromPointer(event);
+    if (!drag.moved) {
+      if (Math.abs(t - drag.originTime) <= DRAG_THRESHOLD_S) return;
+      drag.moved = true;
+    }
+    let start = kf.start;
+    let end = kf.end;
+    if (drag.mode === "start") {
+      start = clamp(t, 0, kf.end - MIN_ZOOM_WINDOW);
+    } else if (drag.mode === "end") {
+      end = clamp(t, kf.start + MIN_ZOOM_WINDOW, duration);
+    } else {
+      start = clamp(t - drag.grabOffset, 0, duration - drag.windowLength);
+      end = start + drag.windowLength;
+    }
+    drag.lastStart = round3(start);
+    drag.lastEnd = round3(end);
+    onPreviewZoom(kf.id, drag.lastStart, drag.lastEnd);
+  }
+
+  function handleZoomPointerUp(
+    event: ReactPointerEvent<HTMLDivElement>,
+    kf: ZoomKeyframe,
+  ) {
+    const drag = zoomDragRef.current;
+    if (!drag || drag.id !== kf.id) return;
+    event.stopPropagation();
+    zoomDragRef.current = null;
+    setZoomDragView(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (drag.moved) {
+      // Collapse the whole drag into a single undo step.
+      onCommitZoom(drag.before, kf.id, drag.lastStart, drag.lastEnd);
+    } else {
+      onSeek(kf.start);
+      onSelectZoom(kf.id);
+    }
+  }
+
+  function handleZoomKeyDown(
+    event: React.KeyboardEvent<HTMLDivElement>,
+    kf: ZoomKeyframe,
+  ) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onSeek(kf.start);
+    onSelectZoom(kf.id);
   }
 
   const playheadPct = clamp(currentTime / duration, 0, 1) * 100;
@@ -144,36 +274,83 @@ export default function TimelineBar({
             );
           })}
 
-        {/* Zoom keyframe pills */}
+        {/* Zoom keyframe pills — draggable edges & body */}
         {project.zoomKeyframes.map((kf) => {
           const left = clamp(kf.start / duration, 0, 1) * 100;
           const width =
             clamp((kf.end - kf.start) / duration, 0, 1) * 100;
           const isManual = kf.source === "manual";
+          const isSelected = selectedZoomId === kf.id;
+          const dragView =
+            zoomDragView !== null && zoomDragView.id === kf.id
+              ? zoomDragView
+              : null;
+          const isDragging = dragView !== null;
+          const dragMode = dragView !== null ? dragView.mode : null;
           return (
-            <button
+            <div
               key={kf.id}
-              type="button"
-              title={`${isManual ? "Manual" : "Auto"} zoom · ${kf.scale.toFixed(2)}× · click to jump`}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                onSeek(kf.start);
-              }}
-              className={`absolute top-1.5 z-10 h-4 rounded-full border px-1.5 text-[9px] font-semibold leading-none text-white shadow transition hover:brightness-125 ${
+              role="button"
+              tabIndex={0}
+              aria-label={`${isManual ? "Manual" : "Auto"} zoom ${formatPrecise(kf.start)} to ${formatPrecise(kf.end)}`}
+              onPointerDown={(event) => handleZoomPointerDown(event, kf)}
+              onPointerMove={(event) => handleZoomPointerMove(event, kf)}
+              onPointerUp={(event) => handleZoomPointerUp(event, kf)}
+              onPointerCancel={(event) => handleZoomPointerUp(event, kf)}
+              onKeyDown={(event) => handleZoomKeyDown(event, kf)}
+              className={`group absolute top-1.5 z-10 h-4 rounded-full border px-2.5 text-[9px] font-semibold leading-none text-white shadow transition touch-none cursor-grab active:cursor-grabbing ${
                 isManual
                   ? "bg-cyan-500/80 border-cyan-300/60"
                   : "bg-indigo-500/80 border-indigo-300/60"
-              } ${kf.enabled ? "" : "opacity-35"}`}
+              } ${kf.enabled ? "" : "opacity-35"} ${
+                isSelected ? "ring-2 ring-white/70 ring-offset-1 ring-offset-zinc-900" : ""
+              } ${isDragging ? "brightness-125 z-20" : "hover:brightness-125"}`}
               style={{
                 left: `${left}%`,
-                width: `${Math.max(width, 1.2)}%`,
+                width: `${Math.max(width, 1.6)}%`,
               }}
             >
-              <span className="pointer-events-none">
+              {/* Left edge handle */}
+              <div
+                data-zoom-handle="start"
+                className={`absolute left-0 top-0 bottom-0 w-2 flex items-center justify-center rounded-l-full cursor-ew-resize ${
+                  dragMode === "start" ? "bg-white/25" : ""
+                }`}
+              >
+                <div
+                  className={`h-2 w-0.5 rounded-full transition-colors ${
+                    dragMode === "start"
+                      ? "bg-white/80"
+                      : "bg-white/0 group-hover:bg-white/60"
+                  }`}
+                />
+              </div>
+              {/* Right edge handle */}
+              <div
+                data-zoom-handle="end"
+                className={`absolute right-0 top-0 bottom-0 w-2 flex items-center justify-center rounded-r-full cursor-ew-resize ${
+                  dragMode === "end" ? "bg-white/25" : ""
+                }`}
+              >
+                <div
+                  className={`h-2 w-0.5 rounded-full transition-colors ${
+                    dragMode === "end"
+                      ? "bg-white/80"
+                      : "bg-white/0 group-hover:bg-white/60"
+                  }`}
+                />
+              </div>
+              {/* Body label */}
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
                 {kf.scale.toFixed(1)}×
               </span>
-            </button>
+              {/* Live time tooltip while dragging */}
+              {isDragging && (
+                <div className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-zinc-200 shadow-lg z-30">
+                  {formatPrecise(kf.start)} – {formatPrecise(kf.end)}
+                </div>
+              )}
+            </div>
           );
         })}
 

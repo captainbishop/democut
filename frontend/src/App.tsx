@@ -27,6 +27,7 @@ import {
   computeKeptRanges,
   findNextKeptTime,
 } from "./engine/playback";
+import useEdlHistory from "./hooks/useEdlHistory";
 import TopBar, { type SaveState } from "./components/TopBar";
 import TranscriptEditor from "./components/TranscriptEditor";
 import PreviewStage from "./components/PreviewStage";
@@ -36,7 +37,17 @@ import ExportModal from "./components/ExportModal";
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [project, setProject] = useState<ProjectEDL | null>(null);
+  const {
+    edl: project,
+    canUndo,
+    canRedo,
+    resetHistory,
+    commitEdl,
+    previewEdl,
+    commitSnapshot,
+    undo,
+    redo,
+  } = useEdlHistory();
   const [pipeline, setPipeline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [useFireworks, setUseFireworks] = useState(false);
@@ -45,6 +56,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [exportOpen, setExportOpen] = useState(false);
+  const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const dirtyRef = useRef(false);
@@ -61,9 +73,9 @@ export default function App() {
     (updater: (edl: ProjectEDL) => ProjectEDL) => {
       dirtyRef.current = true;
       setSaveState("dirty");
-      setProject((prev) => (prev ? updater(prev) : prev));
+      commitEdl(updater);
     },
-    [],
+    [commitEdl],
   );
 
   // Debounced auto-save on EDL changes.
@@ -153,6 +165,80 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [togglePlay]);
 
+  const markDirty = useCallback(() => {
+    dirtyRef.current = true;
+    setSaveState("dirty");
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    if (!canUndo) return;
+    markDirty();
+    undo();
+  }, [canUndo, markDirty, undo]);
+
+  const handleRedo = useCallback(() => {
+    if (!canRedo) return;
+    markDirty();
+    redo();
+  }, [canRedo, markDirty, redo]);
+
+  // Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo (ignored while typing).
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (!projectRef.current) return;
+      const isUndo = key === "z" && !event.shiftKey;
+      const isRedo = (key === "z" && event.shiftKey) || key === "y";
+      if (!isUndo && !isRedo) return;
+      event.preventDefault();
+      if (isUndo) handleUndo();
+      else handleRedo();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleUndo, handleRedo]);
+
+  const handlePreviewZoom = useCallback(
+    (id: string, start: number, end: number) => {
+      markDirty();
+      previewEdl((edl) => ({
+        ...edl,
+        zoomKeyframes: edl.zoomKeyframes.map((kf) =>
+          kf.id === id ? { ...kf, start, end } : kf,
+        ),
+      }));
+    },
+    [markDirty, previewEdl],
+  );
+
+  const handleCommitZoom = useCallback(
+    (beforeDrag: ProjectEDL, id: string, start: number, end: number) => {
+      const afterDrag: ProjectEDL = {
+        ...beforeDrag,
+        zoomKeyframes: beforeDrag.zoomKeyframes
+          .map((kf) => (kf.id === id ? { ...kf, start, end } : kf))
+          .sort((a, b) => a.start - b.start),
+      };
+      markDirty();
+      commitSnapshot(beforeDrag, afterDrag);
+    },
+    [commitSnapshot, markDirty],
+  );
+
   const handleTimeUpdate = useCallback((t: number) => {
     setCurrentTime(t);
   }, []);
@@ -217,14 +303,15 @@ export default function App() {
         }
         setCurrentTime(0);
         setIsPlaying(false);
-        setProject(analyzed);
+        setSelectedZoomId(null);
+        resetHistory(analyzed);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Processing failed");
       } finally {
         setPipeline(null);
       }
     },
-    [useFireworks],
+    [resetHistory, useFireworks],
   );
 
   const handleLoadSample = useCallback(async () => {
@@ -244,13 +331,14 @@ export default function App() {
       }
       setCurrentTime(0);
       setIsPlaying(false);
-      setProject(edl);
+      setSelectedZoomId(null);
+      resetHistory(edl);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load sample");
     } finally {
       setPipeline(null);
     }
-  }, [useFireworks]);
+  }, [resetHistory, useFireworks]);
 
   const handleNewProject = useCallback(() => {
     videoRef.current?.pause();
@@ -259,9 +347,10 @@ export default function App() {
     setExportOpen(false);
     setCurrentTime(0);
     setIsPlaying(false);
+    setSelectedZoomId(null);
     setError(null);
-    setProject(null);
-  }, []);
+    resetHistory(null);
+  }, [resetHistory]);
 
   const handleExport = useCallback(async () => {
     const proj = projectRef.current;
@@ -453,6 +542,10 @@ export default function App() {
         project={project}
         editedDuration={editedDuration}
         saveState={saveState}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
         onNewProject={handleNewProject}
         onExport={() => void handleExport()}
       />
@@ -485,7 +578,11 @@ export default function App() {
       <TimelineBar
         project={project}
         currentTime={currentTime}
+        selectedZoomId={selectedZoomId}
         onSeek={seekTo}
+        onSelectZoom={setSelectedZoomId}
+        onPreviewZoom={handlePreviewZoom}
+        onCommitZoom={handleCommitZoom}
       />
 
       <ExportModal

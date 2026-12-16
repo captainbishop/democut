@@ -5,6 +5,8 @@ import {
   Download,
   Loader2,
   Plus,
+  Redo2,
+  Undo2,
 } from "lucide-react";
 import type { ProjectEDL } from "../types/edl";
 import { formatClock } from "../lib/format";
@@ -15,6 +17,10 @@ interface TopBarProps {
   project: ProjectEDL;
   editedDuration: number;
   saveState: SaveState;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   onNewProject: () => void;
   onExport: () => void;
 }
@@ -23,6 +29,10 @@ export default function TopBar({
   project,
   editedDuration,
   saveState,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
   onNewProject,
   onExport,
 }: TopBarProps) {
@@ -106,6 +116,29 @@ export default function TopBar({
               <span className="text-rose-400">Save failed</span>
             </>
           )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-900/60 p-0.5">
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            title="Undo (Ctrl+Z)"
+            aria-label="Undo"
+            className="h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 disabled:cursor-not-allowed transition"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onRedo}
+            disabled={!canRedo}
+            title="Redo (Ctrl+Shift+Z)"
+            aria-label="Redo"
+            className="h-7 w-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-35 disabled:cursor-not-allowed transition"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
         </div>
 
         <button
