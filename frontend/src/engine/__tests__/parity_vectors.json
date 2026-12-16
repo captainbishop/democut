@@ -1,0 +1,443 @@
+{
+  "camera": [
+    {
+      "name": "mixed easeIn/plateau/easeOut/corner-clamp/disabled/overlap",
+      "keyframes": [
+        {
+          "id": "kf_1",
+          "start": 2.0,
+          "end": 4.0,
+          "targetX": 0.8,
+          "targetY": 0.2,
+          "scale": 1.8,
+          "easeIn": 0.5,
+          "easeOut": 0.5,
+          "source": "auto",
+          "enabled": true
+        },
+        {
+          "id": "kf_disabled",
+          "start": 0.0,
+          "end": 10.0,
+          "targetX": 0.1,
+          "targetY": 0.9,
+          "scale": 3.0,
+          "easeIn": 0.5,
+          "easeOut": 0.5,
+          "source": "manual",
+          "enabled": false
+        },
+        {
+          "id": "kf_corner",
+          "start": 5.0,
+          "end": 7.0,
+          "targetX": 0.0,
+          "targetY": 0.0,
+          "scale": 2.0,
+          "easeIn": 0.5,
+          "easeOut": 0.5,
+          "source": "manual",
+          "enabled": true
+        },
+        {
+          "id": "kf_overlap",
+          "start": 3.5,
+          "end": 5.5,
+          "targetX": 0.3,
+          "targetY": 0.9,
+          "scale": 1.5,
+          "easeIn": 0.4,
+          "easeOut": 0.4,
+          "source": "auto",
+          "enabled": true
+        }
+      ],
+      "timestamps": [
+        0.0,
+        1.25,
+        1.75,
+        2.5,
+        3.75,
+        4.25,
+        4.75,
+        5.5,
+        6.25,
+        7.25
+      ],
+      "expected": [
+        [
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.5,
+          0.5,
+          1.0
+        ],
+        [
+          0.6428571428571428,
+          0.35714285714285715,
+          1.4
+        ],
+        [
+          0.7222222222222222,
+          0.2777777777777778,
+          1.8
+        ],
+        [
+          0.7222222222222222,
+          0.2777777777777778,
+          1.8
+        ],
+        [
+          0.3333333333333333,
+          0.6666666666666667,
+          1.5
+        ],
+        [
+          0.3333333333333333,
+          0.6666666666666667,
+          1.5
+        ],
+        [
+          0.25,
+          0.25,
+          2.0
+        ],
+        [
+          0.25,
+          0.25,
+          2.0
+        ],
+        [
+          0.3333333333333333,
+          0.3333333333333333,
+          1.5
+        ]
+      ]
+    }
+  ],
+  "playback": [
+    {
+      "name": "cut mode",
+      "duration": 20.0,
+      "cuts": [
+        {
+          "id": "cut_lead_silence",
+          "start": 0.0,
+          "end": 1.5,
+          "reason": "silence",
+          "enabled": true
+        },
+        {
+          "id": "cut_filler",
+          "start": 3.0,
+          "end": 3.8,
+          "reason": "filler",
+          "enabled": true
+        },
+        {
+          "id": "cut_disabled",
+          "start": 5.0,
+          "end": 6.0,
+          "reason": "silence",
+          "enabled": false
+        },
+        {
+          "id": "cut_mid_silence",
+          "start": 7.0,
+          "end": 9.0,
+          "reason": "silence",
+          "enabled": true
+        },
+        {
+          "id": "cut_hard_overlap",
+          "start": 8.0,
+          "end": 10.0,
+          "reason": "manual",
+          "enabled": true
+        },
+        {
+          "id": "cut_trail_silence",
+          "start": 17.0,
+          "end": 20.0,
+          "reason": "silence",
+          "enabled": true
+        }
+      ],
+      "silenceMode": "cut",
+      "silenceSpeed": 2.5,
+      "expectedSpans": [
+        {
+          "start": 1.5,
+          "end": 3.0,
+          "speed": 1.0,
+          "muted": false
+        },
+        {
+          "start": 3.8,
+          "end": 7.0,
+          "speed": 1.0,
+          "muted": false
+        },
+        {
+          "start": 10.0,
+          "end": 17.0,
+          "speed": 1.0,
+          "muted": false
+        }
+      ],
+      "expectedEditedDuration": 11.7,
+      "probes": [
+        {
+          "sourceT": 0.0,
+          "editedTime": 0.0,
+          "activeSpanIndex": null,
+          "nextSpanStart": 1.5
+        },
+        {
+          "sourceT": 0.5,
+          "editedTime": 0.0,
+          "activeSpanIndex": null,
+          "nextSpanStart": 1.5
+        },
+        {
+          "sourceT": 1.5,
+          "editedTime": 0.0,
+          "activeSpanIndex": 0,
+          "nextSpanStart": 3.8
+        },
+        {
+          "sourceT": 2.0,
+          "editedTime": 0.5,
+          "activeSpanIndex": 0,
+          "nextSpanStart": 3.8
+        },
+        {
+          "sourceT": 3.5,
+          "editedTime": 1.5,
+          "activeSpanIndex": null,
+          "nextSpanStart": 3.8
+        },
+        {
+          "sourceT": 7.5,
+          "editedTime": 4.7,
+          "activeSpanIndex": null,
+          "nextSpanStart": 10.0
+        },
+        {
+          "sourceT": 8.0,
+          "editedTime": 4.7,
+          "activeSpanIndex": null,
+          "nextSpanStart": 10.0
+        },
+        {
+          "sourceT": 9.0,
+          "editedTime": 4.7,
+          "activeSpanIndex": null,
+          "nextSpanStart": 10.0
+        },
+        {
+          "sourceT": 10.0,
+          "editedTime": 4.7,
+          "activeSpanIndex": 2,
+          "nextSpanStart": null
+        },
+        {
+          "sourceT": 12.0,
+          "editedTime": 6.7,
+          "activeSpanIndex": 2,
+          "nextSpanStart": null
+        },
+        {
+          "sourceT": 16.5,
+          "editedTime": 11.2,
+          "activeSpanIndex": 2,
+          "nextSpanStart": null
+        },
+        {
+          "sourceT": 17.0,
+          "editedTime": 11.7,
+          "activeSpanIndex": 2,
+          "nextSpanStart": null
+        },
+        {
+          "sourceT": 20.0,
+          "editedTime": 11.7,
+          "activeSpanIndex": null,
+          "nextSpanStart": null
+        }
+      ]
+    },
+    {
+      "name": "speedup mode",
+      "duration": 20.0,
+      "cuts": [
+        {
+          "id": "cut_lead_silence",
+          "start": 0.0,
+          "end": 1.5,
+          "reason": "silence",
+          "enabled": true
+        },
+        {
+          "id": "cut_filler",
+          "start": 3.0,
+          "end": 3.8,
+          "reason": "filler",
+          "enabled": true
+        },
+        {
+          "id": "cut_disabled",
+          "start": 5.0,
+          "end": 6.0,
+          "reason": "silence",
+          "enabled": false
+        },
+        {
+          "id": "cut_mid_silence",
+          "start": 7.0,
+          "end": 9.0,
+          "reason": "silence",
+          "enabled": true
+        },
+        {
+          "id": "cut_hard_overlap",
+          "start": 8.0,
+          "end": 10.0,
+          "reason": "manual",
+          "enabled": true
+        },
+        {
+          "id": "cut_trail_silence",
+          "start": 17.0,
+          "end": 20.0,
+          "reason": "silence",
+          "enabled": true
+        }
+      ],
+      "silenceMode": "speedup",
+      "silenceSpeed": 2.5,
+      "expectedSpans": [
+        {
+          "start": 0.0,
+          "end": 1.5,
+          "speed": 2.5,
+          "muted": true
+        },
+        {
+          "start": 1.5,
+          "end": 3.0,
+          "speed": 1.0,
+          "muted": false
+        },
+        {
+          "start": 3.8,
+          "end": 7.0,
+          "speed": 1.0,
+          "muted": false
+        },
+        {
+          "start": 7.0,
+          "end": 8.0,
+          "speed": 2.5,
+          "muted": true
+        },
+        {
+          "start": 10.0,
+          "end": 17.0,
+          "speed": 1.0,
+          "muted": false
+        },
+        {
+          "start": 17.0,
+          "end": 20.0,
+          "speed": 2.5,
+          "muted": true
+        }
+      ],
+      "expectedEditedDuration": 13.9,
+      "probes": [
+        {
+          "sourceT": 0.0,
+          "editedTime": 0.0,
+          "activeSpanIndex": 0,
+          "nextSpanStart": 1.5
+        },
+        {
+          "sourceT": 0.5,
+          "editedTime": 0.2,
+          "activeSpanIndex": 0,
+          "nextSpanStart": 1.5
+        },
+        {
+          "sourceT": 1.5,
+          "editedTime": 0.6,
+          "activeSpanIndex": 1,
+          "nextSpanStart": 3.8
+        },
+        {
+          "sourceT": 2.0,
+          "editedTime": 1.1,
+          "activeSpanIndex": 1,
+          "nextSpanStart": 3.8
+        },
+        {
+          "sourceT": 3.5,
+          "editedTime": 2.1,
+          "activeSpanIndex": null,
+          "nextSpanStart": 3.8
+        },
+        {
+          "sourceT": 7.5,
+          "editedTime": 5.500000000000001,
+          "activeSpanIndex": 3,
+          "nextSpanStart": 10.0
+        },
+        {
+          "sourceT": 8.0,
+          "editedTime": 5.700000000000001,
+          "activeSpanIndex": null,
+          "nextSpanStart": 10.0
+        },
+        {
+          "sourceT": 9.0,
+          "editedTime": 5.700000000000001,
+          "activeSpanIndex": null,
+          "nextSpanStart": 10.0
+        },
+        {
+          "sourceT": 10.0,
+          "editedTime": 5.700000000000001,
+          "activeSpanIndex": 4,
+          "nextSpanStart": 17.0
+        },
+        {
+          "sourceT": 12.0,
+          "editedTime": 7.700000000000001,
+          "activeSpanIndex": 4,
+          "nextSpanStart": 17.0
+        },
+        {
+          "sourceT": 16.5,
+          "editedTime": 12.200000000000001,
+          "activeSpanIndex": 4,
+          "nextSpanStart": 17.0
+        },
+        {
+          "sourceT": 17.0,
+          "editedTime": 12.700000000000001,
+          "activeSpanIndex": 5,
+          "nextSpanStart": null
+        },
+        {
+          "sourceT": 20.0,
+          "editedTime": 13.9,
+          "activeSpanIndex": 5,
+          "nextSpanStart": null
+        }
+      ]
+    }
+  ]
+}
