@@ -172,7 +172,10 @@ export default function PreviewStage({
     if (!video) return;
     const handlePlay = () => onPlayingChangeRef.current(true);
     const handlePause = () => onPlayingChangeRef.current(false);
-    const handleEnded = () => onPlayingChangeRef.current(false);
+    const handleEnded = () => {
+      video.pause();
+      onPlayingChangeRef.current(false);
+    };
     video.addEventListener("play", handlePlay);
     video.addEventListener("pause", handlePause);
     video.addEventListener("ended", handleEnded);
@@ -485,7 +488,7 @@ export default function PreviewStage({
         </div>
       )}
 
-      <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 flex flex-nowrap items-center gap-1 whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2.5 py-1.5 shadow-xl shadow-black/50 backdrop-blur">
+      <div className="absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 flex flex-nowrap items-center gap-1.5 whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2.5 py-1.5 shadow-xl shadow-black/50 backdrop-blur xl:gap-2 xl:px-3">
         <button
           type="button"
           onClick={() => onSeek(currentTime - 5)}
@@ -604,7 +607,7 @@ export default function PreviewStage({
           }`}
         >
           <MousePointerClick className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Click-to-Zoom</span>
+          <span className="hidden xl:inline">Click-to-Zoom</span>
         </button>
       </div>
     </section>
