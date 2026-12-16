@@ -3,10 +3,12 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import wave
 from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 
 from ..models import TranscriptWord
 
@@ -51,10 +53,30 @@ def _as_float(value: Any, default: float = 0.0) -> float:
         return default
 
 
+def _load_wav_float32(wav_path: Path) -> np.ndarray:
+    """Read a 16-bit PCM WAV directly into a 1D float32 array in [-1, 1] without PyAV."""
+    with wave.open(str(wav_path), "rb") as wf:
+        channels = wf.getnchannels()
+        sample_width = wf.getsampwidth()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+
+    if not raw or sample_width != 2:
+        return np.zeros(0, dtype=np.float32)
+
+    audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    if channels > 1:
+        audio = audio.reshape(-1, channels).mean(axis=1)
+    return audio
+
+
 def _transcribe_local(wav_path: Path, model_size: str) -> list[TranscriptWord]:
+    audio = _load_wav_float32(wav_path)
+    if audio.size == 0:
+        return []
     model = _get_local_model(model_size)
     segments, _info = model.transcribe(
-        str(wav_path),
+        audio,
         word_timestamps=True,
         vad_filter=True,
     )

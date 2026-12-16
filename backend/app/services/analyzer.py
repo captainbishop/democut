@@ -18,6 +18,9 @@ RETAKE_MIN_PHRASE_WORDS = 2
 PHRASE_BREAK_GAP_SEC = 0.4
 BIGRAM_ISOLATION_GAP_SEC = 0.25
 BIGRAM_MAX_INTERNAL_GAP_SEC = 0.5
+CONSECUTIVE_CUE_MAX_GAP_SEC = 1.0
+RETAKE_LOOKBACK_MAX_WORDS = 6
+RETAKE_LOOKBACK_MAX_GAP_SEC = 1.5
 
 CORRECTION_SINGLE_CUES = frozenset({"wait", "sorry", "actually"})
 CORRECTION_MULTI_CUES = (("let", "me", "redo"),)
@@ -214,13 +217,39 @@ def _detect_correction_retakes(
             index += 1
             continue
 
-        restart_index = index + cue_len
+        # Consecutive correction cues ("Wait, actually,") form one cue block
+        # when separated by only a small pause.
+        cue_end = index + cue_len
+        while cue_end < total:
+            next_cue_len = _match_correction_cue(tokens, cue_end)
+            if next_cue_len == 0:
+                break
+            if _gap(words[cue_end - 1], words[cue_end]) > CONSECUTIVE_CUE_MAX_GAP_SEC:
+                break
+            cue_end += next_cue_len
+
+        restart_index = cue_end
         # A retake requires an actual restarted phrase (at least 2 words) after the cue.
         if restart_index + 1 >= total:
             index += 1
             continue
 
         abandoned_start = _phrase_start(words, index)
+        # Real Whisper output often puts a period and/or a ~0.7-1.2s pause right
+        # before the correction cue, stranding the abandoned phrase on the other
+        # side of the break. Look back a few words for the word that restarts
+        # after the cue so the whole retake is cut as one block.
+        if abandoned_start == index and index > 0:
+            previous = words[index - 1]
+            if _gap(previous, words[index]) <= RETAKE_LOOKBACK_MAX_GAP_SEC:
+                anchor = tokens[restart_index]
+                if anchor:
+                    lookback_floor = max(0, index - RETAKE_LOOKBACK_MAX_WORDS)
+                    for candidate in range(index - 1, lookback_floor - 1, -1):
+                        if tokens[candidate] == anchor:
+                            abandoned_start = candidate
+                            break
+
         for idx in range(abandoned_start, restart_index):
             _mark_cut(words[idx], "retake", "retake")
         segments.append(

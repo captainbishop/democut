@@ -199,6 +199,43 @@ def _build_corner_mask(inner_w: int, inner_h: int, corner_radius: int) -> np.nda
     return np.asarray(mask_img, dtype=np.float32) / 255.0
 
 
+def _corner_patches(
+    corner_mask: np.ndarray,
+) -> list[tuple[int, int, int, int, np.ndarray]]:
+    """Return (y0, y1, x0, x1, alpha) boxes covering mask < 1.0 per corner.
+
+    The rounded-corner mask is 1.0 everywhere except the four small corner
+    squares, so compositing only these boxes is visually identical to blending
+    the whole inner rect.
+    """
+    height, width = corner_mask.shape[:2]
+    mid_y, mid_x = height // 2, width // 2
+    quadrants = (
+        (0, mid_y, 0, mid_x),
+        (0, mid_y, mid_x, width),
+        (mid_y, height, 0, mid_x),
+        (mid_y, height, mid_x, width),
+    )
+    patches: list[tuple[int, int, int, int, np.ndarray]] = []
+    for qy0, qy1, qx0, qx1 in quadrants:
+        sub = corner_mask[qy0:qy1, qx0:qx1]
+        ys, xs = np.nonzero(sub < 1.0)
+        if ys.size == 0:
+            continue
+        y0 = qy0 + int(ys.min())
+        y1 = qy0 + int(ys.max()) + 1
+        x0 = qx0 + int(xs.min())
+        x1 = qx0 + int(xs.max()) + 1
+        patches.append((y0, y1, x0, x1, corner_mask[y0:y1, x0:x1, None]))
+    return patches
+
+
+def _muldiv255(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Round-to-nearest a*b/255, matching Pillow's MULDIV255."""
+    tmp = a.astype(np.uint16) * b.astype(np.uint16) + 128
+    return ((tmp >> 8) + tmp) >> 8
+
+
 def _load_caption_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     for candidate in _FONT_CANDIDATES:
         if Path(candidate).is_file():
@@ -259,7 +296,11 @@ class _CaptionRenderer:
         self.position = position
         self.highlight_active = highlight_active
         self._margin = max(16, height // 36)
-        self._cache: dict[tuple[tuple[str, ...], str | None], Image.Image] = {}
+        # Cache the small caption pill as pre-split BGR + alpha arrays so each
+        # frame only alpha-composites its bounding box directly in NumPy.
+        self._cache: dict[
+            tuple[tuple[str, ...], str | None], tuple[np.ndarray, np.ndarray]
+        ] = {}
 
     def apply(self, frame: np.ndarray, t: float) -> None:
         if not self.visible:
@@ -272,12 +313,18 @@ class _CaptionRenderer:
             tuple(word.id for word in chunk),
             active_id if self.highlight_active else None,
         )
-        overlay = self._cache.get(key)
-        if overlay is None:
+        cached = self._cache.get(key)
+        if cached is None:
             overlay = self._render_overlay(chunk, key[1])
-            self._cache[key] = overlay
+            rgba = np.asarray(overlay)
+            cached = (
+                np.ascontiguousarray(rgba[..., 2::-1]),  # RGB -> BGR
+                np.ascontiguousarray(rgba[..., 3]),
+            )
+            self._cache[key] = cached
 
-        pill_w, pill_h = overlay.size
+        pill_bgr, pill_alpha = cached
+        pill_h, pill_w = pill_alpha.shape
         x = max(0, (self.width - pill_w) // 2)
         if self.position == "top":
             y = self._margin
@@ -286,11 +333,10 @@ class _CaptionRenderer:
         y = max(0, min(self.height - pill_h, y))
 
         region = frame[y : y + pill_h, x : x + pill_w]
-        pil_region = Image.fromarray(cv2.cvtColor(region, cv2.COLOR_BGR2RGB)).convert("RGBA")
-        pil_region.alpha_composite(overlay)
-        frame[y : y + pill_h, x : x + pill_w] = cv2.cvtColor(
-            np.asarray(pil_region.convert("RGB")), cv2.COLOR_RGB2BGR
-        )
+        alpha = pill_alpha[..., None]
+        inv_alpha = 255 - alpha
+        blended = _muldiv255(pill_bgr, alpha) + _muldiv255(region, inv_alpha)
+        region[:] = np.clip(blended, 0, 255).astype(np.uint8)
 
     def _render_overlay(
         self, chunk: list[TranscriptWord], active_id: str | None
@@ -465,7 +511,7 @@ def render_project(
             backdrop, inner_w, inner_h, offset_x, offset_y, corner_radius
         )
     corner_mask = _build_corner_mask(inner_w, inner_h, corner_radius)
-    mask3 = corner_mask[..., None]
+    corner_patches = _corner_patches(corner_mask)
 
     caption_renderer: _CaptionRenderer | None = None
     if edl.style.captions.enabled:
@@ -637,12 +683,18 @@ def render_project(
                 )
 
                 canvas = backdrop.copy()
-                roi = canvas[offset_y : offset_y + inner_h, offset_x : offset_x + inner_w]
-                blended = (
-                    roi.astype(np.float32) * (1.0 - mask3)
-                    + warped.astype(np.float32) * mask3
-                )
-                roi[:] = np.clip(blended, 0.0, 255.0).round().astype(np.uint8)
+                canvas[offset_y : offset_y + inner_h, offset_x : offset_x + inner_w] = warped
+                # Only the four small corner boxes need alpha blending; the rest
+                # of the video rect has mask 1.0 and was copied directly above.
+                for py0, py1, px0, px1, corner_alpha in corner_patches:
+                    cy0, cy1 = offset_y + py0, offset_y + py1
+                    cx0, cx1 = offset_x + px0, offset_x + px1
+                    base = backdrop[cy0:cy1, cx0:cx1].astype(np.float32)
+                    src = warped[py0:py1, px0:px1].astype(np.float32)
+                    blended = base * (1.0 - corner_alpha) + src * corner_alpha
+                    canvas[cy0:cy1, cx0:cx1] = (
+                        np.clip(blended, 0.0, 255.0).round().astype(np.uint8)
+                    )
 
                 if caption_renderer is not None:
                     caption_renderer.apply(canvas, src_t)

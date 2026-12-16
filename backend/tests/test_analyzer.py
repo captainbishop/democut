@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import wave
 from pathlib import Path
+
+import numpy as np
 
 from app.models import CutSegment, TranscriptWord
 from app.services import transcribe as transcribe_module
@@ -236,6 +239,36 @@ def test_retake_correction_cue_let_me_redo() -> None:
     assert [(c.start, c.end) for c in retake_cuts] == [(0.0, 1.45)]
 
 
+def test_retake_paused_period_correction_with_consecutive_cues_and_lookback() -> None:
+    words = _words(
+        [
+            ("First,", 6.74, 6.96),
+            ("click", 7.56, 7.82),
+            ("deploy.", 7.82, 8.14),
+            ("Wait,", 8.94, 9.34),
+            ("actually,", 9.76, 10.16),
+            ("click", 10.92, 11.12),
+            ("build", 11.12, 11.34),
+        ]
+    )
+    analyzed, cuts = analyze_transcript(words, duration=11.5)
+
+    # "First," stays; "click deploy. Wait, actually," is cut as one retake;
+    # the restarted "click build" stays.
+    assert analyzed[0].cut is False
+    assert analyzed[0].kind == "word"
+    for idx in (1, 2, 3, 4):
+        assert analyzed[idx].kind == "retake"
+        assert analyzed[idx].cut is True
+        assert analyzed[idx].cutReason == "retake"
+    for idx in (5, 6):
+        assert analyzed[idx].kind == "word"
+        assert analyzed[idx].cut is False
+
+    retake_cuts = [c for c in cuts if c.reason == "retake"]
+    assert [(c.start, c.end) for c in retake_cuts] == [(7.56, 10.92)]
+
+
 # ---------------------------------------------------------------------------
 # compute_kept_ranges
 # ---------------------------------------------------------------------------
@@ -291,6 +324,21 @@ def test_transcribe_audio_missing_and_empty_file(tmp_path: Path) -> None:
     empty = tmp_path / "empty.wav"
     empty.write_bytes(b"")
     assert transcribe_audio(empty) == []
+
+
+def test_load_wav_float32_reads_16bit_pcm_directly(tmp_path: Path) -> None:
+    wav_path = tmp_path / "pcm16.wav"
+    samples = np.array([0, 16384, -16384, 32767, -32768, 4096], dtype=np.int16)
+    with wave.open(str(wav_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(samples.tobytes())
+
+    audio = transcribe_module._load_wav_float32(wav_path)
+    assert audio.dtype == np.float32
+    assert audio.shape == (len(samples),)
+    np.testing.assert_allclose(audio, samples.astype(np.float32) / 32768.0)
 
 
 def test_transcribe_audio_fireworks_failure_falls_back_to_local(
