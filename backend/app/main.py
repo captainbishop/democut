@@ -11,9 +11,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .models import ExportJobStatus, ProjectEDL, SourceMedia, WaveformData
+from .models import ClickMarker, ExportJobStatus, ProjectEDL, SourceMedia, WaveformData
 from .services.analyzer import analyze_transcript
-from .services.autozoom import detect_auto_zoom
+from .services.autozoom import detect_auto_zoom, merge_click_markers
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
     extract_mono_wav,
@@ -138,6 +138,7 @@ class AnalyzeRequest(BaseModel):
     silenceThreshold: float = Field(ge=0.0, default=0.6)
     useFireworks: bool = False
     skipTranscription: bool = False
+    clickMarkers: list[ClickMarker] = Field(default_factory=list)
 
 
 @app.post("/api/projects/{project_id}/analyze", response_model=ProjectEDL)
@@ -164,6 +165,10 @@ def analyze_project(
             silence_threshold=options.silenceThreshold,
         )
         zoom_keyframes = detect_auto_zoom(proj_dir / "normalized.mp4")
+        if options.clickMarkers:
+            zoom_keyframes = merge_click_markers(
+                zoom_keyframes, options.clickMarkers, edl.source.duration
+            )
 
         edl.words = analyzed_words
         edl.cuts = cuts

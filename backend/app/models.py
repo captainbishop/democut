@@ -46,6 +46,16 @@ class ZoomKeyframe(BaseModel):
     enabled: bool = True
 
 
+class ClickMarker(BaseModel):
+    """A zoom marker pinned by clicking on the live recording preview."""
+
+    t: float = Field(ge=0.0)
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+    scale: float = Field(ge=1.0, le=3.0, default=1.75)
+    holdSec: float = Field(ge=0.5, le=10.0, default=2.4)
+
+
 class CaptionStyle(BaseModel):
     enabled: bool = True
     position: Literal["bottom", "top"] = "bottom"

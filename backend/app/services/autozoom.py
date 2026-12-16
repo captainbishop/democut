@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..models import ZoomKeyframe
+from ..models import ClickMarker, ZoomKeyframe
 
 # Frame-difference tuning
 DOWNSCALE_WIDTH = 320
@@ -24,6 +24,9 @@ BBOX_PADDING_FACTOR = 1.8
 MIN_SCALE = 1.35
 DEFAULT_EASE_IN = 0.45
 DEFAULT_EASE_OUT = 0.45
+
+# Click-marker tuning
+CLICK_MARKER_LEAD_IN_SEC = 0.15
 
 
 @dataclass
@@ -274,6 +277,56 @@ def detect_auto_zoom(
             )
         )
     return keyframes
+
+
+def merge_click_markers(
+    auto_keyframes: list[ZoomKeyframe],
+    markers: list[ClickMarker],
+    duration: float,
+) -> list[ZoomKeyframe]:
+    """Merge explicit click markers with detected CV keyframes.
+
+    Each marker becomes a manual keyframe spanning
+    ``[t - CLICK_MARKER_LEAD_IN_SEC, t + holdSec]`` clamped to the media
+    duration, with its target clamped so the zoomed viewport stays framed.
+    Auto keyframes overlapping a marker window are dropped so explicit clicks
+    take priority cleanly; non-overlapping CV detections are preserved.
+    """
+    manual: list[ZoomKeyframe] = []
+    windows: list[tuple[float, float]] = []
+    for marker in markers:
+        start = round(max(0.0, marker.t - CLICK_MARKER_LEAD_IN_SEC), 3)
+        end = round(max(start, min(duration, marker.t + marker.holdSec)), 3)
+        windows.append((start, end))
+        manual.append(
+            ZoomKeyframe(
+                id="",
+                start=start,
+                end=end,
+                targetX=round(_clamp_center(marker.x, marker.scale), 4),
+                targetY=round(_clamp_center(marker.y, marker.scale), 4),
+                scale=round(marker.scale, 3),
+                easeIn=DEFAULT_EASE_IN,
+                easeOut=DEFAULT_EASE_OUT,
+                source="manual",
+                enabled=True,
+            )
+        )
+
+    kept = [
+        keyframe
+        for keyframe in auto_keyframes
+        if not any(
+            keyframe.start < window_end and window_start < keyframe.end
+            for window_start, window_end in windows
+        )
+    ]
+
+    merged = sorted(manual + kept, key=lambda kf: kf.start)
+    return [
+        keyframe.model_copy(update={"id": f"z_{index}"})
+        for index, keyframe in enumerate(merged)
+    ]
 
 
 def _smoothstep(u: float) -> float:

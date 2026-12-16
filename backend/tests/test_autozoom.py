@@ -11,9 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main as main_module
-from app.main import DATA_DIR, app
-from app.models import ProjectEDL, SourceMedia, TranscriptWord, ZoomKeyframe
-from app.services.autozoom import detect_auto_zoom, evaluate_camera
+from app.main import DATA_DIR, AnalyzeRequest, app
+from app.models import ClickMarker, ProjectEDL, SourceMedia, TranscriptWord, ZoomKeyframe
+from app.services.autozoom import detect_auto_zoom, evaluate_camera, merge_click_markers
 
 
 def _triangle(phase: float) -> float:
@@ -218,6 +218,129 @@ def test_evaluate_camera_ignores_disabled_keyframes() -> None:
 
 
 # ---------------------------------------------------------------------------
+# merge_click_markers
+# ---------------------------------------------------------------------------
+
+
+def _auto_keyframe(index: int, start: float, end: float) -> ZoomKeyframe:
+    return ZoomKeyframe(
+        id=f"z_{index}",
+        start=start,
+        end=end,
+        targetX=0.7,
+        targetY=0.7,
+        scale=1.5,
+        source="auto",
+    )
+
+
+def test_merge_click_markers_converts_markers_to_manual_keyframes() -> None:
+    markers = [ClickMarker(t=5.0, x=0.4, y=0.6)]
+
+    result = merge_click_markers([], markers, duration=20.0)
+
+    assert len(result) == 1
+    kf = result[0]
+    assert kf.id == "z_0"
+    assert kf.start == pytest.approx(4.85)
+    assert kf.end == pytest.approx(7.4)
+    assert kf.targetX == pytest.approx(0.4)
+    assert kf.targetY == pytest.approx(0.6)
+    assert kf.scale == pytest.approx(1.75)
+    assert kf.source == "manual"
+    assert kf.enabled is True
+
+
+def test_merge_click_markers_clamps_span_to_duration_and_targets_to_viewport() -> None:
+    markers = [
+        ClickMarker(t=0.05, x=0.02, y=0.99, scale=3.0, holdSec=1.0),
+        ClickMarker(t=19.0, x=0.5, y=0.5, holdSec=2.4),
+    ]
+
+    result = merge_click_markers([], markers, duration=20.0)
+
+    assert len(result) == 2
+    first, second = result
+    # Lead-in is clamped at t=0.
+    assert first.start == pytest.approx(0.0)
+    assert first.end == pytest.approx(1.05)
+    # Targets are clamped so the zoomed viewport stays framed (half = 0.5/3).
+    assert first.targetX == pytest.approx(round(0.5 / 3.0, 4))
+    assert first.targetY == pytest.approx(round(1.0 - 0.5 / 3.0, 4))
+    # Tail is clamped to the media duration.
+    assert second.start == pytest.approx(18.85)
+    assert second.end == pytest.approx(20.0)
+
+
+def test_merge_click_markers_drops_overlapping_auto_and_preserves_others() -> None:
+    auto = [
+        _auto_keyframe(0, 0.0, 1.0),  # before marker window -> keep
+        _auto_keyframe(1, 2.0, 4.0),  # overlaps marker window -> drop
+        _auto_keyframe(2, 4.0, 5.0),  # touches marker window end -> keep
+        _auto_keyframe(3, 10.0, 12.0),  # after marker window -> keep
+    ]
+    markers = [ClickMarker(t=3.0, x=0.5, y=0.5, holdSec=1.0)]  # window [2.85, 4.0]
+
+    result = merge_click_markers(auto, markers, duration=20.0)
+
+    assert [(kf.start, kf.end, kf.source) for kf in result] == [
+        (0.0, 1.0, "auto"),
+        (2.85, 4.0, "manual"),
+        (4.0, 5.0, "auto"),
+        (10.0, 12.0, "auto"),
+    ]
+    assert [kf.id for kf in result] == ["z_0", "z_1", "z_2", "z_3"]
+
+
+def test_merge_click_markers_sorts_by_start_and_reassigns_ids() -> None:
+    auto = [_auto_keyframe(0, 8.0, 9.0), _auto_keyframe(1, 0.5, 1.5)]
+    markers = [ClickMarker(t=4.0, x=0.3, y=0.3), ClickMarker(t=2.0, x=0.6, y=0.6)]
+
+    result = merge_click_markers(auto, markers, duration=20.0)
+
+    starts = [kf.start for kf in result]
+    assert starts == sorted(starts)
+    assert [kf.id for kf in result] == [f"z_{i}" for i in range(len(result))]
+    assert len(result) == 4
+    assert sum(1 for kf in result if kf.source == "manual") == 2
+    assert sum(1 for kf in result if kf.source == "auto") == 2
+
+
+def test_merge_click_markers_returns_auto_unchanged_without_markers() -> None:
+    auto = [_auto_keyframe(0, 0.5, 1.5), _auto_keyframe(1, 3.0, 4.0)]
+
+    result = merge_click_markers(auto, [], duration=10.0)
+
+    assert [kf.id for kf in result] == ["z_0", "z_1"]
+    assert [kf.source for kf in result] == ["auto", "auto"]
+
+
+def test_analyze_request_accepts_click_markers() -> None:
+    assert AnalyzeRequest().clickMarkers == []
+
+    request = AnalyzeRequest.model_validate(
+        {
+            "skipTranscription": True,
+            "clickMarkers": [
+                {"t": 2.0, "x": 0.5, "y": 0.5},
+                {"t": 3.0, "x": 0.2, "y": 0.8, "scale": 2.0, "holdSec": 3.0},
+            ],
+        }
+    )
+    assert len(request.clickMarkers) == 2
+    first, second = request.clickMarkers
+    assert first.scale == pytest.approx(1.75)
+    assert first.holdSec == pytest.approx(2.4)
+    assert (second.t, second.x, second.y, second.scale, second.holdSec) == (
+        3.0,
+        0.2,
+        0.8,
+        2.0,
+        3.0,
+    )
+
+
+# ---------------------------------------------------------------------------
 # POST /api/projects/{id}/analyze
 # ---------------------------------------------------------------------------
 
@@ -300,6 +423,52 @@ def test_analyze_endpoint_with_mocked_transcription(
         assert filler["cut"] is True
         assert any(c["reason"] == "filler" for c in body["cuts"])
         assert len(body["zoomKeyframes"]) >= 1
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+
+
+def test_analyze_endpoint_merges_click_markers_with_cv_detections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_id, proj_dir = _create_project(None, duration=6.0)
+    fake_auto = [
+        _auto_keyframe(0, 0.0, 1.0),
+        _auto_keyframe(1, 2.0, 4.0),
+    ]
+    monkeypatch.setattr(
+        main_module,
+        "detect_auto_zoom",
+        lambda *_args, **_kwargs: [kf.model_copy() for kf in fake_auto],
+    )
+
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            f"/api/projects/{project_id}/analyze",
+            json={
+                "skipTranscription": True,
+                "clickMarkers": [
+                    {"t": 3.0, "x": 0.1, "y": 0.9, "scale": 2.0, "holdSec": 1.5}
+                ],
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "ready"
+
+        keyframes = body["zoomKeyframes"]
+        assert [(kf["start"], kf["end"], kf["source"]) for kf in keyframes] == [
+            (0.0, 1.0, "auto"),
+            (2.85, 4.5, "manual"),
+        ]
+        assert [kf["id"] for kf in keyframes] == ["z_0", "z_1"]
+        # Target clamped to viewport bounds for scale=2.0 (half = 0.25).
+        assert keyframes[1]["targetX"] == pytest.approx(0.25)
+        assert keyframes[1]["targetY"] == pytest.approx(0.75)
+        assert keyframes[1]["enabled"] is True
+
+        saved = json.loads((proj_dir / "edl.json").read_text(encoding="utf-8"))
+        assert [kf["source"] for kf in saved["zoomKeyframes"]] == ["auto", "manual"]
     finally:
         shutil.rmtree(proj_dir, ignore_errors=True)
 
