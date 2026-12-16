@@ -89,6 +89,13 @@ class ProjectEDL(BaseModel):
     errorMessage: Optional[str] = None
 
 
+ExportPreset = Literal["studio-1080p", "social-720p", "preview-gif"]
+
+
+class ExportRequest(BaseModel):
+    preset: ExportPreset = "studio-1080p"
+
+
 class ExportJobStatus(BaseModel):
     jobId: str
     projectId: str
@@ -97,3 +104,5 @@ class ExportJobStatus(BaseModel):
     message: str = ""
     outputUrl: Optional[str] = None
     error: Optional[str] = None
+    preset: ExportPreset = "studio-1080p"
+    fileSizeBytes: Optional[int] = None

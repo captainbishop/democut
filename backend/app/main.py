@@ -11,7 +11,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .models import ClickMarker, ExportJobStatus, ProjectEDL, SourceMedia, WaveformData
+from .models import (
+    ClickMarker,
+    ExportJobStatus,
+    ExportPreset,
+    ExportRequest,
+    ProjectEDL,
+    SourceMedia,
+    WaveformData,
+)
 from .services.analyzer import analyze_transcript
 from .services.autozoom import detect_auto_zoom, merge_click_markers
 from .services.ffmpeg_utils import (
@@ -228,6 +236,7 @@ def _export_worker(
     proj_dir: Path,
     edl: ProjectEDL,
     output_path: Path,
+    preset: ExportPreset,
 ) -> None:
     def progress_cb(progress: float, message: str) -> None:
         _update_export_job(
@@ -239,7 +248,14 @@ def _export_worker(
 
     try:
         _update_export_job(job_id, status="rendering", message="Starting render")
-        render_project(proj_dir, edl, output_path, progress_cb=progress_cb)
+        render_project(
+            proj_dir,
+            edl,
+            output_path,
+            progress_cb=progress_cb,
+            preset=preset,
+        )
+        file_size = output_path.stat().st_size if output_path.is_file() else None
         _update_export_job(
             job_id,
             status="completed",
@@ -247,6 +263,7 @@ def _export_worker(
             message="Export complete",
             outputUrl=f"/media/{project_id}/{output_path.name}",
             error=None,
+            fileSizeBytes=file_size,
         )
     except Exception as exc:
         _update_export_job(
@@ -258,9 +275,13 @@ def _export_worker(
 
 
 @app.post("/api/projects/{project_id}/export", response_model=ExportJobStatus)
-def start_export(project_id: str) -> ExportJobStatus:
+def start_export(
+    project_id: str, request: ExportRequest | None = None
+) -> ExportJobStatus:
     proj_dir = _project_dir(project_id)
     edl = _load_edl(proj_dir)
+    options = request or ExportRequest()
+    preset = options.preset
     job_id = uuid.uuid4().hex[:12]
     job = ExportJobStatus(
         jobId=job_id,
@@ -268,13 +289,15 @@ def start_export(project_id: str) -> ExportJobStatus:
         status="queued",
         progress=0.0,
         message="Queued",
+        preset=preset,
     )
     with _EXPORT_LOCK:
         EXPORT_JOBS[job_id] = job
-    output_path = proj_dir / f"export_{job_id}.mp4"
+    ext = ".gif" if preset == "preview-gif" else ".mp4"
+    output_path = proj_dir / f"export_{job_id}{ext}"
     thread = threading.Thread(
         target=_export_worker,
-        args=(job_id, project_id, proj_dir, edl, output_path),
+        args=(job_id, project_id, proj_dir, edl, output_path, preset),
         daemon=True,
         name=f"export-{job_id}",
     )

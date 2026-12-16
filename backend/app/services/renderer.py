@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -10,7 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from ..models import ProjectEDL, TranscriptWord
+from ..models import ExportPreset, ProjectEDL, TranscriptWord
 from .analyzer import compute_kept_ranges
 from .autozoom import evaluate_camera
 from .ffmpeg_utils import resolve_ffmpeg
@@ -20,6 +21,50 @@ ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "16:9": (1920, 1080),
     "16:10": (1920, 1200),
     "4:3": (1440, 1080),
+}
+
+PRESET_DIMENSIONS: dict[str, dict[str, tuple[int, int]]] = {
+    "studio-1080p": {
+        "16:9": (1920, 1080),
+        "16:10": (1920, 1200),
+        "4:3": (1440, 1080),
+    },
+    "social-720p": {
+        "16:9": (1280, 720),
+        "16:10": (1280, 800),
+        "4:3": (960, 720),
+    },
+    "preview-gif": {
+        "16:9": (960, 540),
+        "16:10": (960, 600),
+        "4:3": (720, 540),
+    },
+}
+
+_GIF_FILTER = (
+    "split[s0][s1];"
+    "[s0]palettegen=stats_mode=diff[p];"
+    "[s1][p]paletteuse=dither=bayer:bayer_scale=3"
+)
+
+
+@dataclass(frozen=True)
+class _PresetSpec:
+    fps: int
+    is_gif: bool = False
+    crf: str = "20"
+    audio_bitrate: str = "192k"
+    audio_sample_rate: int = 48000
+
+
+_PRESET_SPECS: dict[str, _PresetSpec] = {
+    "studio-1080p": _PresetSpec(
+        fps=30, crf="20", audio_bitrate="192k", audio_sample_rate=48000
+    ),
+    "social-720p": _PresetSpec(
+        fps=30, crf="23", audio_bitrate="128k", audio_sample_rate=44100
+    ),
+    "preview-gif": _PresetSpec(fps=12, is_gif=True),
 }
 
 # Mirrors frontend/src/engine/camera.ts::BACKDROP_GRADIENTS.
@@ -318,6 +363,8 @@ def _splice_audio(
     source_video: Path,
     kept_ranges: list[tuple[float, float]],
     output_audio: Path,
+    sample_rate: int = 48000,
+    bitrate: str = "192k",
 ) -> None:
     """Trim kept ranges, join with 15ms acrossfade (or concat), loudnorm to m4a."""
     segment_count = len(kept_ranges)
@@ -326,7 +373,7 @@ def _splice_audio(
         parts.append(
             f"[0:a]atrim=start={start:.6f}:end={end:.6f},"
             f"asetpts=PTS-STARTPTS,"
-            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a{index}]"
+            f"aformat=sample_fmts=fltp:sample_rates={sample_rate}:channel_layouts=stereo[a{index}]"
         )
 
     if segment_count == 1:
@@ -360,9 +407,9 @@ def _splice_audio(
         "-c:a",
         "aac",
         "-b:a",
-        "192k",
+        bitrate,
         "-ar",
-        "48000",
+        str(sample_rate),
         "-ac",
         "2",
         str(output_audio),
@@ -377,10 +424,13 @@ def render_project(
     edl: ProjectEDL,
     output_path: Path,
     progress_cb: Callable[[float, str], None] | None = None,
+    preset: ExportPreset = "studio-1080p",
 ) -> Path:
-    """Render the EDL into a deterministic framed, captioned, cut MP4."""
+    """Render the EDL into a deterministic framed, captioned, cut export."""
     project_dir = Path(project_dir)
     output_path = Path(output_path)
+    preset_key = preset if preset in _PRESET_SPECS else "studio-1080p"
+    spec = _PRESET_SPECS[preset_key]
 
     kept_ranges = compute_kept_ranges(edl.source.duration, edl.cuts)
     if not kept_ranges:
@@ -392,22 +442,29 @@ def render_project(
         if progress_cb is not None:
             progress_cb(max(0.05, min(1.0, float(progress))), message)
 
-    width, height = ASPECT_DIMENSIONS.get(edl.style.aspectRatio, (1920, 1080))
+    preset_dims = PRESET_DIMENSIONS[preset_key]
+    width, height = preset_dims.get(edl.style.aspectRatio, preset_dims["16:9"])
     source_video = project_dir / "normalized.mp4"
     if not source_video.is_file():
         raise FileNotFoundError(f"Normalized source video not found: {source_video}")
 
     report(0.05, "Preparing export")
 
+    # Style values are authored against the 1080p reference canvas; scale them
+    # with the output height so 720p / 540p exports match 1080p proportions.
+    visual_scale = height / 1080.0
+    padding = max(0, int(round(edl.style.padding * visual_scale)))
+    corner_radius = max(0, int(round(edl.style.cornerRadius * visual_scale)))
+
     inner_w, inner_h, offset_x, offset_y = _compute_inner_rect(
-        width, height, edl.style.padding, edl.source.width, edl.source.height
+        width, height, padding, edl.source.width, edl.source.height
     )
     backdrop = _build_backdrop(width, height, edl.style.backdrop)
     if edl.style.shadow:
         backdrop = _apply_drop_shadow(
-            backdrop, inner_w, inner_h, offset_x, offset_y, edl.style.cornerRadius
+            backdrop, inner_w, inner_h, offset_x, offset_y, corner_radius
         )
-    corner_mask = _build_corner_mask(inner_w, inner_h, edl.style.cornerRadius)
+    corner_mask = _build_corner_mask(inner_w, inner_h, corner_radius)
     mask3 = corner_mask[..., None]
 
     caption_renderer: _CaptionRenderer | None = None
@@ -430,18 +487,26 @@ def render_project(
     proc: subprocess.Popen[bytes] | None = None
     stderr_file = tempfile.TemporaryFile(mode="w+b")
     try:
-        if edl.source.hasAudio:
+        if not spec.is_gif and edl.source.hasAudio:
             report(0.08, "Splicing audio")
-            _splice_audio(ffmpeg, source_video, kept_ranges, temp_audio)
+            _splice_audio(
+                ffmpeg,
+                source_video,
+                kept_ranges,
+                temp_audio,
+                sample_rate=spec.audio_sample_rate,
+                bitrate=spec.audio_bitrate,
+            )
             audio_path = temp_audio
 
+        fps = spec.fps
         src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
         if src_fps <= 0.0:
             src_fps = float(TARGET_FPS)
         total_src_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
 
         segment_counts = [
-            max(1, int(math.ceil((end - start) * TARGET_FPS - 1e-6)))
+            max(1, int(math.ceil((end - start) * fps - 1e-6)))
             for start, end in kept_ranges
         ]
         total_output_frames = sum(segment_counts)
@@ -458,41 +523,52 @@ def render_project(
             "-s",
             f"{width}x{height}",
             "-r",
-            str(TARGET_FPS),
+            str(fps),
             "-i",
             "pipe:0",
         ]
-        if audio_path is not None:
+        if spec.is_gif:
             cmd.extend(
                 [
-                    "-i",
-                    str(audio_path),
-                    "-map",
-                    "0:v:0",
-                    "-map",
-                    "1:a:0",
-                    "-c:a",
-                    "copy",
+                    "-vf",
+                    _GIF_FILTER,
+                    "-loop",
+                    "0",
+                    str(output_path),
                 ]
             )
         else:
-            cmd.append("-an")
-        cmd.extend(
-            [
-                "-c:v",
-                "libx264",
-                "-preset",
-                "fast",
-                "-crf",
-                "20",
-                "-pix_fmt",
-                "yuv420p",
-                "-movflags",
-                "+faststart",
-                "-shortest",
-                str(output_path),
-            ]
-        )
+            if audio_path is not None:
+                cmd.extend(
+                    [
+                        "-i",
+                        str(audio_path),
+                        "-map",
+                        "0:v:0",
+                        "-map",
+                        "1:a:0",
+                        "-c:a",
+                        "copy",
+                    ]
+                )
+            else:
+                cmd.append("-an")
+            cmd.extend(
+                [
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "fast",
+                    "-crf",
+                    spec.crf,
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-movflags",
+                    "+faststart",
+                    "-shortest",
+                    str(output_path),
+                ]
+            )
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         proc = subprocess.Popen(
@@ -532,7 +608,7 @@ def render_project(
             if pipe_broken:
                 break
             for frame_in_seg in range(frame_count):
-                src_t = seg_start + frame_in_seg / float(TARGET_FPS)
+                src_t = seg_start + frame_in_seg / float(fps)
                 src_index = int(round(src_t * src_fps))
                 frame = read_source_frame(src_index)
 

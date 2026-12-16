@@ -100,6 +100,79 @@ def test_export_endpoint_renders_cut_video() -> None:
         shutil.rmtree(proj_dir, ignore_errors=True)
 
 
+def _wait_for_export(client: TestClient, job_id: str) -> dict:
+    deadline = time.time() + 120.0
+    status: dict = {}
+    while time.time() < deadline:
+        poll = client.get(f"/api/exports/{job_id}")
+        assert poll.status_code == 200
+        status = poll.json()
+        if status["status"] in {"completed", "failed"}:
+            return status
+        time.sleep(0.2)
+    return status
+
+
+def test_export_social_720p_preset() -> None:
+    client = TestClient(app)
+    sample_resp = client.post("/api/projects/sample")
+    assert sample_resp.status_code == 200
+    project_id = sample_resp.json()["projectId"]
+    proj_dir = DATA_DIR / project_id
+    try:
+        start_resp = client.post(
+            f"/api/projects/{project_id}/export", json={"preset": "social-720p"}
+        )
+        assert start_resp.status_code == 200
+        job = start_resp.json()
+        assert job["preset"] == "social-720p"
+
+        status = _wait_for_export(client, job["jobId"])
+        assert status["status"] == "completed", status.get("error") or status.get("message")
+        assert status["preset"] == "social-720p"
+        assert status["outputUrl"] == f"/media/{project_id}/export_{job['jobId']}.mp4"
+        assert status["fileSizeBytes"] is not None
+        assert status["fileSizeBytes"] > 0
+
+        output_path = proj_dir / f"export_{job['jobId']}.mp4"
+        assert output_path.is_file()
+        probe = probe_video(output_path)
+        assert (probe.width, probe.height) == (1280, 720)
+        assert probe.has_audio is True
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+
+
+def test_export_preview_gif_preset() -> None:
+    client = TestClient(app)
+    sample_resp = client.post("/api/projects/sample")
+    assert sample_resp.status_code == 200
+    project_id = sample_resp.json()["projectId"]
+    proj_dir = DATA_DIR / project_id
+    try:
+        start_resp = client.post(
+            f"/api/projects/{project_id}/export", json={"preset": "preview-gif"}
+        )
+        assert start_resp.status_code == 200
+        job = start_resp.json()
+        assert job["preset"] == "preview-gif"
+
+        status = _wait_for_export(client, job["jobId"])
+        assert status["status"] == "completed", status.get("error") or status.get("message")
+        assert status["preset"] == "preview-gif"
+        assert status["outputUrl"] is not None
+        assert status["outputUrl"].endswith(".gif")
+        assert status["fileSizeBytes"] is not None
+        assert status["fileSizeBytes"] > 0
+
+        output_path = proj_dir / f"export_{job['jobId']}.gif"
+        assert output_path.is_file()
+        assert output_path.read_bytes()[:6] == b"GIF89a"
+        assert output_path.stat().st_size > 0
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+
+
 def test_render_project_raises_when_all_content_is_cut(tmp_path: Path) -> None:
     edl = ProjectEDL(
         projectId="all_cut",
