@@ -125,6 +125,7 @@ class RepoDemoRequest(BaseModel):
     repoUrl: str
     title: Optional[str] = None
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
+    mode: Literal["product", "technical"] = "product"
 
 
 class CommandRequest(BaseModel):

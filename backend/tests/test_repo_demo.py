@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.main import DATA_DIR, app
 from app.services.ffmpeg_utils import probe_video
+from app.services.product_demo import extract_product_brief
 from app.services.repo_demo import inspect_repo
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -39,7 +40,7 @@ def test_from_repo_end_to_end_and_command_chain() -> None:
     client = TestClient(app)
     resp = client.post(
         "/api/projects/from-repo",
-        json={"repoUrl": str(REPO_ROOT), "backdrop": "midnight-indigo"},
+        json={"repoUrl": str(REPO_ROOT), "backdrop": "midnight-indigo", "mode": "technical"},
     )
     assert resp.status_code == 200, resp.text
     edl = resp.json()
@@ -86,3 +87,87 @@ def test_from_repo_invalid_path_returns_400(tmp_path: Path) -> None:
     resp = client.post("/api/projects/from-repo", json={"repoUrl": missing})
     assert resp.status_code == 400
     assert "does not exist" in resp.json()["detail"].lower()
+
+
+def test_extract_product_brief_local_democut(tmp_path: Path) -> None:
+    snapshot = inspect_repo(str(REPO_ROOT), tmp_path / "clone")
+    brief = extract_product_brief(REPO_ROOT, snapshot, str(REPO_ROOT))
+
+    assert brief.display_name == "DemoCut"
+    assert brief.repo_slug == "captainbishop/democut"
+    assert brief.problem_hook
+    assert not brief.problem_hook.lower().startswith(("repo is", "this repo is"))
+
+    screenshot_names = [shot.path.name for shot in brief.screenshots]
+    for expected in ("landing.png", "studio.png", "export.png"):
+        assert expected in screenshot_names
+    assert "banner.svg" not in screenshot_names
+    assert "architecture.svg" not in screenshot_names
+    assert all(shot.width >= 400 and shot.height >= 250 for shot in brief.screenshots)
+    assert all(shot.caption for shot in brief.screenshots)
+
+    assert 1 <= len(brief.features) <= 4
+    assert any("GitHub" in title or "Studio" in title for title, _ in brief.features)
+    assert 1 <= len(brief.proof_stats) <= 4
+    assert any(value == "99" for value, _ in brief.proof_stats)
+    assert any(value == "MIT" for value, _ in brief.proof_stats)
+    assert brief.quickstart_cmd
+
+
+def test_from_repo_default_product_mode_end_to_end() -> None:
+    client = TestClient(app)
+    resp = client.post(
+        "/api/projects/from-repo",
+        json={"repoUrl": str(REPO_ROOT), "backdrop": "midnight-indigo"},
+    )
+    assert resp.status_code == 200, resp.text
+    edl = resp.json()
+    project_id = edl["projectId"]
+    try:
+        assert edl["status"] == "ready"
+        assert edl["source"]["filename"] == "democut-product-demo.mp4"
+        chapter_titles = [chapter["title"] for chapter in edl["chapters"]]
+        assert "The Problem" in chapter_titles
+        assert "Product Tour" in chapter_titles
+        assert len(chapter_titles) == 5
+        assert len(edl["zoomKeyframes"]) >= 2
+        assert len(edl["words"]) >= 20
+        assert len(edl["waveform"]["peaks"]) >= 20
+        assert max(edl["waveform"]["peaks"]) > 0.01
+        assert edl["source"]["hasAudio"] is True
+
+        video_path = DATA_DIR / project_id / "normalized.mp4"
+        assert video_path.is_file()
+        probe = probe_video(video_path)
+        assert probe.width == 1280
+        assert probe.height == 720
+        assert abs(probe.fps - 30.0) < 0.5
+        assert probe.has_audio is True
+        assert probe.duration > 5.0
+    finally:
+        shutil.rmtree(DATA_DIR / project_id, ignore_errors=True)
+
+
+def test_from_repo_technical_mode_end_to_end() -> None:
+    client = TestClient(app)
+    resp = client.post(
+        "/api/projects/from-repo",
+        json={"repoUrl": str(REPO_ROOT), "mode": "technical"},
+    )
+    assert resp.status_code == 200, resp.text
+    edl = resp.json()
+    project_id = edl["projectId"]
+    try:
+        assert edl["status"] == "ready"
+        assert edl["source"]["filename"] == "democut-demo.mp4"
+        chapter_titles = [chapter["title"] for chapter in edl["chapters"]]
+        assert chapter_titles == ["Overview", "Architecture", "Code Walkthrough", "Quick Start"]
+        video_path = DATA_DIR / project_id / "normalized.mp4"
+        assert video_path.is_file()
+        probe = probe_video(video_path)
+        assert probe.width == 1280
+        assert probe.height == 720
+        assert abs(probe.fps - 30.0) < 0.5
+        assert probe.has_audio is True
+    finally:
+        shutil.rmtree(DATA_DIR / project_id, ignore_errors=True)

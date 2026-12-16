@@ -1550,6 +1550,7 @@ def create_repo_demo_project(
     repo_url: str,
     title: str | None = None,
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo",
+    mode: Literal["product", "technical"] = "product",
 ) -> ProjectEDL:
     """Inspect a repository and generate a complete ready-to-edit demo project."""
     data_dir = Path(data_dir)
@@ -1562,6 +1563,24 @@ def create_repo_demo_project(
 
     try:
         snapshot = inspect_repo(repo_url, clone_temp / "repo")
+        if mode == "product":
+            from .product_demo import build_product_demo_project
+
+            local_candidate = Path(repo_url.strip()).expanduser()
+            repo_root = (
+                local_candidate.resolve()
+                if local_candidate.exists()
+                else clone_temp / "repo"
+            )
+            return build_product_demo_project(
+                proj_dir,
+                project_id,
+                repo_root,
+                snapshot,
+                repo_url,
+                title,
+                backdrop,
+            )
         display_name = (title or "").strip() or snapshot.name
         narrations = _build_narrations(snapshot, display_name)
 

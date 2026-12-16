@@ -369,6 +369,7 @@ def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
             request.repoUrl,
             request.title,
             request.backdrop,
+            mode=request.mode,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
