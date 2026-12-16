@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 html,
 body,
 #root {
@@ -38,6 +42,116 @@ body {
   background-color: #52525b;
 }
 
+/*
+ * Tactile press feedback: never `transition-all` — only the properties that
+ * actually change, with a soft out curve so the release feels crisp, not bouncy.
+ */
+.studio-btn {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.studio-btn:active {
+  transform: scale(0.97);
+}
+
+/* Crisp origin-aware popover entrance. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.popover-in {
+  transform-origin: top right;
+  animation: pop-in 140ms var(--ease-out) both;
+}
+
+/*
+ * Matte range sliders — strip all default browser chrome (blue track,
+ * blue thumb) and redraw as a hairline zinc track with a solid white dot.
+ */
 input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
   height: 1.1rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]:focus {
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: #27272a;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fafafa;
+  border: none;
+  box-shadow: 0 0 0 3px rgba(9, 9, 11, 0.85);
+  margin-top: -4.5px;
+  transition: box-shadow 150ms ease;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(82, 82, 91, 0.7);
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px #52525b;
+}
+
+input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: #27272a;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fafafa;
+  border: none;
+  box-shadow: 0 0 0 3px rgba(9, 9, 11, 0.85);
+  transition: box-shadow 150ms ease;
+}
+
+input[type="range"]:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px #52525b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-btn,
+  .studio-btn:active {
+    transition: none;
+    transform: none;
+  }
+
+  .popover-in {
+    animation: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb,
+  input[type="range"]::-moz-range-thumb {
+    transition: none;
+  }
 }

@@ -81,6 +81,17 @@ export interface ProjectEDL {
   errorMessage: string | null;
 }
 
+export interface ProjectSummary {
+  projectId: string;
+  filename: string;
+  duration: number;
+  editedDuration: number;
+  cutCount: number;
+  zoomCount: number;
+  status: string;
+  updatedAt: number;
+}
+
 export type ExportPreset = "studio-1080p" | "social-720p" | "preview-gif";
 
 export interface ExportJobStatus {

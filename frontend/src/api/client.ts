@@ -3,7 +3,10 @@ import type {
   ExportJobStatus,
   ExportPreset,
   ProjectEDL,
+  ProjectSummary,
 } from "../types/edl";
+
+export type { ProjectSummary };
 
 export interface HealthStatus {
   status: string;
@@ -41,6 +44,25 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function checkHealth(): Promise<HealthStatus> {
   return request<HealthStatus>("/api/health");
+}
+
+export function listProjects(): Promise<ProjectSummary[]> {
+  return request<ProjectSummary[]>("/api/projects");
+}
+
+export function openProject(projectId: string): Promise<ProjectEDL> {
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/edl`,
+  );
+}
+
+export function deleteProject(
+  projectId: string,
+): Promise<{ deleted: string }> {
+  return request<{ deleted: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" },
+  );
 }
 
 export function uploadRecording(file: File): Promise<ProjectEDL> {

@@ -1,0 +1,361 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import { AlertCircle, Loader2, Settings, Trash2, Upload } from "lucide-react";
+import {
+  deleteProject,
+  listProjects,
+  type HealthStatus,
+  type ProjectSummary,
+} from "../api/client";
+
+interface HomeViewProps {
+  health: HealthStatus | null;
+  busy: boolean;
+  pipeline: string | null;
+  error: string | null;
+  useFireworks: boolean;
+  onToggleFireworks: (enabled: boolean) => void;
+  onFileSelect: (file: File) => void;
+  onOpenRecorder: () => void;
+  onLoadSample: () => void;
+  onOpenProject: (projectId: string) => void;
+  onError: (message: string) => void;
+}
+
+function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+/** Minimal DemoCut mark: a screen with a single cut through it. */
+function DemoMark() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect
+        x="1.25"
+        y="3.25"
+        width="17.5"
+        height="13.5"
+        rx="3.25"
+        stroke="#d4d4d8"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M4.75 12.75 L15.25 7.25"
+        stroke="#fafafa"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export default function HomeView({
+  health,
+  busy,
+  pipeline,
+  error,
+  useFireworks,
+  onToggleFireworks,
+  onFileSelect,
+  onOpenRecorder,
+  onLoadSample,
+  onOpenProject,
+  onError,
+}: HomeViewProps) {
+  const [dragActive, setDragActive] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      setProjects(await listProjects());
+    } catch {
+      // The shelf is quiet by design; keep the last known list on failure.
+    }
+  }, []);
+
+  // Refresh the shelf whenever the app returns to idle (mount included),
+  // so returning home always shows the latest projects.
+  useEffect(() => {
+    if (pipeline === null) void refreshProjects();
+  }, [pipeline, refreshProjects]);
+
+  const handleDelete = useCallback(
+    async (event: ReactMouseEvent, projectId: string) => {
+      event.stopPropagation();
+      try {
+        await deleteProject(projectId);
+        setProjects(
+          (prev) =>
+            prev?.filter((item) => item.projectId !== projectId) ?? prev,
+        );
+      } catch (err) {
+        onError(
+          err instanceof Error ? err.message : "Failed to delete project",
+        );
+      }
+    },
+    [onError],
+  );
+
+  const healthy = health?.status === "ok";
+  const statusText = healthy
+    ? "Engine ready"
+    : health
+      ? "Backend offline (start uvicorn :8000)"
+      : "Checking engine…";
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-zinc-900 px-6">
+        <div className="flex items-center gap-2.5">
+          <DemoMark />
+          <span className="text-sm font-semibold tracking-tight text-zinc-100">
+            DemoCut
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+            <span
+              className={`h-[7px] w-[7px] rounded-full ${
+                healthy ? "bg-emerald-400" : "bg-amber-400"
+              }`}
+            />
+            <span className="hidden sm:inline">{statusText}</span>
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="Settings"
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen((open) => !open)}
+              className="studio-btn flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+
+            {settingsOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-10"
+                  onClick={() => setSettingsOpen(false)}
+                />
+                <div className="popover-in absolute right-0 top-[calc(100%+8px)] z-20 w-64 rounded-xl border border-zinc-800 bg-[#0c0c0f] p-3.5 shadow-xl shadow-black/60">
+                  <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                    Transcription engine
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-[13px] font-medium text-zinc-100">
+                      Fireworks Whisper Turbo
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={useFireworks}
+                      disabled={busy}
+                      onClick={() => onToggleFireworks(!useFireworks)}
+                      className={`studio-btn relative h-5 w-9 shrink-0 rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${
+                        useFireworks ? "bg-zinc-100" : "bg-zinc-800"
+                      }`}
+                    >
+                      <span
+                        className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full"
+                        style={{
+                          backgroundColor: useFireworks
+                            ? "#09090b"
+                            : "#a1a1aa",
+                          transform: useFireworks
+                            ? "translateX(16px)"
+                            : "translateX(0)",
+                          transition:
+                            "transform 150ms cubic-bezier(0.23, 1, 0.32, 1)",
+                        }}
+                      />
+                    </button>
+                  </div>
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
+                    Off by default — local faster-whisper runs on-device.
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-14 sm:py-16">
+          <div className="space-y-3 text-center">
+            <h1 className="text-3xl leading-[1.1] font-semibold tracking-[-0.03em] text-zinc-50 sm:text-[40px]">
+              Edit screen demos like text.
+            </h1>
+            <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-zinc-400">
+              Drop a recording or capture your screen. Cut dead air from the
+              transcript, auto-zoom active regions, and export locally.
+            </p>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-[#0c0c0f] p-4">
+            <div
+              onDragOver={(event: DragEvent<HTMLDivElement>) => {
+                event.preventDefault();
+                if (!busy) setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(event: DragEvent<HTMLDivElement>) => {
+                event.preventDefault();
+                setDragActive(false);
+                if (busy) return;
+                const file = event.dataTransfer.files?.[0];
+                if (file) onFileSelect(file);
+              }}
+              className={`rounded-xl border border-dashed px-6 py-7 text-center transition-colors duration-150 ${
+                dragActive
+                  ? "border-zinc-500 bg-zinc-900/60"
+                  : "border-zinc-800 hover:border-zinc-600 hover:bg-zinc-900/40"
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".mp4,.mov,.webm,.mkv,.m4v"
+                className="hidden"
+                disabled={busy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) onFileSelect(file);
+                }}
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => fileInputRef.current?.click()}
+                className={`w-full ${
+                  busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"
+                }`}
+              >
+                <Upload className="mx-auto mb-2.5 h-4 w-4 text-zinc-600" />
+                <div className="text-[13px] font-medium text-zinc-200">
+                  Drop a recording or browse
+                </div>
+                <div className="mt-1 text-[11px] text-zinc-500">
+                  MP4, MOV, WebM, MKV · Normalized to 30fps locally
+                </div>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onOpenRecorder}
+                className="studio-btn flex items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                Record Screen + Mic
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onLoadSample}
+                className="studio-btn flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-2.5 text-sm font-medium text-zinc-100 hover:border-zinc-700 hover:bg-zinc-800/90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Load Sample Demo
+                <span className="text-[11px] font-normal text-zinc-500">
+                  12s IDE clip
+                </span>
+              </button>
+            </div>
+
+            {pipeline && (
+              <div className="flex items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-3 text-xs text-zinc-300">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-500" />
+                <span>{pipeline}</span>
+              </div>
+            )}
+
+            {error && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-3 text-xs text-zinc-300">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <span className="leading-relaxed break-words">{error}</span>
+              </div>
+            )}
+          </div>
+
+          {projects !== null && projects.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="text-[10px] font-medium tracking-[0.14em] text-zinc-500">
+                RECENT PROJECTS
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+                {projects.map((project) => (
+                  <div key={project.projectId} className="group relative">
+                    <button
+                      type="button"
+                      onClick={() => onOpenProject(project.projectId)}
+                      className="studio-btn w-full rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-3 text-left hover:border-zinc-700 hover:bg-zinc-900/70"
+                    >
+                      <div className="truncate pr-6 text-[13px] font-medium text-zinc-200">
+                        {project.filename}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500 tabular-nums">
+                        <span>
+                          {formatDuration(project.duration)} →{" "}
+                          {formatDuration(project.editedDuration)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {project.cutCount}{" "}
+                          {project.cutCount === 1 ? "cut" : "cuts"}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {project.zoomCount}{" "}
+                          {project.zoomCount === 1 ? "zoom" : "zooms"}
+                        </span>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${project.filename}`}
+                      onClick={(event) =>
+                        void handleDelete(event, project.projectId)
+                      }
+                      className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 opacity-0 transition-opacity duration-150 hover:bg-zinc-800 hover:text-rose-300 focus-visible:opacity-100 group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </main>
+
+      <footer className="flex h-10 shrink-0 items-center justify-center border-t border-zinc-900 text-[11px] text-zinc-600">
+        Local faster-whisper · OpenCV smoothstep zoom · 1080p MP4 / 720p / GIF
+      </footer>
+    </div>
+  );
+}
