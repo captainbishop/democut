@@ -1,3 +1,5 @@
+![DemoCut](assets/banner.png)
+
 # DemoCut
 
 DemoCut is a local screen-recording editor built for software demos. You drop in a raw recording, cut dead air and retakes by editing the transcript like text, let OpenCV track and zoom onto active screen regions, and export a framed 1080p MP4.
