@@ -1,34 +1,121 @@
-![DemoCut](assets/banner.png)
+<p align="center">
+  <img src="docs/banner.svg" alt="DemoCut, local screen-recording studio with transcript editing, OpenCV auto-zoom, and deterministic MP4/GIF export" width="100%">
+</p>
+
+<p align="center">
+  <a href="#workspaces"><img src="https://img.shields.io/badge/Studio-React%2018%20%2B%20FastAPI-394149?style=flat-square" alt="React 18 and FastAPI studio"></a>
+  <a href="#how-it-works"><img src="https://img.shields.io/badge/Speech-faster--whisper%20%2B%20Fireworks-593d8c?style=flat-square" alt="faster-whisper and Fireworks Whisper"></a>
+  <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
+  <a href="#what-you-can-do-today"><img src="https://img.shields.io/badge/Export-1080p%20MP4%20%2B%20720p%20%2B%20GIF-394149?style=flat-square" alt="1080p MP4, 720p MP4, and Animated GIF export"></a>
+  <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-42%20passing-246047?style=flat-square" alt="42 passing tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <a href="#try-democut">Quick tour</a> ·
+  <a href="#workspaces">Workspaces</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#what-you-can-do-today">Capabilities</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#technology-stack">Stack</a> ·
+  <a href="#run-locally">Run locally</a> ·
+  <a href="#test-and-verify">Testing</a> ·
+  <a href="#scope-and-limits">Scope</a> ·
+  <a href="#repo-layout">Repo layout</a>
+</p>
 
 # DemoCut
 
-DemoCut is a local screen-recording editor built for software demos. You drop in a raw recording, cut dead air and retakes by editing the transcript like text, let OpenCV track and zoom onto active screen regions, and export a framed 1080p MP4.
+Recording a short product or engineering demo usually takes far longer than expected. Raw screen captures accumulate long pauses, filler words, botched takes, and small unreadable code panels, while existing tools split the workflow across macOS-only screen recorders and cloud subscription editors.
 
-## What it does
+DemoCut puts transcript-based editing, computer-vision auto-zoom, and studio framing into a single local application that runs on Windows, macOS, and Linux. Drop in an existing recording or capture your screen and microphone directly in the browser, delete words and silences like text in a document, let OpenCV track and zoom onto active screen regions, and export a 1080p MP4, compact 720p MP4, or looping palette GIF.
 
-Audio is transcribed word by word using local `faster-whisper` on CPU (or Fireworks `whisper-v3-turbo` if you provide an API key). You can upload an existing `.mp4`, `.mov`, or `.webm` file, or record your screen and microphone directly in the browser while clicking the live preview to pin exact zoom markers. Clicking any word seeks the video there; selecting words and pressing Delete or Backspace cuts that span from playback and export. All transcript, framing, and timeline edits support Undo and Redo (`Ctrl+Z` / `Ctrl+Shift+Z`).
+Both the 60fps browser preview and the final renderer read one shared `edl.json` state using matching camera smoothstep math (`autozoom.py` and `camera.ts`) and kept-range math (`analyzer.py` and `playback.ts`). You do not need to install cloud plugins or configure FFmpeg by hand to get a reproducible result. [Technical architecture](docs/architecture.md)
 
-An analyzer pass flags single-word fillers (`um`, `uh`, `erm`), isolated discourse fillers (`you know`, `i mean`), silences longer than the threshold while keeping breath padding around speech, and repeated false-start takes such as `"click deploy, wait, click build and run"`. You can toggle silences, fillers, and retakes individually or apply them together with Tighten Pacing.
+## Try DemoCut
 
-For zoom framing, OpenCV computes frame-difference activity maps across sampled frames, ignores static screens and full-screen switches, and emits dwell-filtered zoom keyframes smoothed with cubic easing (`3u^2 - 2u^3`). Recorded click markers take priority over overlapping automatic detections. You can also drag or resize zoom pills directly on the timeline, or enable Click-to-Zoom on the preview to drop manual focus points anywhere.
+Start the backend and frontend locally (see [Run locally](#run-locally)), open `http://localhost:5173`, and walk through these four flows:
 
-Both the 60fps browser preview and the final renderer read the same `edl.json` state and share the same camera (`autozoom.py` and `camera.ts`) and kept-range math (`analyzer.py` and `playback.ts`). During export, OpenCV performs sub-pixel affine crops, composites onto a gradient backdrop with a drop shadow and 2x-supersampled rounded corners, draws word-highlighted captions, and pipes frames to FFmpeg. You can export as Studio 1080p MP4 (`libx264`, `yuv420p`, `+faststart`, 15ms crossfaded and loudness-normalized AAC audio), compact Social 720p MP4, or a 12fps two-pass palette Animated GIF for READMEs and pull requests.
+1. Click **Load Sample Demo** on the landing page to generate a reproducible 12-second IDE recording with typed code, terminal output, dead air, filler words, and a repeated retake, opening directly into the three-pane studio in a few seconds.
+2. Click **Record Screen** to capture your screen and optional microphone right inside the browser. Click anywhere on the live preview during capture to pin timestamped zoom markers that take priority over automatic CV zoom detections.
+3. In the studio, click any word in the transcript to seek, highlight a phrase and press Delete or Backspace to cut it, toggle Silences, Fillers, and Retakes (or click **Tighten Pacing**), drag or resize zoom pills directly on the waveform timeline, or undo and redo edits with `Ctrl+Z` and `Ctrl+Shift+Z`.
+4. Click **Export**, choose **Studio 1080p MP4**, **Social 720p MP4**, or **Animated GIF**, watch live frame-by-frame progress, preview the rendered output inline with its exact file size, and download it.
 
-To test the workflow without recording a file first, click Load Sample Demo on the landing page to generate a short IDE recording with pauses, fillers, a retake, and moving code/terminal regions.
+## Workspaces
+
+The **Landing** screen keeps file upload, built-in screen recording, the 1-click sample demo, and the optional Fireworks Whisper Turbo toggle in one view with live backend health status.
+
+![DemoCut landing screen with file dropzone, Record Screen, and Load Sample Demo](docs/landing.png)
+
+The **Studio** places the doc-style transcript editor, 60fps virtual-camera preview stage, Director framing controls, and bottom waveform timeline together. Active words sync across the transcript and captions while red timeline blocks and draggable zoom pills reflect every cut and camera move immediately.
+
+![DemoCut studio workspace showing transcript cuts, 1.75x auto-zoom preview, Director controls, and waveform timeline](docs/studio.png)
+
+The **Export** modal lets you pick a target format (1080p MP4, 720p MP4, or 12fps palette GIF), tracks rendering progress live, displays the finished file inline with its byte size, and lets you switch formats without re-editing.
+
+![DemoCut export format selector showing 1080p MP4, 720p MP4, and Animated GIF presets](docs/export.png)
+
+## How it works
+
+### Speech transcription and cut analysis
+
+Uploaded files are normalized to constant 30fps H.264 and 16kHz mono PCM WAV so seeking and rendering stay frame-accurate. Word-level transcription runs locally on CPU with `faster-whisper` (`base.en`, `int8`, `vad_filter=True`). If `FIREWORKS_API_KEY` is set and the user enables Fireworks Whisper Turbo, DemoCut posts the WAV to Fireworks' `whisper-v3-turbo` endpoint and falls back to local `faster-whisper` on any error.
+
+The deterministic analyzer (`backend/app/services/analyzer.py`) flags single-word fillers (`um`, `uh`, `erm`, `hmm`), isolated discourse fillers (`you know`, `i mean`), silences longer than the configured threshold while keeping 80ms breath padding around speech, and repeated false-start takes (`"click deploy, wait, click build and run"`). [transcribe.py](backend/app/services/transcribe.py) · [analyzer.py](backend/app/services/analyzer.py)
+
+### OpenCV auto-zoom and click-marker priority
+
+`detect_auto_zoom()` samples frames sequentially via OpenCV, downscales to 320px grayscale, computes frame differences, and ignores static frames (< 0.15% changed) and full-screen transitions (> 45% changed). Connected components yield diff-weighted centroids grouped into stable dwell windows (`>= 1.4s`), then merged across short pauses.
+
+When a recording comes from the built-in browser recorder, `merge_click_markers()` converts pinned clicks into manual zoom keyframes and drops overlapping automatic detections so explicit focus cues always take priority. `evaluate_camera()` evaluates cubic smoothstep easing (`3u^2 - 2u^3`) and clamps the viewport to `[0.5 / scale, 1 - 0.5 / scale]` so zoomed crops never pan past frame edges. [autozoom.py](backend/app/services/autozoom.py) · [camera.ts](frontend/src/engine/camera.ts)
+
+### Sub-pixel compositor and multi-preset export
+
+Rather than relying on integer-snapped FFmpeg `zoompan` expressions, `renderer.py` pre-renders the backdrop canvas, Gaussian-blurred drop shadow, and 2x-supersampled rounded-corner mask once per job, applies floating-point sub-pixel crops with `cv2.warpAffine`, draws word-highlighted caption pills via Pillow, and pipes raw BGR24 frames straight to FFmpeg.
+
+For MP4 presets (`studio-1080p` and `social-720p`), kept audio segments are spliced with 15ms `acrossfade` transitions and normalized with EBU R128 `loudnorm` so cuts stay free of clicks or pops. For `preview-gif`, frames render at 12fps through a two-pass FFmpeg palette filter (`palettegen` and `paletteuse`). [renderer.py](backend/app/services/renderer.py)
+
+### Buildathon setup and AI disclosure
+
+Built during the Fireworks Ultra-fast Buildathon (Dec 14 to 20, 2026) for the Indie track using Nexus Auto (Open weights only, configured via `nexus auto --providers fireworks`).
+
+Core backend services, CV auto-zoom, React studio components, Undo/Redo history, the browser recorder, the sub-pixel multi-preset renderer, and tests were implemented using Claude Code routed through Fireworks Nexus (`Provider: Fireworks`, `Model: auto`, `providers: fireworks` across all tiers), with Antigravity assisting with planning, code review, and live browser QA.
+
+Third-party software used: FastAPI, React, Vite, Tailwind CSS, Lucide Icons, OpenCV, Pillow, NumPy, faster-whisper, imageio-ffmpeg, and FFmpeg.
+
+## What you can do today
+
+| Area | Available in DemoCut |
+| --- | --- |
+| Built-in screen and mic recorder | Record screen video and mixed Web Audio microphone input directly in the browser, monitor live mic levels, and click the live preview to pin exact zoom markers. |
+| Transcript-as-editor | Transcribe recordings word by word, click words to seek, select and delete spans like text, toggle inline silence pills, and apply one-click Tighten Pacing. |
+| Automatic cleanup detection | Flag silences with breath padding, single-word and isolated multi-word fillers, and repeated false-start retakes deterministically. |
+| OpenCV auto-zoom and Click-to-Zoom | Detect active typing and terminal regions automatically, prioritize recorded click markers, drag or resize zoom pills directly on the timeline, or click the preview stage to add manual focus points. |
+| Studio framing and live captions | Switch backdrop palettes, tune padding, corner radius, drop shadow, caption position, and target duration gauge (`60s`, `120s`, `180s`) with 50-step Undo and Redo (`Ctrl+Z` / `Ctrl+Shift+Z`). |
+| Multi-platform export | Render deterministic Studio 1080p MP4, compact Social 720p MP4, or 12fps two-pass palette Animated GIF with live progress, exact file size, and inline playback preview. |
+| Reproducible 1-click sample demo | Generate a synthetic developer IDE recording with speech cadence, pauses, fillers, a retake, and moving code/terminal panes to test the entire pipeline without supplying a file. |
 
 ## Architecture
 
-- `backend/`: FastAPI server, FFmpeg CFR ingest and waveform peak extraction, `faster-whisper` and Fireworks Whisper transcription, silence/filler/retake analyzer, OpenCV auto-zoom tracker with click-marker priority merge, sub-pixel compositor and multi-preset FFmpeg exporter, and a 42-test `pytest` suite.
-- `frontend/`: React 18, TypeScript, Vite, and Tailwind CSS studio with a built-in screen/mic recorder, transcript editor, live preview stage, Undo/Redo history, draggable timeline zoom handles, framing controls, and multi-format export modal.
-- `scripts/`: Dev startup launchers for Windows (`dev.ps1`) and macOS/Linux (`dev.sh`).
+[![DemoCut architecture showing capture, FFmpeg ingest, Whisper and OpenCV analysis, shared edl.json contract, React 18 studio, and deterministic sub-pixel renderer.](docs/architecture.svg)](docs/architecture.svg)
 
-## Prerequisites
+[Full-size SVG](docs/architecture.svg) · [Technical documentation](docs/architecture.md) · [Mermaid overview](docs/architecture.mmd)
 
-- Python 3.12+ (recommended for prebuilt ML and OpenCV wheels)
-- Node.js 20+
-- FFmpeg on `PATH`, or nothing extra (DemoCut falls back automatically to the `imageio-ffmpeg` binary installed with `requirements.txt`)
+The FastAPI server (`backend/app/main.py`) runs on `127.0.0.1:8000` alongside the Vite React frontend (`frontend/`) on `localhost:5173`. Project media, `edl.json` snapshots, and rendered exports stay on local disk under `backend/data/projects/` (gitignored).
 
-## Quick start
+## Technology stack
+
+| Layer | Technology | Location |
+| --- | --- | --- |
+| Studio UI | React 18, TypeScript, Vite 6, Tailwind CSS v4, Lucide Icons | [frontend/src/](frontend/src/) |
+| Preview and EDL engines | Shared cubic smoothstep camera, kept-range playback mapper, 50-step Undo/Redo hook | [frontend/src/engine/](frontend/src/engine/) · [frontend/src/hooks/](frontend/src/hooks/) |
+| Local API and media services | Python 3.12+, FastAPI, Uvicorn, Pydantic v2, FFmpeg (`imageio-ffmpeg` fallback) | [backend/app/](backend/app/) |
+| Speech, CV, and compositing | `faster-whisper`, Fireworks Whisper API (optional), OpenCV, Pillow, NumPy | [backend/app/services/](backend/app/services/) |
+
+## Run locally
+
+Use Python 3.12+ (recommended for prebuilt ML and OpenCV wheels) and Node.js 20+. System `ffmpeg` is used when available; otherwise DemoCut falls back automatically to the `imageio-ffmpeg` binary installed with `requirements.txt`.
 
 ### 1. Install backend dependencies
 ```powershell
@@ -45,7 +132,7 @@ cd frontend
 npm install
 ```
 
-### 3. Run DemoCut
+### 3. Start DemoCut
 Windows (PowerShell):
 ```powershell
 .\scripts\dev.ps1
@@ -56,7 +143,7 @@ macOS / Linux:
 ./scripts/dev.sh
 ```
 
-Or start both services in separate terminals:
+Or run both services in separate terminals:
 ```bash
 # Terminal 1 (backend/)
 uvicorn app.main:app --reload --port 8000
@@ -65,27 +152,42 @@ uvicorn app.main:app --reload --port 8000
 npm run dev
 ```
 
-Open `http://localhost:5173` and click Load Sample Demo, or drop an `.mp4`, `.mov`, or `.webm` file onto the page.
+Open `http://localhost:5173` and click **Load Sample Demo**, **Record Screen**, or drop an `.mp4`, `.mov`, or `.webm` file.
 
-## Running tests
-```bash
-# Backend unit and end-to-end tests (ingest, analyzer, auto-zoom, sample demo, MP4 export)
+### Optional `.env` settings
+
+Copy [`.env.example`](.env.example) to `.env` if you want to enable optional Fireworks Whisper cloud transcription (`FIREWORKS_API_KEY`). Leave it unset to run 100% locally on CPU.
+
+## Test and verify
+
+Run the automated backend test suite and frontend production build check:
+
+```powershell
+# Backend unit and end-to-end tests (42 tests covering ingest, analyzer, auto-zoom, click-merge, sample demo, 1080p/720p MP4, and GIF export)
 cd backend
-pytest -v
+.\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend typecheck and production bundle
+# Frontend TypeScript check and production bundle
 cd frontend
 npm run build
 ```
 
-## Fireworks Whisper acceleration
+## Scope and limits
 
-By default, transcription runs locally on CPU with `faster-whisper` (`base.en`, `int8`). If you want faster cloud transcription, set `FIREWORKS_API_KEY` in the backend environment and enable the Fireworks Whisper Turbo checkbox before uploading. If the API request fails for any reason, DemoCut falls back to local `faster-whisper`.
+- First-time local transcription on a fresh machine downloads the `faster-whisper` `base.en` model weights (~140 MB) once into the local Hugging Face cache; subsequent runs reuse the cached model.
+- Browser screen capture (`getDisplayMedia`) requires a Chromium-based browser or Firefox with `MediaRecorder` support and runs over `localhost` or HTTPS.
+- Click-to-pin zoom markers during browser recording capture clicks made on the live recorder preview; external recordings use the OpenCV frame-difference ROI tracker automatically.
+- Sub-pixel video rendering runs on CPU via OpenCV and FFmpeg (`libx264`); longer 1080p recordings render proportionally to kept frame count, while `social-720p` and `preview-gif` export significantly faster.
 
-## Buildathon disclosure
+## Repo layout
 
-Built during the Fireworks Ultra-fast Buildathon (Dec 14 to 20, 2026) for the Indie track using Nexus Auto (Open weights only, configured with `nexus auto --providers fireworks`).
+| Path | Contents |
+| --- | --- |
+| [backend/](backend/) | FastAPI server, FFmpeg ingest, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, and 42 `pytest` tests |
+| [frontend/](frontend/) | React 18 studio UI, screen recorder modal, transcript editor, virtual-camera preview, waveform timeline, and export modal |
+| [scripts/](scripts/) | One-command development startup launchers for Windows (`dev.ps1`) and macOS/Linux (`dev.sh`) |
+| [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and live UI screenshots |
 
-Core backend services, CV auto-zoom, React studio components, the sub-pixel MP4 renderer, and tests were implemented using Claude Code routed through Fireworks Nexus (`Provider: Fireworks`, `Model: auto`, `providers: fireworks` across all model tiers), with Antigravity assisting with planning, code review, and browser QA.
+## License
 
-Third-party software used: FastAPI, React, Vite, Tailwind CSS, Lucide Icons, OpenCV, Pillow, NumPy, faster-whisper, imageio-ffmpeg, and FFmpeg.
+DemoCut is available under the [MIT License](LICENSE).
