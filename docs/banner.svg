@@ -1,106 +1,240 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="432" viewBox="0 0 1440 432" fill="none">
-  <defs>
-    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#ffffff" fill-opacity="0.08"/>
-    </pattern>
-    <mask id="grid-mask">
-      <rect x="610" y="24" width="806" height="384" fill="#ffffff"/>
-    </mask>
-    <linearGradient id="flow-main" x1="650" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="55%" stop-color="#6366f1"/>
-      <stop offset="100%" stop-color="#22c55e"/>
-    </linearGradient>
-    <linearGradient id="flow-export" x1="1030" y1="0" x2="1360" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22c55e"/>
-      <stop offset="100%" stop-color="#f59e0b"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Flat matte obsidian base with crisp 1px border -->
+  <!-- Matte obsidian base with crisp hairline border -->
   <rect x="0.5" y="0.5" width="1439" height="431" rx="12" fill="#050506" stroke="rgba(255,255,255,0.12)"/>
 
-  <!-- Subtle right-side dot-grid & technical guides -->
-  <rect x="610" y="24" width="806" height="384" fill="url(#dots)" mask="url(#grid-mask)"/>
-  <line x1="628" y1="114" x2="1396" y2="114" stroke="#ffffff" stroke-opacity="0.07" stroke-dasharray="2 7"/>
-  <line x1="628" y1="216" x2="1396" y2="216" stroke="#ffffff" stroke-opacity="0.07" stroke-dasharray="2 7"/>
-  <line x1="628" y1="318" x2="1396" y2="318" stroke="#ffffff" stroke-opacity="0.07" stroke-dasharray="2 7"/>
+  <!-- Left column: Brand mark, title, tagline, spec strip -->
+  <rect x="72" y="90" width="72" height="72" rx="16" fill="#ffffff"/>
+  <rect x="87" y="107" width="6" height="7" rx="1.5" fill="#050506"/>
+  <rect x="87" y="119" width="6" height="7" rx="1.5" fill="#050506"/>
+  <rect x="87" y="131" width="6" height="7" rx="1.5" fill="#050506"/>
+  <rect x="87" y="143" width="6" height="6" rx="1.5" fill="#050506"/>
+  <path d="M101 107 L131 107 L123 123 L101 123 Z" fill="#050506"/>
+  <path d="M101 129 L119 129 L111 145 L101 145 Z" fill="#050506"/>
+  <rect x="124" y="129" width="7" height="16" rx="2" fill="#4f46e5"/>
 
-  <!-- Left: Brand mark (74x74 white rounded square with crisp geometric cut/film glyph) -->
-  <rect x="86" y="88" width="74" height="74" rx="16" fill="#ffffff"/>
-  <!-- Film sprocket holes left -->
-  <rect x="102" y="106" width="6" height="7" rx="1.5" fill="#050506"/>
-  <rect x="102" y="118" width="6" height="7" rx="1.5" fill="#050506"/>
-  <rect x="102" y="130" width="6" height="7" rx="1.5" fill="#050506"/>
-  <rect x="102" y="142" width="6" height="6" rx="1.5" fill="#050506"/>
-  <!-- Geometric play/cut bars -->
-  <path d="M116 106 L146 106 L138 122 L116 122 Z" fill="#050506"/>
-  <path d="M116 128 L134 128 L126 144 L116 144 Z" fill="#050506"/>
-  <rect x="139" y="128" width="7" height="16" rx="2" fill="#4f46e5"/>
+  <text x="164" y="148" fill="#f5f5f7" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="64" font-weight="600" letter-spacing="-2.4">DemoCut</text>
 
-  <!-- Brand title -->
-  <text x="180" y="148" fill="#f5f5f7" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="68" font-weight="600" letter-spacing="-2.8">DemoCut</text>
+  <text x="72" y="232" fill="#f5f5f7" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="36" font-weight="300" letter-spacing="-1.0">Edit screen recordings</text>
+  <text x="72" y="278" fill="#f5f5f7" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="36" font-weight="300" letter-spacing="-1.0">like a document.</text>
 
-  <!-- Two-line tagline -->
-  <text x="86" y="232" fill="#f5f5f7" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="38" font-weight="300" letter-spacing="-1.2">Edit screen recordings</text>
-  <text x="86" y="280" fill="#f5f5f7" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="38" font-weight="300" letter-spacing="-1.2">like a document.</text>
+  <line x1="72" y1="342" x2="98" y2="342" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="112" y="347" fill="#93939f" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="15.5" font-weight="400">Transcript cuts · OpenCV auto-zoom · 1080p MP4 &amp; GIF</text>
 
-  <!-- Accent dash + muted technical spec strip -->
-  <line x1="86" y1="342" x2="112" y2="342" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round"/>
-  <text x="126" y="347" fill="#93939f" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="16.5" font-weight="400">Transcript cuts · OpenCV auto-zoom · 1080p MP4 &amp; GIF</text>
+  <!-- Right column: Native DemoCut Studio Mini-Workspace -->
+  <rect x="596" y="34" width="788" height="364" rx="14" fill="#0b0b0f" stroke="rgba(255,255,255,0.11)"/>
 
-  <!-- Right: Mini Pipeline Flow Diagram -->
-  <!-- Connector paths -->
-  <!-- Raw -> Whisper/CV -->
-  <path d="M 806 164 C 836 164, 836 114, 868 114" stroke="url(#flow-main)" stroke-width="1.8" fill="none"/>
-  <path d="M 806 184 C 836 184, 836 226, 868 226" stroke="url(#flow-main)" stroke-width="1.8" fill="none"/>
-  <!-- Whisper -> EDL -->
-  <path d="M 1054 114 C 1084 114, 1084 156, 1114 156" stroke="url(#flow-main)" stroke-width="1.8" fill="none"/>
-  <!-- CV -> EDL -->
-  <path d="M 1054 226 C 1084 226, 1084 178, 1114 178" stroke="url(#flow-main)" stroke-width="1.8" fill="none"/>
-  <!-- EDL -> Export -->
-  <path d="M 1226 206 C 1226 238, 1266 254, 1266 286" stroke="url(#flow-export)" stroke-width="1.8" fill="none"/>
-  <!-- Dropped cut branch from Whisper -> Retake/Silence Cut -->
-  <path d="M 961 150 C 961 294, 882 324, 846 324" stroke="#f43f5e" stroke-opacity="0.75" stroke-width="1.4" stroke-dasharray="4 4" fill="none"/>
+  <!-- Window top bar -->
+  <circle cx="618" cy="52" r="4" fill="#27272a"/>
+  <circle cx="632" cy="52" r="4" fill="#27272a"/>
+  <circle cx="646" cy="52" r="4" fill="#27272a"/>
+  <text x="664" y="56" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">sample-demo.mp4</text>
 
-  <!-- Node 1: RAW RECORDING -->
-  <rect x="642" y="138" width="164" height="72" rx="10" fill="#0d0d11" stroke="#38bdf8" stroke-width="1.4"/>
-  <circle cx="660" cy="160" r="4" fill="#38bdf8"/>
-  <text x="672" y="164" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="600">RAW CAPTURE</text>
-  <text x="656" y="186" fill="#93939f" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10.5">MP4 / WebM · 30fps</text>
-  <text x="656" y="200" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">CFR + 16kHz WAV</text>
+  <!-- Pacing pill -->
+  <rect x="1202" y="41" width="166" height="22" rx="11" fill="#072219" stroke="#10b981" stroke-opacity="0.45"/>
+  <text x="1215" y="56" fill="#6ee7b7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10.5" font-weight="600">0:12 → 0:08 · -31%</text>
 
-  <!-- Node 2: WHISPER + ANALYZER -->
-  <rect x="868" y="76" width="186" height="74" rx="10" fill="#0d0d11" stroke="#a78bfa" stroke-width="1.4"/>
-  <circle cx="886" cy="98" r="4" fill="#a78bfa"/>
-  <text x="898" y="102" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="600">TRANSCRIPT ENGINE</text>
-  <text x="882" y="123" fill="#93939f" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10.5">faster-whisper words</text>
-  <text x="882" y="138" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">fillers · pauses · takes</text>
+  <line x1="596" y1="70" x2="1384" y2="70" stroke="rgba(255,255,255,0.08)"/>
 
-  <!-- Node 3: OPENCV AUTO-ZOOM -->
-  <rect x="868" y="190" width="186" height="74" rx="10" fill="#0d0d11" stroke="#38bdf8" stroke-width="1.4"/>
-  <circle cx="886" cy="212" r="4" fill="#38bdf8"/>
-  <text x="898" y="216" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="600">OPENCV AUTO-ZOOM</text>
-  <text x="882" y="237" fill="#93939f" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10.5">ROI heatmap + clicks</text>
-  <text x="882" y="252" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">cubic smoothstep 1.75x</text>
+  <!-- Left mini pane: Transcript-as-Editor -->
+  <rect x="612" y="82" width="308" height="200" rx="10" fill="#101016" stroke="rgba(255,255,255,0.08)"/>
+  <text x="628" y="104" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10" font-weight="600" letter-spacing="0.6">TRANSCRIPT</text>
+  <rect x="774" y="91" width="60" height="18" rx="9" fill="#241b0b" stroke="#f59e0b" stroke-opacity="0.4"/>
+  <text x="783" y="103" fill="#fcd34d" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="9">Fillers 2</text>
+  <rect x="840" y="91" width="66" height="18" rx="9" fill="#240d14" stroke="#f43f5e" stroke-opacity="0.45"/>
+  <text x="849" y="103" fill="#fda4af" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="9">Retakes 1</text>
 
-  <!-- Node 4: SHARED EDL.JSON -->
-  <rect x="1114" y="132" width="248" height="74" rx="10" fill="#0d0d11" stroke="#22c55e" stroke-width="1.4"/>
-  <circle cx="1132" cy="154" r="4" fill="#22c55e"/>
-  <text x="1144" y="158" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="600">SINGLE-SOURCE EDL.JSON</text>
-  <text x="1128" y="179" fill="#93939f" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10.5">60fps studio preview + Undo</text>
-  <text x="1128" y="194" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">1:1 camera &amp; cut parity</text>
+  <!-- Transcript line 1 -->
+  <text x="628" y="138" fill="#f59e0b" fill-opacity="0.7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">um</text>
+  <line x1="627" y1="134" x2="649" y2="134" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="658" y="138" fill="#e4e4e7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">let's build the dashboard</text>
 
-  <!-- Node 5: DETERMINISTIC EXPORT -->
-  <rect x="1134" y="286" width="228" height="74" rx="10" fill="#0d0d11" stroke="#f59e0b" stroke-width="1.4"/>
-  <circle cx="1152" cy="308" r="4" fill="#f59e0b"/>
-  <text x="1164" y="312" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="600">SUB-PIXEL RENDERER</text>
-  <text x="1148" y="333" fill="#93939f" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10.5">1080p MP4 · 720p · GIF</text>
-  <text x="1148" y="348" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">15ms crossfade + loudnorm</text>
+  <!-- Transcript line 2 (with active indigo word) -->
+  <text x="628" y="170" fill="#e4e4e7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">with</text>
+  <rect x="662" y="154" width="38" height="22" rx="5" fill="#4f46e5"/>
+  <text x="670" y="170" fill="#ffffff" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5" font-weight="600">live</text>
+  <text x="708" y="170" fill="#e4e4e7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">preview and smart</text>
 
-  <!-- Node 6: DROPPED CUTS (dashed rose) -->
-  <rect x="642" y="294" width="204" height="62" rx="10" fill="#140b0f" stroke="#f43f5e" stroke-width="1.4" stroke-dasharray="5 4"/>
-  <circle cx="660" cy="316" r="4" fill="#f43f5e"/>
-  <text x="672" y="320" fill="#fda4af" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="600">DEAD AIR &amp; RETAKE CUT</text>
-  <text x="656" y="340" fill="#fb7185" fill-opacity="0.85" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">-31% tighter · skipped cleanly</text>
+  <!-- Transcript line 3 (pause chip + filler + retake start) -->
+  <text x="628" y="202" fill="#e4e4e7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">cuts.</text>
+  <rect x="666" y="187" width="78" height="21" rx="5" fill="#0d1e2b" stroke="#38bdf8" stroke-opacity="0.42"/>
+  <text x="675" y="201" fill="#7dd3fc" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">1.4s pause</text>
+  <text x="752" y="202" fill="#f59e0b" fill-opacity="0.7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">uh</text>
+  <line x1="751" y1="198" x2="769" y2="198" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="777" y="202" fill="#fb7185" fill-opacity="0.75" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">click deploy</text>
+  <line x1="776" y1="198" x2="854" y2="198" stroke="#fb7185" stroke-width="1.3"/>
+
+  <!-- Transcript line 4 (retake end + clean take) -->
+  <text x="628" y="234" fill="#fb7185" fill-opacity="0.75" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">wait</text>
+  <line x1="627" y1="230" x2="656" y2="230" stroke="#fb7185" stroke-width="1.3"/>
+  <text x="665" y="234" fill="#e4e4e7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">click build and run the</text>
+
+  <!-- Transcript line 5 -->
+  <text x="628" y="264" fill="#e4e4e7" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13.5">test suite now. ship it.</text>
+
+  <!-- Right mini pane: Framed Video Preview + Camera Zoom Reticle -->
+  <rect x="932" y="82" width="436" height="200" rx="10" fill="#131524" stroke="rgba(255,255,255,0.09)"/>
+
+  <!-- Inner rounded captured screen window -->
+  <rect x="950" y="96" width="400" height="172" rx="8" fill="#0b0e14" stroke="rgba(255,255,255,0.14)"/>
+  <text x="966" y="114" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="10">src/App.tsx</text>
+  <line x1="950" y1="122" x2="1350" y2="122" stroke="rgba(255,255,255,0.07)"/>
+
+  <!-- Code lines inside screen -->
+  <text x="966" y="142" fill="#52525b" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">1</text>
+  <text x="984" y="142" fill="#a78bfa" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">const</text>
+  <text x="1024" y="142" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">edl =</text>
+  <text x="1064" y="142" fill="#38bdf8" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">loadProject</text>
+  <text x="1138" y="142" fill="#86efac" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">("demo")</text>
+
+  <text x="966" y="162" fill="#52525b" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">2</text>
+  <text x="984" y="162" fill="#a78bfa" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">const</text>
+  <text x="1024" y="162" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">cuts =</text>
+  <text x="1070" y="162" fill="#38bdf8" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">detectSilence</text>
+  <text x="1158" y="162" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">(edl)</text>
+
+  <text x="966" y="182" fill="#52525b" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">3</text>
+  <text x="984" y="182" fill="#a78bfa" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">const</text>
+  <text x="1024" y="182" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">zoom =</text>
+  <text x="1070" y="182" fill="#38bdf8" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">detectAutoZoom</text>
+  <text x="1164" y="182" fill="#e4e4e7" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">(edl)</text>
+
+  <text x="966" y="202" fill="#52525b" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">4</text>
+  <text x="984" y="202" fill="#71717a" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="11">render(edl, { preset: "1080p" })</text>
+
+  <!-- Camera Auto-Zoom Reticle locking onto lines 1-3 -->
+  <rect x="960" y="126" width="268" height="66" rx="6" fill="#6366f1" fill-opacity="0.06" stroke="#6366f1" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+  <!-- Corner L-brackets -->
+  <path d="M960 138 L960 126 L972 126" stroke="#818cf8" stroke-width="2"/>
+  <path d="M1216 126 L1228 126 L1228 138" stroke="#818cf8" stroke-width="2"/>
+  <path d="M960 180 L960 192 L972 192" stroke="#818cf8" stroke-width="2"/>
+  <path d="M1216 192 L1228 192 L1228 180" stroke="#818cf8" stroke-width="2"/>
+  <!-- Reticle badge -->
+  <rect x="1236" y="126" width="76" height="20" rx="5" fill="#4f46e5"/>
+  <text x="1245" y="140" fill="#ffffff" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600">1.75x AUTO</text>
+
+  <!-- Synced caption pill inside preview -->
+  <rect x="1032" y="232" width="236" height="24" rx="12" fill="#09090b" fill-opacity="0.92" stroke="rgba(255,255,255,0.14)"/>
+  <text x="1052" y="248" fill="#d4d4d8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5">with</text>
+  <text x="1081" y="248" fill="#818cf8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="600">live</text>
+  <text x="1106" y="248" fill="#d4d4d8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5">preview and smart</text>
+
+  <!-- Bottom full-width Waveform & Cut Timeline -->
+  <rect x="612" y="294" width="756" height="90" rx="10" fill="#101016" stroke="rgba(255,255,255,0.08)"/>
+
+  <!-- Draggable Zoom Keyframe Pills Track -->
+  <rect x="668" y="304" width="224" height="16" rx="8" fill="#4f46e5"/>
+  <rect x="674" y="308" width="2" height="8" rx="1" fill="#ffffff" fill-opacity="0.65"/>
+  <rect x="884" y="308" width="2" height="8" rx="1" fill="#ffffff" fill-opacity="0.65"/>
+  <text x="765" y="315" fill="#ffffff" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600">1.75x</text>
+
+  <rect x="1014" y="304" width="254" height="16" rx="8" fill="#4f46e5"/>
+  <rect x="1020" y="308" width="2" height="8" rx="1" fill="#ffffff" fill-opacity="0.65"/>
+  <rect x="1260" y="308" width="2" height="8" rx="1" fill="#ffffff" fill-opacity="0.65"/>
+  <text x="1126" y="315" fill="#ffffff" font-family="'IBM Plex Mono', Consolas, ui-monospace, monospace" font-size="9.5" font-weight="600">1.75x</text>
+
+  <!-- Cut segment highlight zones -->
+  <rect x="624" y="328" width="38" height="44" rx="4" fill="#f43f5e" fill-opacity="0.20" stroke="#f43f5e" stroke-opacity="0.45"/>
+  <rect x="896" y="328" width="112" height="44" rx="4" fill="#f43f5e" fill-opacity="0.20" stroke="#f43f5e" stroke-opacity="0.45"/>
+  <rect x="1308" y="328" width="48" height="44" rx="4" fill="#f43f5e" fill-opacity="0.20" stroke="#f43f5e" stroke-opacity="0.45"/>
+
+  <!-- Audio waveform bars -->
+  <!-- Initial filler cut region -->
+  <rect x="630" y="344" width="4" height="12" rx="2" fill="#fda4af" fill-opacity="0.55"/>
+  <rect x="638" y="340" width="4" height="20" rx="2" fill="#fda4af" fill-opacity="0.65"/>
+  <rect x="646" y="343" width="4" height="14" rx="2" fill="#fda4af" fill-opacity="0.55"/>
+  <rect x="654" y="347" width="4" height="6" rx="2" fill="#52525b"/>
+
+  <!-- Kept speech segment 1 -->
+  <rect x="670" y="342" width="4" height="16" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="678" y="335" width="4" height="30" rx="2" fill="#818cf8" fill-opacity="0.85"/>
+  <rect x="686" y="339" width="4" height="22" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="694" y="332" width="4" height="36" rx="2" fill="#818cf8" fill-opacity="0.9"/>
+  <rect x="702" y="338" width="4" height="24" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="710" y="343" width="4" height="14" rx="2" fill="#818cf8" fill-opacity="0.72"/>
+  <rect x="718" y="334" width="4" height="32" rx="2" fill="#818cf8" fill-opacity="0.88"/>
+  <rect x="726" y="331" width="4" height="38" rx="2" fill="#818cf8" fill-opacity="0.92"/>
+  <rect x="734" y="338" width="4" height="24" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="742" y="341" width="4" height="18" rx="2" fill="#818cf8" fill-opacity="0.78"/>
+  <rect x="750" y="333" width="4" height="34" rx="2" fill="#818cf8" fill-opacity="0.9"/>
+  <rect x="758" y="336" width="4" height="28" rx="2" fill="#818cf8" fill-opacity="0.85"/>
+  <rect x="766" y="342" width="4" height="16" rx="2" fill="#818cf8" fill-opacity="0.75"/>
+  <rect x="774" y="334" width="4" height="32" rx="2" fill="#818cf8" fill-opacity="0.88"/>
+  <rect x="782" y="339" width="4" height="22" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="790" y="332" width="4" height="36" rx="2" fill="#818cf8" fill-opacity="0.9"/>
+  <rect x="798" y="337" width="4" height="26" rx="2" fill="#818cf8" fill-opacity="0.84"/>
+  <rect x="806" y="344" width="4" height="12" rx="2" fill="#818cf8" fill-opacity="0.7"/>
+  <rect x="814" y="335" width="4" height="30" rx="2" fill="#818cf8" fill-opacity="0.86"/>
+  <rect x="822" y="338" width="4" height="24" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="830" y="333" width="4" height="34" rx="2" fill="#818cf8" fill-opacity="0.88"/>
+  <rect x="838" y="340" width="4" height="20" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="846" y="336" width="4" height="28" rx="2" fill="#818cf8" fill-opacity="0.85"/>
+  <rect x="854" y="342" width="4" height="16" rx="2" fill="#818cf8" fill-opacity="0.76"/>
+  <rect x="862" y="337" width="4" height="26" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="870" y="341" width="4" height="18" rx="2" fill="#818cf8" fill-opacity="0.78"/>
+  <rect x="878" y="345" width="4" height="10" rx="2" fill="#818cf8" fill-opacity="0.68"/>
+  <rect x="886" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+
+  <!-- Pause + retake cut region -->
+  <rect x="902" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="910" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="918" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="926" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="934" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="942" y="344" width="4" height="12" rx="2" fill="#fda4af" fill-opacity="0.55"/>
+  <rect x="950" y="338" width="4" height="24" rx="2" fill="#fda4af" fill-opacity="0.68"/>
+  <rect x="958" y="341" width="4" height="18" rx="2" fill="#fda4af" fill-opacity="0.62"/>
+  <rect x="966" y="337" width="4" height="26" rx="2" fill="#fda4af" fill-opacity="0.68"/>
+  <rect x="974" y="342" width="4" height="16" rx="2" fill="#fda4af" fill-opacity="0.58"/>
+  <rect x="982" y="340" width="4" height="20" rx="2" fill="#fda4af" fill-opacity="0.62"/>
+  <rect x="990" y="345" width="4" height="10" rx="2" fill="#fda4af" fill-opacity="0.5"/>
+  <rect x="998" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+
+  <!-- Kept speech segment 2 -->
+  <rect x="1016" y="340" width="4" height="20" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="1024" y="334" width="4" height="32" rx="2" fill="#818cf8" fill-opacity="0.88"/>
+  <rect x="1032" y="337" width="4" height="26" rx="2" fill="#818cf8" fill-opacity="0.84"/>
+  <rect x="1040" y="332" width="4" height="36" rx="2" fill="#818cf8" fill-opacity="0.9"/>
+  <rect x="1048" y="339" width="4" height="22" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="1056" y="342" width="4" height="16" rx="2" fill="#818cf8" fill-opacity="0.76"/>
+  <rect x="1064" y="335" width="4" height="30" rx="2" fill="#818cf8" fill-opacity="0.86"/>
+  <rect x="1072" y="331" width="4" height="38" rx="2" fill="#818cf8" fill-opacity="0.92"/>
+  <rect x="1080" y="337" width="4" height="26" rx="2" fill="#818cf8" fill-opacity="0.84"/>
+  <rect x="1088" y="341" width="4" height="18" rx="2" fill="#818cf8" fill-opacity="0.78"/>
+  <rect x="1096" y="334" width="4" height="32" rx="2" fill="#818cf8" fill-opacity="0.88"/>
+  <rect x="1104" y="338" width="4" height="24" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="1112" y="343" width="4" height="14" rx="2" fill="#818cf8" fill-opacity="0.72"/>
+  <rect x="1120" y="335" width="4" height="30" rx="2" fill="#818cf8" fill-opacity="0.86"/>
+  <rect x="1128" y="333" width="4" height="34" rx="2" fill="#818cf8" fill-opacity="0.9"/>
+  <rect x="1136" y="339" width="4" height="22" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="1144" y="342" width="4" height="16" rx="2" fill="#818cf8" fill-opacity="0.76"/>
+  <rect x="1152" y="336" width="4" height="28" rx="2" fill="#818cf8" fill-opacity="0.85"/>
+  <rect x="1160" y="332" width="4" height="36" rx="2" fill="#818cf8" fill-opacity="0.9"/>
+  <rect x="1168" y="338" width="4" height="24" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="1176" y="343" width="4" height="14" rx="2" fill="#818cf8" fill-opacity="0.74"/>
+  <rect x="1184" y="335" width="4" height="30" rx="2" fill="#818cf8" fill-opacity="0.86"/>
+  <rect x="1192" y="337" width="4" height="26" rx="2" fill="#818cf8" fill-opacity="0.84"/>
+  <rect x="1200" y="340" width="4" height="20" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="1208" y="334" width="4" height="32" rx="2" fill="#818cf8" fill-opacity="0.88"/>
+  <rect x="1216" y="339" width="4" height="22" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="1224" y="336" width="4" height="28" rx="2" fill="#818cf8" fill-opacity="0.84"/>
+  <rect x="1232" y="341" width="4" height="18" rx="2" fill="#818cf8" fill-opacity="0.78"/>
+  <rect x="1240" y="335" width="4" height="30" rx="2" fill="#818cf8" fill-opacity="0.86"/>
+  <rect x="1248" y="339" width="4" height="22" rx="2" fill="#818cf8" fill-opacity="0.8"/>
+  <rect x="1256" y="343" width="4" height="14" rx="2" fill="#818cf8" fill-opacity="0.74"/>
+  <rect x="1264" y="337" width="4" height="26" rx="2" fill="#818cf8" fill-opacity="0.82"/>
+  <rect x="1272" y="341" width="4" height="18" rx="2" fill="#818cf8" fill-opacity="0.78"/>
+  <rect x="1280" y="344" width="4" height="12" rx="2" fill="#818cf8" fill-opacity="0.7"/>
+  <rect x="1288" y="346" width="4" height="8" rx="2" fill="#818cf8" fill-opacity="0.62"/>
+  <rect x="1296" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+
+  <!-- Trailing silence cut -->
+  <rect x="1314" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="1322" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="1330" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="1338" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+  <rect x="1346" y="348" width="4" height="4" rx="2" fill="#52525b"/>
+
+  <!-- Crisp white playhead -->
+  <polygon points="752,300 760,300 756,306" fill="#ffffff"/>
+  <line x1="756" y1="305" x2="756" y2="378" stroke="#ffffff" stroke-width="1.6"/>
 </svg>
