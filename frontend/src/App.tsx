@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  ChapterMarker,
   ClickMarker,
   ExportJobStatus,
   ExportPreset,
@@ -330,9 +331,39 @@ export default function App() {
     handleAddManualZoom(0.5, 0.5);
   }, [handleAddManualZoom]);
 
+  const handleAddChapterAtPlayhead = useCallback(() => {
+    const proj = projectRef.current;
+    if (!proj) return;
+    const videoTime = videoRef.current?.currentTime ?? 0;
+    const time = Math.round(Math.max(0, videoTime) * 1000) / 1000;
+    const used = new Set(proj.chapters.map((ch) => ch.id));
+    let index = 0;
+    let id = `ch_m_${index}`;
+    while (used.has(id)) {
+      index += 1;
+      id = `ch_m_${index}`;
+    }
+    const chapter: ChapterMarker = {
+      id,
+      time,
+      title: `Chapter ${proj.chapters.length + 1}`,
+      durationSec: 2.4,
+      enabled: true,
+    };
+    updateProject((edl) => ({
+      ...edl,
+      chapters: [...edl.chapters, chapter].sort((a, b) => a.time - b.time),
+    }));
+    setDirectorTab("chapters");
+  }, [updateProject]);
+
   const handleSelectZoom = useCallback((id: string) => {
     setSelectedZoomId(id);
     setDirectorTab("camera");
+  }, []);
+
+  const handleSelectChapter = useCallback((_id: string) => {
+    setDirectorTab("chapters");
   }, []);
 
   // Studio shortcuts: B / Z / E / ? / ← / → (ignored while typing or in modals).
@@ -379,6 +410,9 @@ export default function App() {
       } else if (key === "z") {
         event.preventDefault();
         handleAddZoomAtPlayhead();
+      } else if (key === "c") {
+        event.preventDefault();
+        handleAddChapterAtPlayhead();
       } else if (key === "e") {
         event.preventDefault();
         setExportOpen(true);
@@ -392,6 +426,7 @@ export default function App() {
   }, [
     seekTo,
     handleAddZoomAtPlayhead,
+    handleAddChapterAtPlayhead,
     exportOpen,
     shortcutsOpen,
   ]);
@@ -658,6 +693,7 @@ export default function App() {
           onUpdate={updateProject}
           onSilenceThresholdChange={handleSilenceThresholdChange}
           onAddZoomAtPlayhead={handleAddZoomAtPlayhead}
+          onAddChapterAtPlayhead={handleAddChapterAtPlayhead}
         />
       </div>
 
@@ -667,6 +703,7 @@ export default function App() {
         selectedZoomId={selectedZoomId}
         onSeek={seekTo}
         onSelectZoom={handleSelectZoom}
+        onSelectChapter={handleSelectChapter}
         onPreviewZoom={handlePreviewZoom}
         onCommitZoom={handleCommitZoom}
         onAddZoomAtPlayhead={handleAddZoomAtPlayhead}

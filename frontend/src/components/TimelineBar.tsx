@@ -10,6 +10,7 @@ interface TimelineBarProps {
   selectedZoomId: string | null;
   onSeek: (t: number) => void;
   onSelectZoom: (id: string) => void;
+  onSelectChapter: (id: string) => void;
   onPreviewZoom: (id: string, start: number, end: number) => void;
   onCommitZoom: (
     beforeDrag: ProjectEDL,
@@ -49,6 +50,7 @@ export default function TimelineBar({
   selectedZoomId,
   onSeek,
   onSelectZoom,
+  onSelectChapter,
   onPreviewZoom,
   onCommitZoom,
   onAddZoomAtPlayhead,
@@ -101,6 +103,11 @@ export default function TimelineBar({
     for (let i = 0; i <= count; i += 1) ticks.push(round3(i * rulerStep));
     return ticks;
   }, [duration, rulerStep]);
+
+  const chaptersSorted = useMemo(
+    () => [...(project.chapters ?? [])].sort((a, b) => a.time - b.time),
+    [project.chapters],
+  );
 
   function timeFromClientX(clientX: number): number {
     const el = trackRef.current;
@@ -437,6 +444,31 @@ export default function TimelineBar({
                 </div>
               )}
             </div>
+          );
+        })}
+
+        {/* Chapter markers — clickable diamonds along the top edge */}
+        {chaptersSorted.map((ch, index) => {
+          if (!ch.enabled) return null;
+          const pct = clamp(ch.time / duration, 0, 1) * 100;
+          return (
+            <button
+              key={ch.id}
+              type="button"
+              title={`${String(index + 1).padStart(2, "0")} · ${ch.title} · ${formatPrecise(ch.time)}`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSeek(ch.time);
+                onSelectChapter(ch.id);
+              }}
+              aria-label={`Chapter ${index + 1}: ${ch.title}`}
+              className="group absolute top-0 z-[12] flex h-5 w-4 -translate-x-1/2 cursor-pointer touch-none items-start justify-center"
+              style={{ left: `${pct}%` }}
+            >
+              <span className="absolute top-2 bottom-0 w-px bg-indigo-300/25 group-hover:bg-indigo-300/50" />
+              <span className="absolute top-0.5 h-1.5 w-1.5 rotate-45 rounded-[1px] bg-white shadow-[0_0_5px_rgba(129,140,248,0.9)] group-hover:bg-indigo-200" />
+            </button>
           );
         })}
 

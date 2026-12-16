@@ -1,13 +1,14 @@
 import { Eye, EyeOff, Plus, Trash2, ZoomIn } from "lucide-react";
 import type {
   CaptionStyle,
+  ChapterMarker,
   ProjectEDL,
   VideoStyle,
 } from "../types/edl";
 import { BACKDROP_GRADIENTS } from "../engine/camera";
 import { clamp, formatPrecise } from "../lib/format";
 
-export type DirectorTab = "frame" | "camera";
+export type DirectorTab = "frame" | "camera" | "chapters";
 
 interface DirectorPanelProps {
   project: ProjectEDL;
@@ -19,6 +20,7 @@ interface DirectorPanelProps {
   onUpdate: (updater: (edl: ProjectEDL) => ProjectEDL) => void;
   onSilenceThresholdChange: (silenceThreshold: number) => void;
   onAddZoomAtPlayhead: () => void;
+  onAddChapterAtPlayhead: () => void;
 }
 
 const BACKDROPS: Array<{
@@ -38,6 +40,7 @@ const SILENCE_MODES: Array<{ key: VideoStyle["silenceMode"]; label: string }> = 
   { key: "cut", label: "Cut" },
   { key: "speedup", label: "Fast-Forward" },
 ];
+const CHAPTER_DURATIONS = [1.2, 1.8, 2.4, 3.0, 4.0];
 
 function ToggleSwitch({
   checked,
@@ -81,6 +84,7 @@ export default function DirectorPanel({
   onUpdate,
   onSilenceThresholdChange,
   onAddZoomAtPlayhead,
+  onAddChapterAtPlayhead,
 }: DirectorPanelProps) {
   const style = project.style;
   const captions = style.captions;
@@ -121,11 +125,36 @@ export default function DirectorPanel({
     }));
   }
 
+  function updateChapter(id: string, patch: Partial<ChapterMarker>) {
+    onUpdate((edl) => ({
+      ...edl,
+      chapters: edl.chapters.map((ch) =>
+        ch.id === id ? { ...ch, ...patch } : ch,
+      ),
+    }));
+  }
+
+  function deleteChapter(id: string) {
+    onUpdate((edl) => ({
+      ...edl,
+      chapters: edl.chapters.filter((ch) => ch.id !== id),
+    }));
+  }
+
+  function cycleChapterDuration(ch: ChapterMarker) {
+    const idx = CHAPTER_DURATIONS.findIndex(
+      (value) => Math.abs(value - ch.durationSec) < 0.05,
+    );
+    const next =
+      CHAPTER_DURATIONS[(idx + 1) % CHAPTER_DURATIONS.length];
+    updateChapter(ch.id, { durationSec: next });
+  }
+
   return (
     <aside className="flex flex-col min-h-0 border-t lg:border-t-0 lg:border-l border-zinc-800/80 bg-zinc-950 overflow-y-auto scrollbar-thin">
       <div className="p-3.5 space-y-5">
         {/* Segmented Inspector */}
-        <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-zinc-800/90 bg-zinc-900/40 p-0.5">
+        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-zinc-800/90 bg-zinc-900/40 p-0.5">
           <button
             type="button"
             onClick={() => onTabChange("frame")}
@@ -157,6 +186,27 @@ export default function DirectorPanel({
               }`}
             >
               {project.zoomKeyframes.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onTabChange("chapters")}
+            aria-pressed={activeTab === "chapters"}
+            className={`studio-btn flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11.5px] font-medium transition-colors ${
+              activeTab === "chapters"
+                ? "bg-zinc-800 text-zinc-50"
+                : "text-zinc-500 hover:text-zinc-300"
+            }`}
+          >
+            Chapters
+            <span
+              className={`rounded-full px-1.5 py-px text-[10px] tabular-nums ${
+                activeTab === "chapters"
+                  ? "bg-zinc-900 text-zinc-300"
+                  : "bg-zinc-900/70 text-zinc-500"
+              }`}
+            >
+              {project.chapters.length}
             </span>
           </button>
         </div>
@@ -395,7 +445,7 @@ export default function DirectorPanel({
               />
             </label>
           </section>
-        ) : (
+        ) : activeTab === "camera" ? (
           <section className="space-y-3">
             <button
               type="button"
@@ -502,6 +552,96 @@ export default function DirectorPanel({
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </section>
+        ) : (
+          <section className="space-y-3">
+            <button
+              type="button"
+              onClick={onAddChapterAtPlayhead}
+              className="studio-btn flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-[11.5px] font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add chapter at playhead
+            </button>
+
+            {project.chapters.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-zinc-800 p-3 text-[11px] leading-relaxed text-zinc-500">
+                No chapters yet. Add one at the playhead or press{" "}
+                <span className="text-zinc-300">C</span> to place a minimalist
+                chapter title card.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {[...project.chapters]
+                  .sort((a, b) => a.time - b.time)
+                  .map((ch, index) => (
+                    <div
+                      key={ch.id}
+                      className={`rounded-xl border border-zinc-800/90 bg-zinc-900/30 p-2.5 space-y-2 transition ${
+                        ch.enabled ? "" : "opacity-50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-5 shrink-0 font-mono text-[10px] font-medium tabular-nums text-indigo-300/80">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onSeek(ch.time)}
+                          title="Jump to chapter"
+                          className="shrink-0 text-[11px] font-medium tabular-nums text-zinc-200 hover:text-zinc-50 transition"
+                        >
+                          {formatPrecise(ch.time)}
+                        </button>
+                        <span className="flex-1" />
+                        <button
+                          type="button"
+                          onClick={() => cycleChapterDuration(ch)}
+                          title="Cycle chapter duration"
+                          className="studio-btn shrink-0 rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                        >
+                          {ch.durationSec.toFixed(1)}s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateChapter(ch.id, { enabled: !ch.enabled })
+                          }
+                          title={
+                            ch.enabled ? "Disable chapter" : "Enable chapter"
+                          }
+                          className="studio-btn h-6 w-6 shrink-0 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        >
+                          {ch.enabled ? (
+                            <Eye className="h-3.5 w-3.5" />
+                          ) : (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteChapter(ch.id)}
+                          title="Delete chapter"
+                          className="studio-btn h-6 w-6 shrink-0 rounded-md flex items-center justify-center text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={ch.title}
+                        onChange={(event) =>
+                          updateChapter(ch.id, { title: event.target.value })
+                        }
+                        placeholder="Chapter title"
+                        aria-label={`Chapter ${index + 1} title`}
+                        className="w-full rounded-md border border-zinc-800/80 bg-zinc-950/50 px-2 py-1 text-[11.5px] text-zinc-100 placeholder:text-zinc-600 outline-none transition-colors focus:border-zinc-600"
+                      />
+                    </div>
+                  ))}
               </div>
             )}
           </section>

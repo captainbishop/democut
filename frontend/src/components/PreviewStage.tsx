@@ -44,6 +44,8 @@ interface PreviewStageProps {
 }
 
 const PLAYBACK_SPEEDS = [1, 1.25, 1.5, 2] as const;
+/** Must match renderer.py _CHAPTER_FADE_SEC (1:1 parity). */
+const CHAPTER_FADE_SEC = 0.25;
 
 export default function PreviewStage({
   project,
@@ -110,6 +112,27 @@ export default function PreviewStage({
   );
   const fastForwarding =
     !bypassEdits && activeSpan !== null && activeSpan.speed > 1;
+
+  // Active chapter title card (1:1 with renderer.py _ChapterRenderer.apply).
+  const activeChapter = useMemo(() => {
+    if (bypassEdits) return null;
+    if (activeSpan !== null && activeSpan.muted) return null;
+    const chapters = project.chapters ?? [];
+    for (let index = 0; index < chapters.length; index += 1) {
+      const chapter = chapters[index];
+      if (!chapter.enabled) continue;
+      const end = chapter.time + chapter.durationSec;
+      if (chapter.time <= currentTime && currentTime <= end) {
+        const fade = Math.min(
+          1,
+          (currentTime - chapter.time) / CHAPTER_FADE_SEC,
+          (end - currentTime) / CHAPTER_FADE_SEC,
+        );
+        if (fade > 0) return { index, chapter, fade };
+      }
+    }
+    return null;
+  }, [bypassEdits, activeSpan, currentTime, project.chapters]);
 
   // Latest-value refs for the 60fps loop.
   const projectRef = useRef(project);
@@ -269,6 +292,18 @@ export default function PreviewStage({
   const previewPadding = Math.max(0, (style.padding / 1000) * referenceWidth);
   const previewRadius = Math.max(0, (style.cornerRadius / 1000) * referenceWidth);
 
+  // Chapter card metrics scaled from the 1080p reference (renderer.py parity).
+  const chapterUnit = (hasSize ? frameH : 360) / 1080;
+  const chapterMargin = Math.max(10, Math.round(26 * chapterUnit));
+  const chapterPadX = Math.max(10, Math.round(18 * chapterUnit));
+  const chapterPadY = Math.max(7, Math.round(13 * chapterUnit));
+  const chapterAccentW = Math.max(2, Math.round(2 * chapterUnit));
+  const chapterAccentGap = Math.max(8, Math.round(12 * chapterUnit));
+  const chapterNumberGap = Math.max(8, Math.round(12 * chapterUnit));
+  const chapterRadius = Math.max(6, Math.round(11 * chapterUnit));
+  const chapterTitleSize = Math.max(13, Math.round(28 * chapterUnit));
+  const chapterNumberSize = Math.max(11, Math.round(21 * chapterUnit));
+
   function handlePreviewClick(event: ReactMouseEvent<HTMLDivElement>) {
     if (!clickToZoom) return;
     const video = videoRef.current;
@@ -366,6 +401,43 @@ export default function PreviewStage({
               <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 rounded-md border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-amber-200 backdrop-blur-sm">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                 {silenceSpeed}× Fast-Forward
+              </div>
+            )}
+
+            {activeChapter && (
+              <div
+                className="pointer-events-none absolute z-20 flex items-center border border-white/15 bg-zinc-950/90"
+                style={{
+                  top: chapterMargin,
+                  left: chapterMargin,
+                  padding: `${chapterPadY}px ${chapterPadX}px`,
+                  borderRadius: chapterRadius,
+                  opacity: activeChapter.fade,
+                  maxWidth: `calc(100% - ${chapterMargin * 2}px)`,
+                }}
+              >
+                <span
+                  className="shrink-0 self-stretch rounded-full bg-indigo-400"
+                  style={{
+                    width: chapterAccentW,
+                    marginRight: chapterAccentGap,
+                  }}
+                />
+                <span
+                  className="shrink-0 font-mono leading-none tabular-nums text-zinc-400"
+                  style={{
+                    fontSize: chapterNumberSize,
+                    marginRight: chapterNumberGap,
+                  }}
+                >
+                  {String(activeChapter.index + 1).padStart(2, "0")}
+                </span>
+                <span
+                  className="min-w-0 truncate font-semibold leading-none tracking-tight text-zinc-50"
+                  style={{ fontSize: chapterTitleSize }}
+                >
+                  {activeChapter.chapter.title}
+                </span>
               </div>
             )}
 

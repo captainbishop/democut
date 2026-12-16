@@ -48,6 +48,14 @@ export interface ClickMarker {
   holdSec: number;
 }
 
+export interface ChapterMarker {
+  id: string;
+  time: number;
+  title: string;
+  durationSec: number;
+  enabled: boolean;
+}
+
 export interface CaptionStyle {
   enabled: boolean;
   position: "bottom" | "top";
@@ -79,6 +87,7 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
   const style = edl.style ?? ({} as Partial<VideoStyle>);
   return {
     ...edl,
+    chapters: edl.chapters ?? [],
     style: {
       ...(style as VideoStyle),
       silenceMode:
@@ -106,6 +115,7 @@ export interface ProjectEDL {
   words: TranscriptWord[];
   cuts: CutSegment[];
   zoomKeyframes: ZoomKeyframe[];
+  chapters: ChapterMarker[];
   waveform: WaveformData;
   style: VideoStyle;
   status: "ingested" | "analyzing" | "ready" | "error";

@@ -11,6 +11,7 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["←", "→"], label: "Skip ±5s" },
   { keys: ["B"], label: "Toggle Original / Edited" },
   { keys: ["Z"], label: "Add zoom at playhead" },
+  { keys: ["C"], label: "Add chapter at playhead" },
   { keys: ["Backspace", "Delete"], label: "Cut selected words" },
   { keys: ["Ctrl+Z", "Ctrl+Shift+Z"], label: "Undo / Redo" },
   { keys: ["E"], label: "Export" },
