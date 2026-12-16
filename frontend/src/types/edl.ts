@@ -40,6 +40,14 @@ export interface ZoomKeyframe {
   enabled: boolean;
 }
 
+export interface ClickMarker {
+  t: number;
+  x: number;
+  y: number;
+  scale: number;
+  holdSec: number;
+}
+
 export interface CaptionStyle {
   enabled: boolean;
   position: "bottom" | "top";

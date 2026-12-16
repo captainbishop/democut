@@ -1,4 +1,8 @@
-import type { ExportJobStatus, ProjectEDL } from "../types/edl";
+import type {
+  ClickMarker,
+  ExportJobStatus,
+  ProjectEDL,
+} from "../types/edl";
 
 export interface HealthStatus {
   status: string;
@@ -12,6 +16,7 @@ export interface AnalyzeOptions {
   silenceThreshold?: number;
   useFireworks?: boolean;
   skipTranscription?: boolean;
+  clickMarkers?: ClickMarker[];
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {

@@ -10,10 +10,11 @@ import {
   AlertCircle,
   Clapperboard,
   Loader2,
+  Monitor,
   Sparkles,
   Upload,
 } from "lucide-react";
-import type { ProjectEDL, ZoomKeyframe } from "./types/edl";
+import type { ClickMarker, ProjectEDL, ZoomKeyframe } from "./types/edl";
 import {
   analyzeProject,
   checkHealth,
@@ -34,6 +35,7 @@ import PreviewStage from "./components/PreviewStage";
 import DirectorPanel from "./components/DirectorPanel";
 import TimelineBar from "./components/TimelineBar";
 import ExportModal from "./components/ExportModal";
+import RecordModal from "./components/RecordModal";
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -56,6 +58,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [exportOpen, setExportOpen] = useState(false);
+  const [recordOpen, setRecordOpen] = useState(false);
   const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -287,16 +290,21 @@ export default function App() {
   );
 
   const handleFileSelect = useCallback(
-    async (file: File) => {
+    async (file: File, clickMarkers: ClickMarker[] = []) => {
       setError(null);
       dirtyRef.current = false;
       setSaveState("saved");
       try {
         setPipeline("Uploading & normalizing video…");
         const ingested = await uploadRecording(file);
-        setPipeline("Transcribing audio, detecting cuts & auto-zoom…");
+        setPipeline(
+          clickMarkers.length > 0
+            ? "Transcribing audio, applying zoom markers & detecting cuts…"
+            : "Transcribing audio, detecting cuts & auto-zoom…",
+        );
         const analyzed = await analyzeProject(ingested.projectId, {
           useFireworks,
+          ...(clickMarkers.length > 0 ? { clickMarkers } : {}),
         });
         if (analyzed.status === "error") {
           throw new Error(analyzed.errorMessage || "Analysis failed");
@@ -312,6 +320,14 @@ export default function App() {
       }
     },
     [resetHistory, useFireworks],
+  );
+
+  const handleRecorded = useCallback(
+    (file: File, clickMarkers: ClickMarker[]) => {
+      setRecordOpen(false);
+      void handleFileSelect(file, clickMarkers);
+    },
+    [handleFileSelect],
   );
 
   const handleLoadSample = useCallback(async () => {
@@ -483,15 +499,26 @@ export default function App() {
                 <div className="h-px flex-1 bg-zinc-800" />
               </div>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleLoadSample()}
-                className="w-full flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-100 hover:border-indigo-400/60 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition"
-              >
-                <Sparkles className="h-4 w-4 text-indigo-300" />
-                Load Sample Demo
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setRecordOpen(true)}
+                  className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/40 hover:from-indigo-400 hover:to-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                >
+                  <Monitor className="h-4 w-4" />
+                  Record Screen
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleLoadSample()}
+                  className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-100 hover:border-indigo-400/60 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                >
+                  <Sparkles className="h-4 w-4 text-indigo-300" />
+                  Load Sample Demo
+                </button>
+              </div>
 
               <label className="flex items-start gap-2.5 rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-2.5 cursor-pointer">
                 <input
@@ -532,6 +559,12 @@ export default function App() {
             </p>
           </div>
         </main>
+
+        <RecordModal
+          open={recordOpen}
+          onClose={() => setRecordOpen(false)}
+          onRecorded={handleRecorded}
+        />
       </div>
     );
   }
