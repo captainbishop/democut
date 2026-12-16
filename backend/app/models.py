@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+from typing import Literal, Optional
+from pydantic import BaseModel, Field
+
+
+class SourceMedia(BaseModel):
+    filename: str
+    width: int
+    height: int
+    fps: float
+    duration: float
+    hasAudio: bool = True
+    mediaUrl: str = ""
+
+
+class TranscriptWord(BaseModel):
+    id: str
+    text: str
+    start: float
+    end: float
+    confidence: float = 1.0
+    kind: Literal["word", "filler", "retake"] = "word"
+    cut: bool = False
+    cutReason: Optional[Literal["manual", "filler", "retake", "silence"]] = None
+
+
+class CutSegment(BaseModel):
+    id: str
+    start: float
+    end: float
+    reason: Literal["silence", "filler", "retake", "manual"]
+    enabled: bool = True
+
+
+class ZoomKeyframe(BaseModel):
+    id: str
+    start: float
+    end: float
+    targetX: float = Field(ge=0.0, le=1.0, default=0.5)
+    targetY: float = Field(ge=0.0, le=1.0, default=0.5)
+    scale: float = Field(ge=1.0, le=3.0, default=1.65)
+    easeIn: float = Field(ge=0.05, le=2.0, default=0.45)
+    easeOut: float = Field(ge=0.05, le=2.0, default=0.45)
+    source: Literal["auto", "manual"] = "auto"
+    enabled: bool = True
+
+
+class CaptionStyle(BaseModel):
+    enabled: bool = True
+    position: Literal["bottom", "top"] = "bottom"
+    highlightActiveWord: bool = True
+
+
+class VideoStyle(BaseModel):
+    aspectRatio: Literal["16:9", "16:10", "4:3"] = "16:9"
+    padding: int = Field(ge=0, le=160, default=48)
+    cornerRadius: int = Field(ge=0, le=48, default=18)
+    shadow: bool = True
+    backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
+    captions: CaptionStyle = Field(default_factory=CaptionStyle)
+    targetDurationSec: int = Field(ge=15, le=600, default=120)
+
+
+class WaveformData(BaseModel):
+    samplesPerSecond: int = 20
+    peaks: list[float] = Field(default_factory=list)
+
+
+class ProjectEDL(BaseModel):
+    projectId: str
+    source: SourceMedia
+    words: list[TranscriptWord] = Field(default_factory=list)
+    cuts: list[CutSegment] = Field(default_factory=list)
+    zoomKeyframes: list[ZoomKeyframe] = Field(default_factory=list)
+    waveform: WaveformData = Field(default_factory=WaveformData)
+    style: VideoStyle = Field(default_factory=VideoStyle)
+    status: Literal["ingested", "analyzing", "ready", "error"] = "ingested"
+    errorMessage: Optional[str] = None
+
+
+class ExportJobStatus(BaseModel):
+    jobId: str
+    projectId: str
+    status: Literal["queued", "rendering", "completed", "failed"]
+    progress: float = Field(ge=0.0, le=1.0, default=0.0)
+    message: str = ""
+    outputUrl: Optional[str] = None
+    error: Optional[str] = None

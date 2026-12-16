@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import json
+import shutil
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from .models import ProjectEDL, SourceMedia, WaveformData
+from .services.ffmpeg_utils import (
+    compute_waveform_peaks,
+    extract_mono_wav,
+    normalize_to_cfr,
+    resolve_ffmpeg,
+    resolve_ffprobe,
+)
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+DATA_DIR = BASE_DIR / "data" / "projects"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+ALLOWED_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
+
+app = FastAPI(
+    title="DemoCut API",
+    version="0.1.0",
+    description="Local-first screen-recording studio: transcript editing, CV auto-zoom, and deterministic MP4 export.",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.mount("/media", StaticFiles(directory=str(DATA_DIR)), name="media")
+
+
+def _project_dir(project_id: str) -> Path:
+    path = DATA_DIR / project_id
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found")
+    return path
+
+
+def _save_edl(project_dir: Path, edl: ProjectEDL) -> None:
+    (project_dir / "edl.json").write_text(edl.model_dump_json(indent=2), encoding="utf-8")
+
+
+def _load_edl(project_dir: Path) -> ProjectEDL:
+    edl_path = project_dir / "edl.json"
+    if not edl_path.exists():
+        raise HTTPException(status_code=404, detail="Project EDL not found")
+    return ProjectEDL.model_validate_json(edl_path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/health")
+def health() -> dict:
+    ffmpeg_path = None
+    ffmpeg_error = None
+    try:
+        ffmpeg_path = resolve_ffmpeg()
+    except Exception as exc:
+        ffmpeg_error = str(exc)
+
+    return {
+        "status": "ok" if ffmpeg_path else "degraded",
+        "ffmpeg": ffmpeg_path,
+        "ffprobe": resolve_ffprobe(),
+        "ffmpegError": ffmpeg_error,
+    }
+
+
+@app.post("/api/projects/upload", response_model=ProjectEDL)
+async def upload_project(file: UploadFile = File(...)) -> ProjectEDL:
+    filename = file.filename or "recording.mp4"
+    ext = Path(filename).suffix.lower() or ".mp4"
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format '{ext}'. Supported: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+        )
+
+    project_id = uuid.uuid4().hex[:12]
+    proj_dir = DATA_DIR / project_id
+    proj_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_path = proj_dir / f"raw{ext}"
+    normalized_path = proj_dir / "normalized.mp4"
+    wav_path = proj_dir / "audio.wav"
+
+    try:
+        with raw_path.open("wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+
+        probe = normalize_to_cfr(raw_path, normalized_path, target_fps=30)
+        peaks: list[float] = []
+        if probe.has_audio and extract_mono_wav(normalized_path, wav_path):
+            peaks = compute_waveform_peaks(wav_path, samples_per_second=20)
+
+        edl = ProjectEDL(
+            projectId=project_id,
+            source=SourceMedia(
+                filename=filename,
+                width=probe.width,
+                height=probe.height,
+                fps=probe.fps,
+                duration=probe.duration,
+                hasAudio=probe.has_audio,
+                mediaUrl=f"/media/{project_id}/normalized.mp4",
+            ),
+            waveform=WaveformData(samplesPerSecond=20, peaks=peaks),
+            status="ingested",
+        )
+        _save_edl(proj_dir, edl)
+        return edl
+    except HTTPException:
+        raise
+    except Exception as exc:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=f"Failed to ingest recording: {exc}") from exc
+
+
+@app.get("/api/projects/{project_id}/edl", response_model=ProjectEDL)
+def get_edl(project_id: str) -> ProjectEDL:
+    return _load_edl(_project_dir(project_id))
+
+
+@app.put("/api/projects/{project_id}/edl", response_model=ProjectEDL)
+def update_edl(project_id: str, edl: ProjectEDL) -> ProjectEDL:
+    proj_dir = _project_dir(project_id)
+    if edl.projectId != project_id:
+        raise HTTPException(status_code=400, detail="projectId in payload does not match URL")
+    _save_edl(proj_dir, edl)
+    return edl
