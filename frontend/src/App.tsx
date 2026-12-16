@@ -711,6 +711,7 @@ export default function App() {
 
       <ExportModal
         open={exportOpen}
+        projectId={project.projectId}
         aspectRatio={project.style.aspectRatio}
         editedDuration={editedDuration}
         onClose={() => setExportOpen(false)}

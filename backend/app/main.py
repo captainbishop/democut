@@ -5,8 +5,9 @@ import shutil
 import threading
 import uuid
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -36,6 +37,7 @@ from .services.ffmpeg_utils import (
 )
 from .services.renderer import render_project
 from .services.sample_demo import create_sample_project
+from .services.subtitles import export_subtitles
 from .services.transcribe import transcribe_audio
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -294,6 +296,25 @@ def update_edl(project_id: str, edl: ProjectEDL) -> ProjectEDL:
         raise HTTPException(status_code=400, detail="projectId in payload does not match URL")
     _save_edl(proj_dir, edl)
     return edl
+
+
+@app.get("/api/projects/{project_id}/subtitles")
+def get_subtitles(
+    project_id: str, format: Literal["srt", "vtt"] = "srt"
+) -> Response:
+    proj_dir = _project_dir(project_id)
+    edl = _load_edl(proj_dir)
+    content = export_subtitles(edl, fmt=format)
+    media_type = "application/x-subrip" if format == "srt" else "text/vtt"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="democut-subtitles.{format}"'
+            )
+        },
+    )
 
 
 @app.post("/api/projects/sample", response_model=ProjectEDL)

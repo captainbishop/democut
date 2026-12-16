@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Check,
+  Copy,
   MicOff,
   RotateCcw,
   Scissors,
@@ -67,14 +69,26 @@ export default function TranscriptEditor({
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const silenceMode = project.style.silenceMode ?? "cut";
   const silenceSpeed = project.style.silenceSpeed ?? 2.5;
 
   const sortedWords = useMemo(
     () => project.words.slice().sort((a, b) => a.start - b.start),
     [project.words],
+  );
+
+  const cleanTranscript = useMemo(
+    () =>
+      sortedWords
+        .filter((word) => !word.cut)
+        .map((word) => word.text.trim())
+        .filter(Boolean)
+        .join(" "),
+    [sortedWords],
   );
 
   const silenceCuts = useMemo(
@@ -144,6 +158,28 @@ export default function TranscriptEditor({
   function closeSearch() {
     setSearchOpen(false);
     setQuery("");
+  }
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
+
+  async function handleCopyTranscript() {
+    if (!cleanTranscript) return;
+    try {
+      await navigator.clipboard.writeText(cleanTranscript);
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1500);
+    } catch {
+      // Clipboard access can fail in insecure contexts; fail quietly.
+    }
   }
 
   // Backspace / Delete toggles manual cut on selected word range.
@@ -332,6 +368,24 @@ export default function TranscriptEditor({
                 Restore all
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => void handleCopyTranscript()}
+              disabled={!cleanTranscript}
+              aria-label={copied ? "Clean transcript copied" : "Copy clean transcript"}
+              title={copied ? "Copied!" : "Copy clean transcript"}
+              className={`studio-btn flex h-6 w-6 items-center justify-center rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                copied
+                  ? "text-emerald-300"
+                  : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
+              }`}
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {

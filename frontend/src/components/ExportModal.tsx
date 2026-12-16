@@ -20,6 +20,7 @@ import { formatClock } from "../lib/format";
 
 interface ExportModalProps {
   open: boolean;
+  projectId: string;
   aspectRatio: VideoStyle["aspectRatio"];
   editedDuration: number;
   onClose: () => void;
@@ -86,6 +87,7 @@ function formatFileSize(bytes: number | null | undefined): string | null {
 
 export default function ExportModal({
   open,
+  projectId,
   aspectRatio,
   editedDuration,
   onClose,
@@ -367,6 +369,26 @@ export default function ExportModal({
                 >
                   Export Another Format
                 </button>
+                {!isGif && (
+                  <>
+                    <a
+                      href={`/api/projects/${projectId}/subtitles?format=srt`}
+                      download
+                      title="Download time-remapped SRT subtitles"
+                      className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                    >
+                      SRT
+                    </a>
+                    <a
+                      href={`/api/projects/${projectId}/subtitles?format=vtt`}
+                      download
+                      title="Download time-remapped WebVTT subtitles"
+                      className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                    >
+                      VTT
+                    </a>
+                  </>
+                )}
                 <a
                   href={job.outputUrl}
                   download
