@@ -70,6 +70,9 @@ class VideoStyle(BaseModel):
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
     captions: CaptionStyle = Field(default_factory=CaptionStyle)
     targetDurationSec: int = Field(ge=15, le=600, default=120)
+    silenceMode: Literal["cut", "speedup"] = "cut"
+    silenceSpeed: float = Field(ge=1.5, le=4.0, default=2.5)
+    silenceThreshold: float = Field(ge=0.25, le=2.0, default=0.6)
 
 
 class WaveformData(BaseModel):

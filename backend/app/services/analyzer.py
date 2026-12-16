@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from dataclasses import dataclass
+from typing import Iterable, Literal
 
 from ..models import CutSegment, TranscriptWord
 
@@ -344,3 +345,164 @@ def compute_kept_ranges(
         for start, end in kept
         if end - start >= min_segment_sec
     ]
+
+
+@dataclass(frozen=True)
+class PlaybackSpan:
+    """A timeline span with playback speed and audio mute state."""
+
+    start: float
+    end: float
+    speed: float = 1.0
+    muted: bool = False
+
+
+def _merge_intervals(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    merged: list[tuple[float, float]] = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def compute_playback_spans(
+    duration: float,
+    cuts: list[CutSegment],
+    silence_mode: Literal["cut", "speedup"] = "cut",
+    silence_speed: float = 2.5,
+    min_segment_sec: float = 0.05,
+) -> list[PlaybackSpan]:
+    """Compute playback spans honoring the silence handling mode.
+
+    In ``cut`` mode every enabled cut is removed (identical to
+    :func:`compute_kept_ranges`). In ``speedup`` mode silence cuts are kept
+    in the timeline as muted spans played at ``silence_speed``, while all
+    other cuts (filler, retake, manual) remain hard cuts. Hard cuts take
+    precedence where they overlap a silence interval.
+    """
+    if duration <= 0.0:
+        return []
+
+    if silence_mode != "speedup":
+        return [
+            PlaybackSpan(start=start, end=end, speed=1.0, muted=False)
+            for start, end in compute_kept_ranges(duration, cuts, min_segment_sec)
+        ]
+
+    speed = max(1.0, float(silence_speed))
+    hard_intervals: list[tuple[float, float]] = []
+    silence_intervals: list[tuple[float, float]] = []
+    for cut in cuts:
+        if not cut.enabled:
+            continue
+        start = max(0.0, min(cut.start, duration))
+        end = max(0.0, min(cut.end, duration))
+        if end <= start:
+            continue
+        if cut.reason == "silence":
+            silence_intervals.append((start, end))
+        else:
+            hard_intervals.append((start, end))
+
+    hard_merged = _merge_intervals(hard_intervals)
+    silence_merged = _merge_intervals(silence_intervals)
+
+    kept: list[tuple[float, float]] = []
+    cursor = 0.0
+    for start, end in hard_merged:
+        if start > cursor:
+            kept.append((cursor, start))
+        cursor = max(cursor, end)
+    if cursor < duration:
+        kept.append((cursor, duration))
+    kept = [
+        (round(start, 3), round(end, 3))
+        for start, end in kept
+        if end - start >= min_segment_sec
+    ]
+
+    spans: list[PlaybackSpan] = []
+    for keep_start, keep_end in kept:
+        cursor = keep_start
+        for sil_start, sil_end in silence_merged:
+            if sil_end <= cursor or sil_start >= keep_end:
+                continue
+            overlap_start = max(sil_start, cursor)
+            overlap_end = min(sil_end, keep_end)
+            if overlap_start - cursor >= min_segment_sec:
+                spans.append(
+                    PlaybackSpan(
+                        start=round(cursor, 3),
+                        end=round(overlap_start, 3),
+                        speed=1.0,
+                        muted=False,
+                    )
+                )
+            if overlap_end - overlap_start >= min_segment_sec:
+                spans.append(
+                    PlaybackSpan(
+                        start=round(overlap_start, 3),
+                        end=round(overlap_end, 3),
+                        speed=speed,
+                        muted=True,
+                    )
+                )
+            cursor = max(cursor, overlap_end)
+        if keep_end - cursor >= min_segment_sec:
+            spans.append(
+                PlaybackSpan(
+                    start=round(cursor, 3),
+                    end=round(keep_end, 3),
+                    speed=1.0,
+                    muted=False,
+                )
+            )
+    return spans
+
+
+def rebuild_silence_cuts(
+    words: list[TranscriptWord],
+    duration: float,
+    cuts: list[CutSegment],
+    silence_threshold: float = 0.6,
+    pad_sec: float = 0.08,
+) -> tuple[list[TranscriptWord], list[CutSegment]]:
+    """Recompute only silence cuts, preserving filler/retake/manual cuts.
+
+    Returns cloned, time-sorted words together with the rebuilt cut list.
+    """
+    clamped_duration = max(0.0, float(duration))
+    synced_words = [word.model_copy() for word in sorted(words, key=lambda w: w.start)]
+
+    raw_segments: list[RawSegment] = []
+    _detect_silences(
+        synced_words,
+        clamped_duration,
+        silence_threshold,
+        pad_sec,
+        raw_segments,
+    )
+
+    new_cuts: list[CutSegment] = [
+        cut.model_copy() for cut in cuts if cut.reason != "silence"
+    ]
+    silence_count = 0
+    for start, end, _reason in sorted(raw_segments, key=lambda seg: (seg[0], seg[1])):
+        cut_start = round(max(0.0, min(start, clamped_duration)), 3)
+        cut_end = round(max(0.0, min(end, clamped_duration)), 3)
+        if cut_end <= cut_start:
+            continue
+        new_cuts.append(
+            CutSegment(
+                id=f"silence_{silence_count}",
+                start=cut_start,
+                end=cut_end,
+                reason="silence",
+            )
+        )
+        silence_count += 1
+
+    new_cuts.sort(key=lambda cut: (cut.start, cut.end))
+    return synced_words, new_cuts

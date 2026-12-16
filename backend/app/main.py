@@ -21,7 +21,11 @@ from .models import (
     SourceMedia,
     WaveformData,
 )
-from .services.analyzer import analyze_transcript, compute_kept_ranges
+from .services.analyzer import (
+    analyze_transcript,
+    compute_playback_spans,
+    rebuild_silence_cuts,
+)
 from .services.autozoom import detect_auto_zoom, merge_click_markers
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
@@ -196,6 +200,33 @@ def analyze_project(
         raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}") from exc
 
 
+class ReanalyzeSilencesRequest(BaseModel):
+    silenceThreshold: float = Field(ge=0.25, le=2.0, default=0.6)
+
+
+@app.post("/api/projects/{project_id}/reanalyze-silences", response_model=ProjectEDL)
+def reanalyze_silences(
+    project_id: str, request: ReanalyzeSilencesRequest | None = None
+) -> ProjectEDL:
+    proj_dir = _project_dir(project_id)
+    edl = _load_edl(proj_dir)
+    options = request or ReanalyzeSilencesRequest()
+    try:
+        edl.style.silenceThreshold = options.silenceThreshold
+        edl.words, edl.cuts = rebuild_silence_cuts(
+            edl.words,
+            edl.source.duration,
+            edl.cuts,
+            silence_threshold=options.silenceThreshold,
+        )
+        _save_edl(proj_dir, edl)
+        return edl
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Silence reanalysis failed: {exc}"
+        ) from exc
+
+
 @app.get("/api/projects", response_model=list[ProjectSummary])
 def list_projects() -> list[ProjectSummary]:
     summaries: list[ProjectSummary] = []
@@ -208,8 +239,15 @@ def list_projects() -> list[ProjectSummary]:
         try:
             edl = ProjectEDL.model_validate_json(edl_path.read_text(encoding="utf-8"))
             updated_at = edl_path.stat().st_mtime
-            kept = compute_kept_ranges(edl.source.duration, edl.cuts)
-            edited_duration = round(sum(end - start for start, end in kept), 3)
+            spans = compute_playback_spans(
+                edl.source.duration,
+                edl.cuts,
+                edl.style.silenceMode,
+                edl.style.silenceSpeed,
+            )
+            edited_duration = round(
+                sum((span.end - span.start) / span.speed for span in spans), 3
+            )
             summaries.append(
                 ProjectSummary(
                     projectId=edl.projectId,

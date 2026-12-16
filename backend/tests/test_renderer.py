@@ -173,6 +173,100 @@ def test_export_preview_gif_preset() -> None:
         shutil.rmtree(proj_dir, ignore_errors=True)
 
 
+def test_export_speedup_mode_is_between_cut_and_raw_duration() -> None:
+    client = TestClient(app)
+    sample_resp = client.post("/api/projects/sample")
+    assert sample_resp.status_code == 200
+    edl = sample_resp.json()
+    project_id = edl["projectId"]
+    proj_dir = DATA_DIR / project_id
+    try:
+        raw_duration = float(edl["source"]["duration"])
+
+        # Baseline: silenceMode="cut".
+        cut_job = client.post(
+            f"/api/projects/{project_id}/export", json={"preset": "social-720p"}
+        ).json()
+        cut_status = _wait_for_export(client, cut_job["jobId"])
+        assert cut_status["status"] == "completed", cut_status.get("error") or cut_status.get("message")
+        cut_path = proj_dir / f"export_{cut_job['jobId']}.mp4"
+        cut_probe = probe_video(cut_path)
+        assert cut_probe.has_audio is True
+
+        # Switch to speedup mode 2.5x and re-save the EDL.
+        edl["style"]["silenceMode"] = "speedup"
+        edl["style"]["silenceSpeed"] = 2.5
+        put_resp = client.put(f"/api/projects/{project_id}/edl", json=edl)
+        assert put_resp.status_code == 200
+
+        speed_job = client.post(
+            f"/api/projects/{project_id}/export", json={"preset": "social-720p"}
+        ).json()
+        speed_status = _wait_for_export(client, speed_job["jobId"])
+        assert speed_status["status"] == "completed", speed_status.get("error") or speed_status.get("message")
+        speed_path = proj_dir / f"export_{speed_job['jobId']}.mp4"
+        assert speed_path.is_file()
+        assert speed_path.stat().st_size > 10_000
+        speed_probe = probe_video(speed_path)
+        assert (speed_probe.width, speed_probe.height) == (1280, 720)
+        assert speed_probe.has_audio is True
+
+        assert cut_probe.duration < raw_duration - 1.0
+        assert speed_probe.duration < raw_duration
+        assert speed_probe.duration > cut_probe.duration + 0.5
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+
+
+def test_reanalyze_silences_endpoint() -> None:
+    client = TestClient(app)
+    sample_resp = client.post("/api/projects/sample")
+    assert sample_resp.status_code == 200
+    edl = sample_resp.json()
+    project_id = edl["projectId"]
+    proj_dir = DATA_DIR / project_id
+    try:
+        non_silence_before = [
+            (c["start"], c["end"], c["reason"], c["enabled"])
+            for c in edl["cuts"]
+            if c["reason"] != "silence"
+        ]
+        silence_before = [c for c in edl["cuts"] if c["reason"] == "silence"]
+
+        resp = client.post(
+            f"/api/projects/{project_id}/reanalyze-silences",
+            json={"silenceThreshold": 0.9},
+        )
+        assert resp.status_code == 200
+        updated = resp.json()
+        assert updated["style"]["silenceThreshold"] == 0.9
+        assert updated["style"]["silenceMode"] == "cut"
+
+        non_silence_after = [
+            (c["start"], c["end"], c["reason"], c["enabled"])
+            for c in updated["cuts"]
+            if c["reason"] != "silence"
+        ]
+        assert non_silence_after == non_silence_before
+        silence_after = [c for c in updated["cuts"] if c["reason"] == "silence"]
+        assert silence_after
+        assert len(silence_after) < len(silence_before)
+
+        saved = ProjectEDL.model_validate_json(
+            (proj_dir / "edl.json").read_text(encoding="utf-8")
+        )
+        assert saved.style.silenceThreshold == 0.9
+        assert [c.model_dump() for c in saved.cuts] == updated["cuts"]
+
+        bad = client.post(
+            f"/api/projects/{project_id}/reanalyze-silences",
+            json={"silenceThreshold": 0.1},
+        )
+        assert bad.status_code == 422
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+
+
 def test_render_project_raises_when_all_content_is_cut(tmp_path: Path) -> None:
     edl = ProjectEDL(
         projectId="all_cut",

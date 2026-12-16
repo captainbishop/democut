@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from ..models import ExportPreset, ProjectEDL, TranscriptWord
-from .analyzer import compute_kept_ranges
+from .analyzer import PlaybackSpan, compute_playback_spans
 from .autozoom import evaluate_camera
 from .ffmpeg_utils import resolve_ffmpeg
 
@@ -407,24 +407,34 @@ class _CaptionRenderer:
 def _splice_audio(
     ffmpeg: str,
     source_video: Path,
-    kept_ranges: list[tuple[float, float]],
+    spans: list[PlaybackSpan],
     output_audio: Path,
     sample_rate: int = 48000,
     bitrate: str = "192k",
 ) -> None:
-    """Trim kept ranges, join with 15ms acrossfade (or concat), loudnorm to m4a."""
-    segment_count = len(kept_ranges)
+    """Trim normal spans, synthesize muted spans, join with 15ms acrossfade, loudnorm."""
+    segment_count = len(spans)
     parts: list[str] = []
-    for index, (start, end) in enumerate(kept_ranges):
-        parts.append(
-            f"[0:a]atrim=start={start:.6f}:end={end:.6f},"
-            f"asetpts=PTS-STARTPTS,"
-            f"aformat=sample_fmts=fltp:sample_rates={sample_rate}:channel_layouts=stereo[a{index}]"
-        )
+    durations: list[float] = []
+    for index, span in enumerate(spans):
+        out_dur = max(0.0, (span.end - span.start) / max(1e-6, span.speed))
+        durations.append(out_dur)
+        if span.muted:
+            parts.append(
+                f"anullsrc=channel_layout=stereo:sample_rate={sample_rate},"
+                f"atrim=duration={out_dur:.4f},asetpts=PTS-STARTPTS,"
+                f"aformat=sample_fmts=fltp:sample_rates={sample_rate}:channel_layouts=stereo[a{index}]"
+            )
+        else:
+            parts.append(
+                f"[0:a]atrim=start={span.start:.6f}:end={span.end:.6f},"
+                f"asetpts=PTS-STARTPTS,"
+                f"aformat=sample_fmts=fltp:sample_rates={sample_rate}:channel_layouts=stereo[a{index}]"
+            )
 
     if segment_count == 1:
         current = "a0"
-    elif any((end - start) < 0.04 for start, end in kept_ranges):
+    elif any(duration < 0.04 for duration in durations):
         joined = "".join(f"[a{index}]" for index in range(segment_count))
         parts.append(f"{joined}concat=n={segment_count}:v=0:a=1[joined]")
         current = "joined"
@@ -478,8 +488,13 @@ def render_project(
     preset_key = preset if preset in _PRESET_SPECS else "studio-1080p"
     spec = _PRESET_SPECS[preset_key]
 
-    kept_ranges = compute_kept_ranges(edl.source.duration, edl.cuts)
-    if not kept_ranges:
+    spans = compute_playback_spans(
+        edl.source.duration,
+        edl.cuts,
+        edl.style.silenceMode,
+        edl.style.silenceSpeed,
+    )
+    if not spans:
         raise ValueError(
             "All content is cut; restore at least one segment before exporting."
         )
@@ -538,7 +553,7 @@ def render_project(
             _splice_audio(
                 ffmpeg,
                 source_video,
-                kept_ranges,
+                spans,
                 temp_audio,
                 sample_rate=spec.audio_sample_rate,
                 bitrate=spec.audio_bitrate,
@@ -552,8 +567,8 @@ def render_project(
         total_src_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
 
         segment_counts = [
-            max(1, int(math.ceil((end - start) * fps - 1e-6)))
-            for start, end in kept_ranges
+            max(1, int(round(((span.end - span.start) / span.speed) * fps)))
+            for span in spans
         ]
         total_output_frames = sum(segment_counts)
         written = 0
@@ -650,11 +665,14 @@ def render_project(
             return frame
 
         pipe_broken = False
-        for (seg_start, _seg_end), frame_count in zip(kept_ranges, segment_counts):
+        for span, frame_count in zip(spans, segment_counts):
             if pipe_broken:
                 break
             for frame_in_seg in range(frame_count):
-                src_t = seg_start + frame_in_seg / float(fps)
+                src_t = min(
+                    span.end - 1e-4,
+                    span.start + (frame_in_seg / float(fps)) * span.speed,
+                )
                 src_index = int(round(src_t * src_fps))
                 frame = read_source_frame(src_index)
 
@@ -696,7 +714,7 @@ def render_project(
                         np.clip(blended, 0.0, 255.0).round().astype(np.uint8)
                     )
 
-                if caption_renderer is not None:
+                if caption_renderer is not None and not span.muted:
                     caption_renderer.apply(canvas, src_t)
 
                 try:

@@ -4,10 +4,16 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from app.models import CutSegment, TranscriptWord
 from app.services import transcribe as transcribe_module
-from app.services.analyzer import analyze_transcript, compute_kept_ranges
+from app.services.analyzer import (
+    analyze_transcript,
+    compute_kept_ranges,
+    compute_playback_spans,
+    rebuild_silence_cuts,
+)
 from app.services.transcribe import transcribe_audio
 
 
@@ -310,6 +316,133 @@ def test_compute_kept_ranges_filters_micro_segments() -> None:
 def test_compute_kept_ranges_non_positive_duration() -> None:
     assert compute_kept_ranges(0.0, []) == []
     assert compute_kept_ranges(-3.0, []) == []
+
+
+# ---------------------------------------------------------------------------
+# compute_playback_spans
+# ---------------------------------------------------------------------------
+
+
+def test_compute_playback_spans_cut_mode_matches_kept_ranges() -> None:
+    cuts = [
+        _cut(0.0, 1.0, reason="silence"),
+        _cut(2.0, 3.0, reason="filler"),
+    ]
+    spans = compute_playback_spans(5.0, cuts, silence_mode="cut", silence_speed=2.5)
+    assert [(s.start, s.end, s.speed, s.muted) for s in spans] == [
+        (1.0, 2.0, 1.0, False),
+        (3.0, 5.0, 1.0, False),
+    ]
+    assert [(s.start, s.end) for s in spans] == compute_kept_ranges(5.0, cuts)
+
+
+def test_compute_playback_spans_speedup_keeps_silence_muted() -> None:
+    cuts = [
+        _cut(1.0, 2.0, reason="silence"),
+        _cut(3.0, 4.0, reason="filler"),
+    ]
+    spans = compute_playback_spans(5.0, cuts, silence_mode="speedup", silence_speed=2.5)
+    assert [(s.start, s.end, s.speed, s.muted) for s in spans] == [
+        (0.0, 1.0, 1.0, False),
+        (1.0, 2.0, 2.5, True),
+        (2.0, 3.0, 1.0, False),
+        (4.0, 5.0, 1.0, False),
+    ]
+
+
+def test_compute_playback_spans_hard_cut_overrides_overlapping_silence() -> None:
+    cuts = [
+        _cut(2.0, 6.0, reason="silence"),
+        _cut(4.0, 8.0, reason="retake"),
+    ]
+    spans = compute_playback_spans(10.0, cuts, silence_mode="speedup", silence_speed=2.0)
+    # [4, 8] is hard-cut; only the [2, 4] silence portion survives as muted speedup.
+    assert [(s.start, s.end, s.speed, s.muted) for s in spans] == [
+        (0.0, 2.0, 1.0, False),
+        (2.0, 4.0, 2.0, True),
+        (8.0, 10.0, 1.0, False),
+    ]
+
+
+def test_compute_playback_spans_duration_math() -> None:
+    duration = 10.0
+    cuts = [
+        _cut(2.0, 4.0, reason="silence"),
+        _cut(6.0, 7.0, reason="filler"),
+    ]
+    cut_spans = compute_playback_spans(
+        duration, cuts, silence_mode="cut", silence_speed=2.5
+    )
+    speed_spans = compute_playback_spans(
+        duration, cuts, silence_mode="speedup", silence_speed=2.5
+    )
+
+    cut_duration = sum(s.end - s.start for s in cut_spans)
+    speed_duration = sum((s.end - s.start) / s.speed for s in speed_spans)
+    assert cut_duration == pytest.approx(7.0)
+    # 10s - 1s filler - 2s silence + 2s/2.5 = 7.8s
+    assert speed_duration == pytest.approx(7.8)
+    assert speed_duration < duration
+    assert speed_duration > cut_duration
+
+
+def test_compute_playback_spans_non_positive_duration() -> None:
+    assert compute_playback_spans(0.0, [], "speedup", 2.5) == []
+    assert compute_playback_spans(-1.0, [], "cut", 2.5) == []
+
+
+# ---------------------------------------------------------------------------
+# rebuild_silence_cuts
+# ---------------------------------------------------------------------------
+
+
+def test_rebuild_silence_cuts_only_replaces_silence_cuts() -> None:
+    words = _words(
+        [
+            ("Hello", 0.9, 1.3),
+            ("um", 1.35, 1.55),
+            ("world", 2.5, 2.9),
+        ]
+    )
+    existing = [
+        _cut(0.0, 0.5, reason="silence"),
+        _cut(1.35, 1.55, reason="filler"),
+        _cut(4.0, 5.0, reason="manual", enabled=False),
+    ]
+    synced, cuts = rebuild_silence_cuts(
+        words, 3.7, existing, silence_threshold=0.6
+    )
+
+    assert [w.text for w in synced] == ["Hello", "um", "world"]
+    non_silence = [c for c in cuts if c.reason != "silence"]
+    assert [(c.start, c.end, c.reason, c.enabled) for c in non_silence] == [
+        (1.35, 1.55, "filler", True),
+        (4.0, 5.0, "manual", False),
+    ]
+    silence = [c for c in cuts if c.reason == "silence"]
+    assert [(c.start, c.end) for c in silence] == [
+        (0.0, 0.82),
+        (1.63, 2.42),
+        (2.98, 3.7),
+    ]
+
+
+def test_rebuild_silence_cuts_respects_threshold() -> None:
+    words = _words(
+        [
+            ("Hello", 0.9, 1.3),
+            ("um", 1.35, 1.55),
+            ("world", 2.5, 2.9),
+        ]
+    )
+    _synced, cuts = rebuild_silence_cuts(
+        words, 3.7, [], silence_threshold=0.85
+    )
+    # Trailing gap is 0.8s < 0.85s, so it is no longer cut.
+    assert [(c.start, c.end) for c in cuts if c.reason == "silence"] == [
+        (0.0, 0.82),
+        (1.63, 2.42),
+    ]
 
 
 # ---------------------------------------------------------------------------
