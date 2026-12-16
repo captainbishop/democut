@@ -121,6 +121,23 @@ class ExportRequest(BaseModel):
     preset: ExportPreset = "studio-1080p"
 
 
+class CommandRequest(BaseModel):
+    instruction: str
+    useFireworks: bool = True
+
+
+class CommandAction(BaseModel):
+    tool: str
+    summary: str
+
+
+class CommandResponse(BaseModel):
+    edl: ProjectEDL
+    actions: list[CommandAction]
+    engine: Literal["fireworks", "local"]
+    message: str
+
+
 class ExportJobStatus(BaseModel):
     jobId: str
     projectId: str

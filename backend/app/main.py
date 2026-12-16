@@ -14,6 +14,9 @@ from pydantic import BaseModel, Field
 
 from .models import (
     ClickMarker,
+    CommandAction,
+    CommandRequest,
+    CommandResponse,
     ExportJobStatus,
     ExportPreset,
     ExportRequest,
@@ -28,6 +31,7 @@ from .services.analyzer import (
     rebuild_silence_cuts,
 )
 from .services.autozoom import detect_auto_zoom, merge_click_markers
+from .services.director_agent import run_director_command
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
     extract_mono_wav,
@@ -227,6 +231,34 @@ def reanalyze_silences(
         raise HTTPException(
             status_code=500, detail=f"Silence reanalysis failed: {exc}"
         ) from exc
+
+
+@app.post("/api/projects/{project_id}/command", response_model=CommandResponse)
+def run_command(project_id: str, request: CommandRequest) -> CommandResponse:
+    proj_dir = _project_dir(project_id)
+    edl = _load_edl(proj_dir)
+    new_edl, results, engine = run_director_command(
+        edl,
+        request.instruction,
+        use_fireworks=request.useFireworks,
+    )
+    actions = [
+        CommandAction(tool=result.tool, summary=result.summary)
+        for result in results
+    ]
+    if actions:
+        _save_edl(proj_dir, new_edl)
+    message = (
+        "; ".join(action.summary for action in actions)
+        if actions
+        else "No recognized commands in instruction; project unchanged."
+    )
+    return CommandResponse(
+        edl=new_edl,
+        actions=actions,
+        engine=engine,  # type: ignore[arg-type]
+        message=message,
+    )
 
 
 @app.get("/api/projects", response_model=list[ProjectSummary])
