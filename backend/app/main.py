@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import threading
 import uuid
@@ -12,7 +13,32 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .models import (
+
+def _load_dotenv() -> None:
+    """Populate os.environ from .env files (repo root, then backend/) without
+    overriding variables that are already set. Zero-dependency."""
+    app_dir = Path(__file__).resolve().parent
+    for candidate in (app_dir.parents[1] / ".env", app_dir.parent / ".env"):
+        if not candidate.is_file():
+            continue
+        try:
+            lines = candidate.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+
+
+_load_dotenv()
+
+from .models import (  # noqa: E402  (imports must follow .env loading)
     ClickMarker,
     CommandAction,
     CommandRequest,
@@ -101,6 +127,8 @@ def health() -> dict:
         "ffmpeg": ffmpeg_path,
         "ffprobe": resolve_ffprobe(),
         "ffmpegError": ffmpeg_error,
+        "fireworksConfigured": bool((os.environ.get("FIREWORKS_API_KEY") or "").strip()),
+        "nexusModel": os.environ.get("FIREWORKS_DIRECTOR_MODEL", "auto"),
     }
 
 
@@ -239,27 +267,29 @@ def reanalyze_silences(
 def run_command(project_id: str, request: CommandRequest) -> CommandResponse:
     proj_dir = _project_dir(project_id)
     edl = _load_edl(proj_dir)
-    new_edl, results, engine = run_director_command(
+    result = run_director_command(
         edl,
         request.instruction,
         use_fireworks=request.useFireworks,
     )
     actions = [
-        CommandAction(tool=result.tool, summary=result.summary)
-        for result in results
+        CommandAction(tool=action.tool, summary=action.summary)
+        for action in result.actions
     ]
     if actions:
-        _save_edl(proj_dir, new_edl)
+        _save_edl(proj_dir, result.edl)
     message = (
         "; ".join(action.summary for action in actions)
         if actions
         else "No recognized commands in instruction; project unchanged."
     )
     return CommandResponse(
-        edl=new_edl,
+        edl=result.edl,
         actions=actions,
-        engine=engine,  # type: ignore[arg-type]
+        engine=result.engine,
         message=message,
+        model=result.model,
+        latencyMs=result.latency_ms,
     )
 
 
@@ -370,6 +400,7 @@ def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
             request.title,
             request.backdrop,
             mode=request.mode,
+            use_fireworks=request.useFireworks,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

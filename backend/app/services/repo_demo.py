@@ -1551,6 +1551,7 @@ def create_repo_demo_project(
     title: str | None = None,
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo",
     mode: Literal["product", "technical"] = "product",
+    use_fireworks: bool = True,
 ) -> ProjectEDL:
     """Inspect a repository and generate a complete ready-to-edit demo project."""
     data_dir = Path(data_dir)
@@ -1580,6 +1581,7 @@ def create_repo_demo_project(
                 repo_url,
                 title,
                 backdrop,
+                use_fireworks=use_fireworks,
             )
         display_name = (title or "").strip() or snapshot.name
         narrations = _build_narrations(snapshot, display_name)

@@ -46,8 +46,19 @@ from .repo_demo import (
 )
 
 FIREWORKS_CHAT_URL = "https://api.fireworks.ai/inference/v1/chat/completions"
-FIREWORKS_PRODUCT_MODEL = "accounts/fireworks/models/deepseek-v3p1"
+DEFAULT_FIREWORKS_MODEL = "auto"
+FIREWORKS_PRODUCT_MODEL = (
+    os.environ.get("FIREWORKS_PRODUCT_MODEL") or DEFAULT_FIREWORKS_MODEL
+)
 FIREWORKS_TIMEOUT_SEC = 18.0
+
+
+def _nexus_providers_header(model: str) -> str | None:
+    """Resolve the x-nexus-providers value, keeping Nexus Auto open-weight."""
+    providers = os.environ.get("FIREWORKS_NEXUS_PROVIDERS")
+    if providers is not None:
+        return providers or None
+    return "fireworks" if model == DEFAULT_FIREWORKS_MODEL else None
 
 PRODUCT_CHAPTERS = (
     "The Problem",
@@ -871,12 +882,16 @@ def _fireworks_beats(brief: ProductBrief, api_key: str) -> list[ProductBeat] | N
         "max_tokens": 1200,
     }
     try:
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        nexus_providers = _nexus_providers_header(FIREWORKS_PRODUCT_MODEL)
+        if nexus_providers:
+            headers["x-nexus-providers"] = nexus_providers
         response = httpx.post(
             FIREWORKS_CHAT_URL,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
+            headers=headers,
             json=payload,
             timeout=FIREWORKS_TIMEOUT_SEC,
         )
@@ -892,12 +907,14 @@ def _fireworks_beats(brief: ProductBrief, api_key: str) -> list[ProductBeat] | N
 
 
 def _plan_product_script(
-    brief: ProductBrief, fireworks_api_key: str | None = None
+    brief: ProductBrief,
+    fireworks_api_key: str | None = None,
+    use_fireworks: bool = True,
 ) -> list[ProductBeat]:
     api_key = (
         fireworks_api_key or os.environ.get("FIREWORKS_API_KEY") or ""
     ).strip()
-    if api_key:
+    if use_fireworks and api_key:
         beats = _fireworks_beats(brief, api_key)
         if beats:
             return beats
@@ -1799,13 +1816,14 @@ def build_product_demo_project(
     source_input: str,
     title: str | None,
     backdrop: str,
+    use_fireworks: bool = True,
 ) -> ProjectEDL:
     proj_dir = Path(proj_dir)
     repo_root = Path(repo_root)
     brief = extract_product_brief(repo_root, snapshot, source_input)
     if title and title.strip():
         brief = replace(brief, display_name=title.strip())
-    beats = _plan_product_script(brief)
+    beats = _plan_product_script(brief, use_fireworks=use_fireworks)
 
     scene_wavs: list[Path] = []
     durations: list[float] = []

@@ -126,6 +126,7 @@ class RepoDemoRequest(BaseModel):
     title: Optional[str] = None
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
     mode: Literal["product", "technical"] = "product"
+    useFireworks: bool = True
 
 
 class CommandRequest(BaseModel):
@@ -143,6 +144,8 @@ class CommandResponse(BaseModel):
     actions: list[CommandAction]
     engine: Literal["fireworks", "local"]
     message: str
+    model: Optional[str] = None
+    latencyMs: Optional[int] = None
 
 
 class ExportJobStatus(BaseModel):

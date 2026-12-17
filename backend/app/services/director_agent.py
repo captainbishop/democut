@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Any
+import time
+from typing import Any, Literal, NamedTuple
 
 import httpx
 
@@ -13,8 +14,21 @@ from .director_tools import TOOL_SCHEMAS, ToolActionResult, execute_tool_calls
 logger = logging.getLogger(__name__)
 
 FIREWORKS_CHAT_URL = "https://api.fireworks.ai/inference/v1/chat/completions"
-FIREWORKS_DIRECTOR_MODEL = "accounts/fireworks/models/deepseek-v3p1"
+DEFAULT_FIREWORKS_MODEL = "auto"
+FIREWORKS_DIRECTOR_MODEL = (
+    os.environ.get("FIREWORKS_DIRECTOR_MODEL") or DEFAULT_FIREWORKS_MODEL
+)
 FIREWORKS_TIMEOUT_SEC = 60.0
+
+
+class DirectorResult(NamedTuple):
+    """Outcome of a director command plus Fireworks Nexus Auto telemetry."""
+
+    edl: ProjectEDL
+    actions: list[ToolActionResult]
+    engine: Literal["fireworks", "local"]
+    model: str | None
+    latency_ms: int | None
 
 _QUOTED_SPANS = (
     re.compile(r'"[^"]*"'),
@@ -48,6 +62,31 @@ _CHAPTER_ADD_BARE_TITLE = re.compile(
 )
 _CHAPTER_REMOVE = re.compile(
     r"\b(?:remove|delete|drop)\s+(?:the\s+)?(last\s+)?chapters?\b(?:\s+(.*))?$",
+    re.I,
+)
+_AUTO_CHAPTERS = re.compile(
+    r"\bauto[\s-]?(?:chapters?|chapter\s+markers?|chapterize)\b"
+    r"|\bauto[\s-]?(?:generate|create|add|build)\b.*\b(?:chapters?|chapter\s+markers?)\b"
+    r"|\b(?:generate|create|make|build)\s+(?:all\s+)?(?:the\s+)?(?:ai\s+|smart\s+|auto\s+)?"
+    r"(?:(?:up\s+to|max(?:imum)?(?:\s+of)?)\s+)?(?:\d+\s+)?(?:chapters?|chapter\s+markers?)\b"
+    r"|\badd\s+(?:all\s+)?(?:the\s+)?(?:ai\s+|smart\s+|auto\s+)?(?:chapters|chapter\s+markers)\b"
+    r"|\b(?:chapters?|chapter\s+markers?)\s+automatically\b"
+    r"|\bchapterize\b",
+    re.I,
+)
+_CHAPTER_COUNT = re.compile(
+    r"\b(\d+)\s+(?:auto[\s-]?|smart\s+|ai\s+)?(?:chapters?|chapter\s+markers?)\b"
+    r"|\bmax(?:imum)?(?:\s+of)?\s+(\d+)\b",
+    re.I,
+)
+_POLISH_DEMO = re.compile(
+    r"\bdemo[\s-]?polish\b"
+    r"|\bone[\s-]?click\s+polish\b"
+    r"|\bpolish\s+(?:the\s+|this\s+|my\s+)?(?:demo|video|edit|project)\b"
+    r"|\bpolish\s+for\s+(?:a\s+|the\s+)?demo\b"
+    r"|\bdemo[\s-]?ready\b"
+    r"|\bauto[\s-]?polish\b"
+    r"|\bpolish\s+it\b",
     re.I,
 )
 
@@ -308,10 +347,28 @@ def _chapter_remove(clause: str) -> dict[str, Any] | None:
     return {"name": "remove_chapter", "arguments": {"query_or_index": cleaned}}
 
 
+def _chapter_count(clause: str) -> int | None:
+    match = _CHAPTER_COUNT.search(clause)
+    if not match:
+        return None
+    raw = match.group(1) or match.group(2)
+    if not raw:
+        return None
+    return int(_clamp(int(raw), 2, 8))
+
+
 def _parse_clause(clause: str) -> dict[str, Any] | None:
     lowered = clause.lower()
     scrubbed = _scrub_quotes(clause)
     scrubbed_lower = scrubbed.lower()
+
+    # --- One-click demo polish -------------------------------------------
+    if _POLISH_DEMO.search(scrubbed):
+        polish_args: dict[str, Any] = {}
+        count = _chapter_count(scrubbed)
+        if count is not None:
+            polish_args["maxChapters"] = count
+        return {"name": "polish_demo", "arguments": polish_args}
 
     # --- Chapters ---------------------------------------------------------
     call = _chapter_remove(clause)
@@ -320,6 +377,12 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
     call = _chapter_add(clause)
     if call is not None:
         return call
+    if _AUTO_CHAPTERS.search(scrubbed):
+        chapter_args: dict[str, Any] = {}
+        count = _chapter_count(scrubbed)
+        if count is not None:
+            chapter_args["maxChapters"] = count
+        return {"name": "auto_chapters", "arguments": chapter_args}
 
     # --- Zooms ------------------------------------------------------------
     if _ZOOM_CLEAR.search(scrubbed):
@@ -485,6 +548,37 @@ def parse_local_commands(
     return calls
 
 
+def _transcript_excerpt(
+    edl: ProjectEDL, max_words: int = 60, max_chars: int = 900
+) -> str:
+    """Compact source-time:word transcript excerpt for semantic chapter titles."""
+    enabled_cuts = [cut for cut in edl.cuts if cut.enabled]
+
+    def _is_cut(word: Any) -> bool:
+        if word.cut:
+            return True
+        midpoint = (word.start + word.end) / 2.0
+        return any(cut.start <= midpoint <= cut.end for cut in enabled_cuts)
+
+    words = [
+        w for w in sorted(edl.words, key=lambda w: w.start) if not _is_cut(w)
+    ]
+    if not words:
+        return "No transcript words available."
+    parts: list[str] = []
+    total = 0
+    for word in words[:max_words]:
+        text = " ".join(word.text.split())
+        if not text:
+            continue
+        piece = f"{word.start:.1f}s:{text}"
+        if total + len(piece) + 1 > max_chars:
+            break
+        parts.append(piece)
+        total += len(piece) + 1
+    return " ".join(parts) if parts else "No transcript words available."
+
+
 def _system_prompt(edl: ProjectEDL) -> str:
     style = edl.style
     return (
@@ -501,13 +595,29 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"captions.position={style.captions.position}, "
         f"silenceMode={style.silenceMode}, silenceSpeed={style.silenceSpeed}, "
         f"silenceThreshold={style.silenceThreshold}, "
-        f"targetDurationSec={style.targetDurationSec}."
+        f"targetDurationSec={style.targetDurationSec}.\n"
+        f"Transcript excerpt (source time:word): {_transcript_excerpt(edl)}\n"
+        "For auto_chapters, prefer passing chapters=[{time, title}] with concise "
+        "2-4 word Title-Case titles grounded in the transcript; otherwise pass "
+        "maxChapters (2-8) to let the deterministic segmenter pick well-spaced "
+        "anchors. Use polish_demo for one-click demo polish (tighten pacing, "
+        "clean studio framing, captions, and auto chapters)."
     )
+
+
+def _nexus_providers_header(model: str) -> str | None:
+    """Resolve the x-nexus-providers value, keeping Nexus Auto open-weight."""
+    providers = os.environ.get("FIREWORKS_NEXUS_PROVIDERS")
+    if providers is not None:
+        return providers or None
+    return "fireworks" if model == DEFAULT_FIREWORKS_MODEL else None
 
 
 def _fireworks_tool_calls(
     edl: ProjectEDL, instruction: str, api_key: str
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Call Fireworks, returning (tool_calls, telemetry) with served model
+    and measured latency."""
     payload = {
         "model": FIREWORKS_DIRECTOR_MODEL,
         "messages": [
@@ -518,23 +628,32 @@ def _fireworks_tool_calls(
         "tool_choice": "auto",
         "temperature": 0,
     }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    nexus_providers = _nexus_providers_header(FIREWORKS_DIRECTOR_MODEL)
+    if nexus_providers:
+        headers["x-nexus-providers"] = nexus_providers
+    started = time.perf_counter()
     response = httpx.post(
         FIREWORKS_CHAT_URL,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
+        headers=headers,
         json=payload,
         timeout=FIREWORKS_TIMEOUT_SEC,
     )
+    latency_ms = int(round((time.perf_counter() - started) * 1000))
     response.raise_for_status()
     data = response.json()
     choices = data.get("choices") or []
-    if not choices:
-        return []
-    message = choices[0].get("message") or {}
+    message = choices[0].get("message") or {} if choices else {}
     tool_calls = message.get("tool_calls") or []
-    return [call for call in tool_calls if isinstance(call, dict)]
+    calls = [call for call in tool_calls if isinstance(call, dict)]
+    telemetry = {
+        "model": str(data.get("model") or FIREWORKS_DIRECTOR_MODEL),
+        "latency_ms": latency_ms,
+    }
+    return calls, telemetry
 
 
 def run_director_command(
@@ -542,11 +661,12 @@ def run_director_command(
     instruction: str,
     use_fireworks: bool = True,
     fireworks_api_key: str | None = None,
-) -> tuple[ProjectEDL, list[ToolActionResult], str]:
-    """Run a natural-language director command, returning (edl, actions, engine)."""
+) -> DirectorResult:
+    """Run a natural-language director command, returning (edl, actions,
+    engine, model, latency_ms)."""
     text = (instruction or "").strip()
     if not text:
-        return edl, [], "local"
+        return DirectorResult(edl, [], "local", None, None)
 
     if use_fireworks:
         api_key = (
@@ -554,10 +674,16 @@ def run_director_command(
         ).strip()
         if api_key:
             try:
-                calls = _fireworks_tool_calls(edl, text, api_key)
+                calls, telemetry = _fireworks_tool_calls(edl, text, api_key)
                 if calls:
                     new_edl, actions = execute_tool_calls(edl, calls)
-                    return new_edl, actions, "fireworks"
+                    return DirectorResult(
+                        new_edl,
+                        actions,
+                        "fireworks",
+                        telemetry["model"],
+                        telemetry["latency_ms"],
+                    )
             except Exception as exc:
                 logger.warning(
                     "Fireworks director command failed (%s); falling back to local parser",
@@ -568,6 +694,8 @@ def run_director_command(
                 "Fireworks requested without an API key; using local parser"
             )
 
+    started = time.perf_counter()
     calls = parse_local_commands(edl, text)
     new_edl, actions = execute_tool_calls(edl, calls)
-    return new_edl, actions, "local"
+    latency_ms = int(round((time.perf_counter() - started) * 1000))
+    return DirectorResult(new_edl, actions, "local", None, latency_ms)

@@ -257,12 +257,14 @@ def test_unrecognized_prompt_is_noop() -> None:
     calls = parse_local_commands(edl, "make it pop with extra sparkle")
     assert calls == []
 
-    new_edl, actions, engine = run_director_command(
+    result = run_director_command(
         edl, "make it pop with extra sparkle", use_fireworks=False
     )
-    assert engine == "local"
-    assert actions == []
-    assert new_edl.model_dump() == edl.model_dump()
+    assert result.engine == "local"
+    assert result.actions == []
+    assert result.edl.model_dump() == edl.model_dump()
+    assert result.model is None
+    assert isinstance(result.latency_ms, int)
 
 
 def test_fireworks_fallback_to_local(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -272,15 +274,132 @@ def test_fireworks_fallback_to_local(monkeypatch: pytest.MonkeyPatch) -> None:
         raise RuntimeError("network down")
 
     monkeypatch.setattr(director_agent.httpx, "post", _boom)
-    new_edl, actions, engine = run_director_command(
+    result = run_director_command(
         edl,
         "set backdrop to clean dark",
         use_fireworks=True,
         fireworks_api_key="test-key",
     )
-    assert engine == "local"
-    assert [a.tool for a in actions] == ["set_backdrop"]
-    assert new_edl.style.backdrop == "clean-dark"
+    assert result.engine == "local"
+    assert [a.tool for a in result.actions] == ["set_backdrop"]
+    assert result.edl.style.backdrop == "clean-dark"
+    assert result.model is None
+    assert isinstance(result.latency_ms, int)
+
+
+class _FakeFireworksResponse:
+    def __init__(self, data: dict):
+        self._data = data
+
+    def raise_for_status(self) -> None:
+        pass
+
+    def json(self) -> dict:
+        return self._data
+
+
+def test_fireworks_nexus_auto_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    edl = _sample_edl()
+    monkeypatch.setattr(director_agent, "FIREWORKS_DIRECTOR_MODEL", "auto")
+    monkeypatch.delenv("FIREWORKS_NEXUS_PROVIDERS", raising=False)
+    captured: dict = {}
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        captured.update({"url": url, "headers": headers, "payload": json})
+        return _FakeFireworksResponse(
+            {
+                "model": "accounts/fireworks/models/deepseek-v3p1",
+                "choices": [
+                    {
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "name": "set_backdrop",
+                                        "arguments": '{"backdrop": "clean-dark"}',
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(director_agent.httpx, "post", _fake_post)
+    result = run_director_command(
+        edl,
+        "set backdrop to clean dark",
+        use_fireworks=True,
+        fireworks_api_key="test-key",
+    )
+
+    assert result.engine == "fireworks"
+    assert result.actions and result.actions[0].tool == "set_backdrop"
+    assert result.edl.style.backdrop == "clean-dark"
+    assert result.model == "accounts/fireworks/models/deepseek-v3p1"
+    assert isinstance(result.latency_ms, int)
+    assert result.latency_ms >= 0
+
+    assert captured["url"] == director_agent.FIREWORKS_CHAT_URL
+    assert captured["payload"]["model"] == "auto"
+    assert captured["headers"]["x-nexus-providers"] == "fireworks"
+
+
+def test_command_endpoint_reports_nexus_auto_telemetry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_id = f"cmd{uuid.uuid4().hex[:8]}"
+    proj_dir = DATA_DIR / project_id
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    edl = _sample_edl(project_id)
+    (proj_dir / "edl.json").write_text(edl.model_dump_json(indent=2), encoding="utf-8")
+
+    monkeypatch.setenv("FIREWORKS_API_KEY", "test-key")
+    monkeypatch.setattr(director_agent, "FIREWORKS_DIRECTOR_MODEL", "auto")
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        return _FakeFireworksResponse(
+            {
+                "model": "accounts/fireworks/models/qwen3-30b-a3b",
+                "choices": [
+                    {
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "name": "set_backdrop",
+                                        "arguments": '{"backdrop": "emerald-dusk"}',
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(director_agent.httpx, "post", _fake_post)
+
+    client = TestClient(app)
+    try:
+        resp = client.post(
+            f"/api/projects/{project_id}/command",
+            json={
+                "instruction": "set backdrop to emerald dusk",
+                "useFireworks": True,
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["engine"] == "fireworks"
+        assert body["model"] == "accounts/fireworks/models/qwen3-30b-a3b"
+        assert isinstance(body["latencyMs"], int)
+        assert body["latencyMs"] >= 0
+        assert [a["tool"] for a in body["actions"]] == ["set_backdrop"]
+        assert body["edl"]["style"]["backdrop"] == "emerald-dusk"
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
 
 
 def test_command_endpoint_saves_edl() -> None:
@@ -328,3 +447,147 @@ def test_command_endpoint_saves_edl() -> None:
         assert after == saved
     finally:
         shutil.rmtree(proj_dir, ignore_errors=True)
+
+
+def test_director_exposes_eighteen_tools() -> None:
+    from app.services.director_tools import TOOL_FUNCS, TOOL_SCHEMAS
+
+    names = [schema["function"]["name"] for schema in TOOL_SCHEMAS]
+    assert len(names) == 18
+    assert {"auto_chapters", "polish_demo"} <= set(names)
+    assert set(names) == set(TOOL_FUNCS)
+
+
+@pytest.mark.parametrize(
+    "instruction",
+    [
+        "auto chapters",
+        "auto-generate chapters",
+        "generate chapters",
+        "create chapter markers",
+        "add chapters automatically",
+        "chapterize this video",
+    ],
+)
+def test_auto_chapter_phrasings(instruction: str) -> None:
+    edl = _sample_edl()
+    calls = parse_local_commands(edl, instruction)
+    assert len(calls) == 1, f"expected 1 call for {instruction!r}, got {calls}"
+    assert calls[0]["name"] == "auto_chapters"
+
+    new_edl, actions = execute_tool_calls(edl, calls)
+    assert [action.tool for action in actions] == ["auto_chapters"]
+    assert new_edl.chapters
+    assert all(chapter.id.startswith("ch_auto_") for chapter in new_edl.chapters)
+    assert all(
+        chapter.durationSec == 2.4 and chapter.enabled for chapter in new_edl.chapters
+    )
+    assert [c.time for c in new_edl.chapters] == sorted(c.time for c in new_edl.chapters)
+
+
+def test_auto_chapters_from_transcript() -> None:
+    edl = _sample_edl()
+    calls = parse_local_commands(edl, "auto-generate chapters")
+    assert calls == [{"name": "auto_chapters", "arguments": {}}]
+
+    new_edl, actions = execute_tool_calls(edl, calls)
+    assert actions[0].tool == "auto_chapters"
+    assert actions[0].args["source"] == "transcript"
+    # Sample transcript has 3 pause-separated non-cut utterances.
+    assert len(new_edl.chapters) == 3
+    assert new_edl.chapters[0].time == 0.9
+    assert new_edl.chapters[0].title == "Hello World"
+    assert new_edl.chapters[1].title == "You Know"
+    assert new_edl.chapters[2].title == "Click Build Ship"
+    assert all(
+        2 <= len(chapter.title.split()) <= 4 for chapter in new_edl.chapters
+    )
+
+
+def test_auto_chapters_explicit_and_clamped() -> None:
+    edl = _sample_edl()
+    new_edl, actions = execute_tool_calls(
+        edl,
+        [
+            {
+                "name": "auto_chapters",
+                "arguments": {
+                    "maxChapters": 99,
+                    "chapters": [
+                        {"time": 12.0, "title": "Ship Faster"},
+                        {"time": 1.5, "title": "  Live   Demo  "},
+                        {"time": 99.0, "title": "Outro"},
+                    ],
+                },
+            }
+        ],
+    )
+    assert actions[0].tool == "auto_chapters"
+    assert actions[0].args["maxChapters"] == 8
+    assert actions[0].args["source"] == "explicit"
+    assert [chapter.title for chapter in new_edl.chapters] == [
+        "Live Demo",
+        "Ship Faster",
+        "Outro",
+    ]
+    assert [chapter.time for chapter in new_edl.chapters] == [1.5, 12.0, 20.0]
+    assert [chapter.id for chapter in new_edl.chapters] == [
+        "ch_auto_0",
+        "ch_auto_1",
+        "ch_auto_2",
+    ]
+
+
+def test_auto_chapters_empty_transcript_beats() -> None:
+    edl = _sample_edl()
+    edl.words = []
+    new_edl, actions = execute_tool_calls(
+        edl, [{"name": "auto_chapters", "arguments": {"maxChapters": 4}}]
+    )
+    assert actions[0].args["source"] == "beats"
+    assert [chapter.time for chapter in new_edl.chapters] == [0.0, 5.0, 10.0, 15.0]
+    assert [chapter.title for chapter in new_edl.chapters] == [
+        "Chapter 1",
+        "Chapter 2",
+        "Chapter 3",
+        "Chapter 4",
+    ]
+
+
+@pytest.mark.parametrize(
+    "instruction",
+    [
+        "polish demo",
+        "polish this demo",
+        "one-click demo polish",
+        "demo polish",
+        "make it demo-ready",
+        "polish for demo",
+    ],
+)
+def test_polish_demo_phrasings(instruction: str) -> None:
+    edl = _sample_edl()
+    calls = parse_local_commands(edl, instruction)
+    assert len(calls) == 1, f"expected 1 call for {instruction!r}, got {calls}"
+    assert calls[0]["name"] == "polish_demo"
+
+    new_edl, actions = execute_tool_calls(edl, calls)
+    assert [action.tool for action in actions] == ["polish_demo"]
+    assert new_edl.style.backdrop == "clean-dark"
+    assert new_edl.style.aspectRatio == "16:9"
+    assert new_edl.style.captions.enabled is True
+    assert new_edl.style.captions.position == "bottom"
+    assert new_edl.style.silenceMode == "cut"
+    assert new_edl.style.silenceThreshold <= 0.4
+    assert all(cut.enabled for cut in new_edl.cuts)
+    assert new_edl.chapters
+    assert all(chapter.id.startswith("ch_auto_") for chapter in new_edl.chapters)
+
+
+def test_system_prompt_includes_transcript_excerpt() -> None:
+    edl = _sample_edl()
+    prompt = director_agent._system_prompt(edl)
+    assert "Transcript excerpt" in prompt
+    assert "0.9s:hello" in prompt
+    assert "auto_chapters" in prompt
+    assert "polish_demo" in prompt

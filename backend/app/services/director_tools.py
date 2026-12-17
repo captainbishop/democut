@@ -14,6 +14,16 @@ CAPTION_POSITIONS = ("bottom", "top")
 PAUSE_MODES = ("cut", "speedup")
 
 _NON_WORD_RE = re.compile(r"[^\w']+")
+_SENTENCE_END_RE = re.compile(r"[.!?][\"')\]]*$")
+
+_CHAPTER_STOP_WORDS = frozenset(
+    {
+        "a", "an", "and", "are", "as", "at", "be", "by", "for", "from",
+        "here", "i", "in", "is", "it", "just", "let", "let's", "like",
+        "now", "of", "ok", "okay", "on", "or", "right", "so", "that",
+        "the", "then", "this", "to", "uh", "um", "we", "well", "with",
+    }
+)
 
 
 @dataclass
@@ -511,6 +521,222 @@ def remove_chapter(
     )
 
 
+def _clean_token(text: str) -> str:
+    return _NON_WORD_RE.sub("", text.replace("’", "'")).strip("'")
+
+
+def _build_utterances(words: list[TranscriptWord]) -> list[list[TranscriptWord]]:
+    """Group non-cut words into utterances split by pauses and long sentences."""
+    utterances: list[list[TranscriptWord]] = []
+    current: list[TranscriptWord] = []
+    for word in words:
+        if not current:
+            current = [word]
+            continue
+        prev = current[-1]
+        pause = word.start - prev.end
+        sentence_break = bool(_SENTENCE_END_RE.search(prev.text)) and len(current) >= 8
+        if pause >= 0.7 or sentence_break:
+            utterances.append(current)
+            current = [word]
+        else:
+            current.append(word)
+    if current:
+        utterances.append(current)
+    return utterances
+
+
+def _chapter_title(
+    utterances: list[list[TranscriptWord]], anchor: int, index: int
+) -> str:
+    """Derive a concise 2-4 word Title-Case title from opening content words."""
+    content: list[str] = []
+    for utterance in utterances[anchor:]:
+        for word in utterance:
+            token = _clean_token(word.text)
+            if not token or token.lower() in _CHAPTER_STOP_WORDS:
+                continue
+            content.append(token[:1].upper() + token[1:])
+            if len(content) >= 4:
+                break
+        if len(content) >= 2:
+            break
+    if not content:
+        return f"Chapter {index + 1}"
+    if len(content) == 1:
+        return f"{content[0]} Demo"
+    return " ".join(content)
+
+
+def _build_auto_chapters(
+    pairs: list[tuple[float, str]], duration: float
+) -> list[ChapterMarker]:
+    return [
+        ChapterMarker(
+            id=f"ch_auto_{index}",
+            time=round(_clamp(float(time), 0.0, duration), 3),
+            title=title[:60],
+            durationSec=2.4,
+            enabled=True,
+        )
+        for index, (time, title) in enumerate(sorted(pairs, key=lambda p: p[0]))
+    ]
+
+
+def _normalize_explicit_chapters(
+    chapters: Any, max_chapters: int, duration: float
+) -> list[tuple[float, str]]:
+    if not isinstance(chapters, list):
+        return []
+    raw_pairs: list[tuple[float, str]] = []
+    for item in chapters:
+        if isinstance(item, dict):
+            raw_time = item.get("time", item.get("t", item.get("start")))
+            raw_title = item.get("title", item.get("label", ""))
+        else:
+            raw_time = getattr(item, "time", None)
+            raw_title = getattr(item, "title", "")
+        if raw_time is None:
+            continue
+        try:
+            time = round(_clamp(float(raw_time), 0.0, duration), 3)
+        except (TypeError, ValueError):
+            continue
+        title = " ".join(str(raw_title).split())[:60]
+        if not title:
+            continue
+        raw_pairs.append((time, title))
+    raw_pairs.sort(key=lambda pair: pair[0])
+    pairs: list[tuple[float, str]] = []
+    for time, title in raw_pairs:
+        if pairs and abs(pairs[-1][0] - time) < 0.05:
+            continue
+        pairs.append((time, title))
+    return pairs[:max_chapters]
+
+
+def _word_is_cut(word: TranscriptWord, enabled_cuts: list[CutSegment]) -> bool:
+    if word.cut:
+        return True
+    midpoint = (word.start + word.end) / 2.0
+    return any(cut.start <= midpoint <= cut.end for cut in enabled_cuts)
+
+
+def _deterministic_chapters(
+    edl: ProjectEDL, max_chapters: int
+) -> tuple[list[tuple[float, str]], str]:
+    duration = max(0.0, float(edl.source.duration))
+    enabled_cuts = [cut for cut in edl.cuts if cut.enabled]
+    words = [
+        word
+        for word in sorted(edl.words, key=lambda w: w.start)
+        if not _word_is_cut(word, enabled_cuts) and _clean_token(word.text)
+    ]
+    utterances = _build_utterances(words)
+    if len(utterances) < 2 or duration <= 0:
+        if duration <= 0:
+            return [], "beats"
+        return (
+            [
+                (
+                    round(_clamp(duration * idx / max_chapters, 0.0, duration), 3),
+                    f"Chapter {idx + 1}",
+                )
+                for idx in range(max_chapters)
+            ],
+            "beats",
+        )
+
+    count = min(max_chapters, len(utterances))
+    if count <= 1:
+        anchors = [0]
+    else:
+        anchors = sorted(
+            {round(k * (len(utterances) - 1) / (count - 1)) for k in range(count)}
+        )
+    pairs: list[tuple[float, str]] = []
+    seen_times: set[float] = set()
+    for chapter_index, anchor in enumerate(anchors):
+        time = round(_clamp(utterances[anchor][0].start, 0.0, duration), 3)
+        if time in seen_times:
+            continue
+        seen_times.add(time)
+        pairs.append((time, _chapter_title(utterances, anchor, chapter_index)))
+    return pairs, "transcript"
+
+
+def auto_chapters(
+    edl: ProjectEDL,
+    maxChapters: int = 5,
+    chapters: list[dict[str, Any]] | None = None,
+) -> tuple[ProjectEDL, ToolActionResult]:
+    new_edl = edl.model_copy(deep=True)
+    duration = max(0.0, float(new_edl.source.duration))
+    try:
+        requested = int(maxChapters)
+    except (TypeError, ValueError):
+        requested = 5
+    max_chapters = int(_clamp(requested, 2, 8))
+
+    source = "explicit"
+    pairs = _normalize_explicit_chapters(chapters, max_chapters, duration)
+    if not pairs:
+        pairs, source = _deterministic_chapters(new_edl, max_chapters)
+    new_edl.chapters = _build_auto_chapters(pairs, duration)
+    chapter_list = [
+        {"time": chapter.time, "title": chapter.title} for chapter in new_edl.chapters
+    ]
+    return new_edl, ToolActionResult(
+        tool="auto_chapters",
+        summary=f"Generated {len(new_edl.chapters)} auto chapter(s).",
+        args={
+            "maxChapters": max_chapters,
+            "count": len(new_edl.chapters),
+            "source": source,
+            "chapters": chapter_list,
+        },
+    )
+
+
+def polish_demo(
+    edl: ProjectEDL, maxChapters: int = 4
+) -> tuple[ProjectEDL, ToolActionResult]:
+    new_edl = edl.model_copy(deep=True)
+    style = new_edl.style
+    style.silenceMode = "cut"
+    style.silenceThreshold = round(min(style.silenceThreshold, 0.4), 2)
+    style.backdrop = "clean-dark"
+    style.aspectRatio = "16:9"
+    style.padding = 48
+    style.cornerRadius = 18
+    style.shadow = True
+    style.captions.enabled = True
+    style.captions.position = "bottom"
+    new_edl.cuts = [cut.model_copy(update={"enabled": True}) for cut in new_edl.cuts]
+    new_edl.words, new_edl.cuts = rebuild_silence_cuts(
+        new_edl.words,
+        new_edl.source.duration,
+        new_edl.cuts,
+        silence_threshold=style.silenceThreshold,
+    )
+    new_edl.words = _sync_words(new_edl.words, new_edl.cuts)
+    new_edl, _ = auto_chapters(new_edl, maxChapters=maxChapters)
+    chapter_count = len(new_edl.chapters)
+    return new_edl, ToolActionResult(
+        tool="polish_demo",
+        summary=(
+            "Polished demo: tightened pacing, clean-dark 16:9 framing, "
+            f"captions on, and {chapter_count} auto chapter(s)."
+        ),
+        args={
+            "backdrop": style.backdrop,
+            "aspectRatio": style.aspectRatio,
+            "silenceThreshold": style.silenceThreshold,
+            "chapters": chapter_count,
+        },
+    )
+
+
 def fit_to_duration(
     edl: ProjectEDL, targetSec: float
 ) -> tuple[ProjectEDL, ToolActionResult]:
@@ -579,6 +805,8 @@ TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
     "add_chapter": add_chapter,
     "remove_chapter": remove_chapter,
     "fit_to_duration": fit_to_duration,
+    "auto_chapters": auto_chapters,
+    "polish_demo": polish_demo,
 }
 
 
@@ -709,6 +937,44 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "Fit the edited video within a target duration in seconds.",
         {"targetSec": {"type": "number", "description": "Target duration in seconds."}},
         ["targetSec"],
+    ),
+    _schema(
+        "auto_chapters",
+        "Auto-generate clean semantic chapter markers from the transcript. "
+        "Pass explicit chapters with times and titles grounded in the transcript "
+        "for semantic titles, or omit chapters to let the deterministic segmenter "
+        "pick well-spaced anchors.",
+        {
+            "maxChapters": {
+                "type": "integer",
+                "description": "Maximum chapters to generate (2-8, default 5).",
+            },
+            "chapters": {
+                "type": "array",
+                "description": "Optional explicit chapters [{time, title}].",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "time": {"type": "number", "description": "Source time in seconds."},
+                        "title": {"type": "string", "description": "2-4 word chapter title."},
+                    },
+                    "required": ["time", "title"],
+                },
+            },
+        },
+        [],
+    ),
+    _schema(
+        "polish_demo",
+        "One-click demo polish: tighten pacing, apply clean studio framing and "
+        "captions, and auto-generate chapter markers.",
+        {
+            "maxChapters": {
+                "type": "integer",
+                "description": "Maximum auto chapters to generate (2-8, default 4).",
+            },
+        },
+        [],
     ),
 ]
 

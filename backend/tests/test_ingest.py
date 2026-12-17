@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -46,6 +47,25 @@ def test_health_endpoint() -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert body["ffmpeg"] is not None
+    assert isinstance(body["fireworksConfigured"], bool)
+    assert body["nexusModel"]
+
+
+def test_health_fireworks_config_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = TestClient(app)
+    monkeypatch.setenv("FIREWORKS_API_KEY", "test-key")
+    monkeypatch.setenv("FIREWORKS_DIRECTOR_MODEL", "accounts/fireworks/models/deepseek-v3p1")
+    configured = client.get("/api/health").json()
+    assert configured["fireworksConfigured"] is True
+    assert configured["nexusModel"] == "accounts/fireworks/models/deepseek-v3p1"
+
+    monkeypatch.delenv("FIREWORKS_API_KEY")
+    monkeypatch.delenv("FIREWORKS_DIRECTOR_MODEL")
+    plain = client.get("/api/health").json()
+    assert plain["fireworksConfigured"] is False
+    assert plain["nexusModel"] == "auto"
 
 
 def test_cfr_normalize_and_waveform(tmp_path: Path) -> None:
