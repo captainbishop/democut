@@ -16,7 +16,9 @@ import {
 } from "lucide-react";
 import {
   deleteProject,
+  listElevenLabsVoices,
   listProjects,
+  type ElevenLabsVoice,
   type HealthStatus,
   type ProjectSummary,
 } from "../api/client";
@@ -31,6 +33,10 @@ interface HomeViewProps {
   error: string | null;
   useFireworks: boolean;
   onToggleFireworks: (enabled: boolean) => void;
+  useElevenLabs: boolean;
+  onToggleElevenLabs: (enabled: boolean) => void;
+  elevenlabsVoiceId: string;
+  onChangeElevenLabsVoice: (voiceId: string) => void;
   onFileSelect: (file: File) => void;
   onOpenRecorder: () => void;
   onLoadSample: () => void;
@@ -76,6 +82,10 @@ export default function HomeView({
   error,
   useFireworks,
   onToggleFireworks,
+  useElevenLabs,
+  onToggleElevenLabs,
+  elevenlabsVoiceId,
+  onChangeElevenLabsVoice,
   onFileSelect,
   onOpenRecorder,
   onLoadSample,
@@ -88,7 +98,30 @@ export default function HomeView({
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [voices, setVoices] = useState<ElevenLabsVoice[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!health?.elevenlabsConfigured) return;
+    let cancelled = false;
+    listElevenLabsVoices()
+      .then((res) => {
+        if (cancelled) return;
+        setVoices(res.voices);
+        if (!elevenlabsVoiceId) {
+          const preferred =
+            res.voices.find((v) => v.category === "cloned")?.id ??
+            res.voices.find((v) => v.id === res.defaultVoiceId)?.id ??
+            res.voices[0]?.id ??
+            "";
+          if (preferred) onChangeElevenLabsVoice(preferred);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [health?.elevenlabsConfigured, settingsOpen, elevenlabsVoiceId, onChangeElevenLabsVoice]);
 
   const refreshProjects = useCallback(async () => {
     try {
@@ -165,6 +198,13 @@ export default function HomeView({
             </span>
           )}
 
+          {health?.elevenlabsConfigured && useElevenLabs && (
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium tracking-[0.04em] text-zinc-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+              ElevenLabs
+            </span>
+          )}
+
           <div className="relative">
             <button
               type="button"
@@ -182,7 +222,7 @@ export default function HomeView({
                   className="fixed inset-0 z-10"
                   onClick={() => setSettingsOpen(false)}
                 />
-                <div className="popover-in absolute right-0 top-[calc(100%+8px)] z-20 w-72 rounded-xl border border-zinc-800 bg-[#0c0c0f] p-3.5 shadow-xl shadow-black/60">
+                <div className="popover-in absolute right-0 top-[calc(100%+8px)] z-20 w-80 rounded-xl border border-zinc-800 bg-[#0c0c0f] p-3.5 shadow-xl shadow-black/60">
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
                       AI engine
@@ -210,9 +250,59 @@ export default function HomeView({
                       disabled={busy}
                     />
                   </div>
-                  <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
+                  <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
                     Powers Director command parsing, Product Demo scriptwriting,
                     and Whisper Turbo transcription. Off uses on-device models.
+                  </p>
+
+                  <div className="my-3 border-t border-zinc-800/80" />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                      Voice narration
+                    </div>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                        health?.elevenlabsConfigured
+                          ? "border-indigo-400/20 bg-indigo-500/10 text-indigo-300"
+                          : "border-zinc-800 bg-zinc-900/60 text-zinc-400"
+                      }`}
+                    >
+                      {health?.elevenlabsConfigured
+                        ? "ElevenLabs ready"
+                        : "Not configured"}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-[13px] font-medium text-zinc-100">
+                      ElevenLabs Repo Narration
+                    </span>
+                    <ToggleSwitch
+                      checked={useElevenLabs}
+                      onChange={onToggleElevenLabs}
+                      label="ElevenLabs Repo Narration"
+                      disabled={busy || !health?.elevenlabsConfigured}
+                    />
+                  </div>
+                  {health?.elevenlabsConfigured && useElevenLabs && voices.length > 0 && (
+                    <select
+                      value={elevenlabsVoiceId}
+                      disabled={busy}
+                      onChange={(event) => onChangeElevenLabsVoice(event.target.value)}
+                      aria-label="ElevenLabs narration voice"
+                      className="mt-2.5 w-full rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 text-[11.5px] text-zinc-200 outline-none focus:border-zinc-600 disabled:opacity-50"
+                    >
+                      {voices.map((voice) => (
+                        <option key={voice.id} value={voice.id}>
+                          {voice.category === "cloned" ? "★ [Cloned] " : ""}
+                          {voice.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                    Uses your ElevenLabs or cloned voice when generating Repo
+                    Demos. Clone voices anytime inside Studio Voiceover (V).
                   </p>
                 </div>
               </>

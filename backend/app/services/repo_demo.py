@@ -1582,6 +1582,7 @@ def create_repo_demo_project(
     mode: Literal["product", "technical"] = "product",
     use_fireworks: bool = True,
     use_elevenlabs: bool = False,
+    elevenlabs_voice_id: str | None = None,
 ) -> ProjectEDL:
     """Inspect a repository and generate a complete ready-to-edit demo project."""
     data_dir = Path(data_dir)
@@ -1613,6 +1614,7 @@ def create_repo_demo_project(
                 backdrop,
                 use_fireworks=use_fireworks,
                 use_elevenlabs=use_elevenlabs,
+                elevenlabs_voice_id=elevenlabs_voice_id,
             )
         display_name = (title or "").strip() or snapshot.name
         narrations = _build_narrations(snapshot, display_name)
@@ -1625,6 +1627,7 @@ def create_repo_demo_project(
                 narration,
                 scene_wav,
                 AUDIO_SAMPLE_RATE,
+                elevenlabs_voice_id=elevenlabs_voice_id,
                 use_elevenlabs=use_elevenlabs,
             )
             scene_wavs.append(scene_wav)

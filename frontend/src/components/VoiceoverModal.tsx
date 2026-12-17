@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  Check,
   ChevronDown,
   Loader2,
   Mic,
   RotateCcw,
   Sparkles,
   Square,
+  Trash2,
+  Upload,
+  UserPlus,
   Wand2,
   X,
 } from "lucide-react";
 import type { ProjectEDL, VoiceoverMode } from "../types/edl";
 import {
+  cloneElevenLabsVoice,
+  deleteElevenLabsVoice,
   generateElevenLabsVoiceover,
   listElevenLabsVoices,
   uploadRecordedVoiceover,
@@ -107,6 +113,13 @@ export default function VoiceoverModal({
   const [voicesLoading, setVoicesLoading] = useState(false);
   const [voiceId, setVoiceId] = useState("");
   const [script, setScript] = useState("");
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const [cloneName, setCloneName] = useState("My DemoCut Voice");
+  const [cloneSample, setCloneSample] = useState<RecordedTake | null>(null);
+  const [cloning, setCloning] = useState(false);
+  const [deletingVoice, setDeletingVoice] = useState(false);
+  const [cloneError, setCloneError] = useState<string | null>(null);
+  const [cloneSuccess, setCloneSuccess] = useState<string | null>(null);
 
   const levelBarRef = useRef<HTMLDivElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -116,6 +129,9 @@ export default function VoiceoverModal({
   const chunksRef = useRef<Blob[]>([]);
   const startTimeRef = useRef(0);
   const takeUrlRef = useRef<string | null>(null);
+  const cloneSampleUrlRef = useRef<string | null>(null);
+  const recordingTargetRef = useRef<"take" | "clone">("take");
+  const cloneFileInputRef = useRef<HTMLInputElement | null>(null);
   const openRef = useRef(open);
   const submittingRef = useRef(false);
   const fetchedKeyRef = useRef<string | null>(null);
@@ -225,19 +241,33 @@ export default function VoiceoverModal({
     setRecorded(null);
   }, []);
 
-  const loadVoices = useCallback(async (key?: string) => {
+  const discardCloneSample = useCallback(() => {
+    if (cloneSampleUrlRef.current) {
+      URL.revokeObjectURL(cloneSampleUrlRef.current);
+      cloneSampleUrlRef.current = null;
+    }
+    setCloneSample(null);
+  }, []);
+
+  const loadVoices = useCallback(async (key?: string, preferVoiceId?: string) => {
     setVoicesLoading(true);
     try {
       const response = await listElevenLabsVoices(key);
       setVoices(response);
-      setVoiceId((prev) =>
-        response.voices.some((voice) => voice.id === prev)
-          ? prev
-          : (response.voices.find((voice) => voice.id === response.defaultVoiceId)
-              ?.id ??
-            response.voices[0]?.id ??
-            ""),
-      );
+      setVoiceId((prev) => {
+        if (preferVoiceId && response.voices.some((voice) => voice.id === preferVoiceId)) {
+          return preferVoiceId;
+        }
+        if (response.voices.some((voice) => voice.id === prev)) {
+          return prev;
+        }
+        return (
+          response.voices.find((voice) => voice.category === "cloned")?.id ??
+          response.voices.find((voice) => voice.id === response.defaultVoiceId)?.id ??
+          response.voices[0]?.id ??
+          ""
+        );
+      });
     } catch (err) {
       setTtsError(
         err instanceof Error ? err.message : "Failed to load ElevenLabs voices",
@@ -252,10 +282,14 @@ export default function VoiceoverModal({
     if (!open) {
       teardownMedia();
       discardTake();
+      discardCloneSample();
       setStarting(false);
       setRecording(false);
       setElapsed(0);
       setSubmitting(false);
+      setCloning(false);
+      setDeletingVoice(false);
+      setCloneOpen(false);
       return;
     }
     setTab("record");
@@ -267,11 +301,18 @@ export default function VoiceoverModal({
     setAtTarget("playhead");
     setRecorderError(null);
     setTtsError(null);
+    setCloneError(null);
+    setCloneSuccess(null);
+    setCloneOpen(false);
+    setCloneName("My DemoCut Voice");
     setElapsed(0);
     setStarting(false);
     setRecording(false);
     setSubmitting(false);
+    setCloning(false);
+    setDeletingVoice(false);
     discardTake();
+    discardCloneSample();
     setTurbo(useFireworks);
     setApiKey("");
     setVoices(null);
@@ -285,13 +326,14 @@ export default function VoiceoverModal({
         .slice(0, SCRIPT_PREFILL_CHAR_LIMIT),
     );
     void loadVoices();
-  }, [open, discardTake, loadVoices, teardownMedia, useFireworks]);
+  }, [open, discardTake, discardCloneSample, loadVoices, teardownMedia, useFireworks]);
 
-  // Free media and the audition object URL on unmount.
+  // Free media and the audition object URLs on unmount.
   useEffect(
     () => () => {
       teardownMedia();
       if (takeUrlRef.current) URL.revokeObjectURL(takeUrlRef.current);
+      if (cloneSampleUrlRef.current) URL.revokeObjectURL(cloneSampleUrlRef.current);
     },
     [teardownMedia],
   );
@@ -339,114 +381,136 @@ export default function VoiceoverModal({
     return () => window.clearTimeout(handle);
   }, [apiKey, open, loadVoices]);
 
-  const startRecording = useCallback(async () => {
-    if (starting || recording || submitting) return;
-    if (!micSupported) {
-      setRecorderError(
-        "Microphone recording is not supported in this browser. Try Chrome or Edge.",
-      );
-      return;
-    }
-    const mimeType = pickAudioMimeType();
-    if (!mimeType) {
-      setRecorderError(
-        "This browser cannot record WebM audio (MediaRecorder).",
-      );
-      return;
-    }
-    setRecorderError(null);
-    setStarting(true);
+  const startRecording = useCallback(
+    async (target: "take" | "clone" = "take") => {
+      if (starting || recording || submitting || cloning) return;
+      const setErr = target === "clone" ? setCloneError : setRecorderError;
+      if (!micSupported) {
+        setErr(
+          "Microphone recording is not supported in this browser. Try Chrome or Edge.",
+        );
+        return;
+      }
+      const mimeType = pickAudioMimeType();
+      if (!mimeType) {
+        setErr("This browser cannot record WebM audio (MediaRecorder).");
+        return;
+      }
+      recordingTargetRef.current = target;
+      setErr(null);
+      if (target === "clone") setCloneSuccess(null);
+      setStarting(true);
 
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
-      setStarting(false);
-      const denied =
-        err instanceof DOMException &&
-        (err.name === "NotAllowedError" || err.name === "AbortError");
-      setRecorderError(
-        denied
-          ? "Microphone access was denied. Allow mic access in the browser, then try again."
-          : "Could not access the microphone. Please try again.",
-      );
-      return;
-    }
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        setStarting(false);
+        const denied =
+          err instanceof DOMException &&
+          (err.name === "NotAllowedError" || err.name === "AbortError");
+        setErr(
+          denied
+            ? "Microphone access was denied. Allow mic access in the browser, then try again."
+            : "Could not access the microphone. Please try again.",
+        );
+        return;
+      }
 
-    if (!openRef.current) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStarting(false);
-      return;
-    }
+      if (!openRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        setStarting(false);
+        return;
+      }
 
-    let audioCtx: AudioContext | null = null;
-    let analyser: AnalyserNode | null = null;
-    try {
-      audioCtx = new AudioContext();
-      void audioCtx.resume().catch(() => {});
-      const source = audioCtx.createMediaStreamSource(stream);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 512;
-      source.connect(analyser);
-    } catch {
-      // The level meter is optional — keep recording without it.
-      void audioCtx?.close().catch(() => {});
-      audioCtx = null;
-      analyser = null;
-    }
+      let audioCtx: AudioContext | null = null;
+      let analyser: AnalyserNode | null = null;
+      try {
+        audioCtx = new AudioContext();
+        void audioCtx.resume().catch(() => {});
+        const source = audioCtx.createMediaStreamSource(stream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+      } catch {
+        // The level meter is optional — keep recording without it.
+        void audioCtx?.close().catch(() => {});
+        audioCtx = null;
+        analyser = null;
+      }
 
-    discardTake();
-    streamRef.current = stream;
-    audioCtxRef.current = audioCtx;
-    analyserRef.current = analyser;
-    chunksRef.current = [];
+      if (target === "clone") {
+        discardCloneSample();
+      } else {
+        discardTake();
+      }
+      streamRef.current = stream;
+      audioCtxRef.current = audioCtx;
+      analyserRef.current = analyser;
+      chunksRef.current = [];
 
-    try {
-      const recorder = new MediaRecorder(stream, { mimeType });
-      recorder.ondataavailable = (event: BlobEvent) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
-      };
-      recorder.onstop = () => {
-        const chunks = chunksRef.current;
-        const type = recorderRef.current?.mimeType || mimeType;
-        const seconds = (Date.now() - startTimeRef.current) / 1000;
-        chunksRef.current = [];
+      try {
+        const recorder = new MediaRecorder(stream, { mimeType });
+        recorder.ondataavailable = (event: BlobEvent) => {
+          if (event.data.size > 0) chunksRef.current.push(event.data);
+        };
+        recorder.onstop = () => {
+          const chunks = chunksRef.current;
+          const type = recorderRef.current?.mimeType || mimeType;
+          const seconds = (Date.now() - startTimeRef.current) / 1000;
+          const dest = recordingTargetRef.current;
+          chunksRef.current = [];
+          teardownMedia();
+          setRecording(false);
+          setElapsed(0);
+          if (chunks.length === 0) {
+            (dest === "clone" ? setCloneError : setRecorderError)(
+              "No audio was captured. Please try again.",
+            );
+            return;
+          }
+          const blob = new Blob(chunks, { type });
+          const url = URL.createObjectURL(blob);
+          if (dest === "clone") {
+            cloneSampleUrlRef.current = url;
+            setCloneSample({
+              file: new File([blob], "voice_sample.webm", { type }),
+              url,
+              seconds,
+            });
+          } else {
+            takeUrlRef.current = url;
+            setRecorded({
+              file: new File([blob], "voiceover.webm", { type }),
+              url,
+              seconds,
+            });
+          }
+        };
+        recorder.start(500);
+        recorderRef.current = recorder;
+      } catch {
         teardownMedia();
-        setRecording(false);
-        setElapsed(0);
-        if (chunks.length === 0) {
-          setRecorderError("No audio was captured. Please try again.");
-          return;
-        }
-        const blob = new Blob(chunks, { type });
-        const url = URL.createObjectURL(blob);
-        takeUrlRef.current = url;
-        setRecorded({
-          file: new File([blob], "voiceover.webm", { type }),
-          url,
-          seconds,
-        });
-      };
-      recorder.start(500);
-      recorderRef.current = recorder;
-    } catch {
-      teardownMedia();
-      setStarting(false);
-      setRecorderError("Failed to start the audio recorder in this browser.");
-      return;
-    }
+        setStarting(false);
+        setErr("Failed to start the audio recorder in this browser.");
+        return;
+      }
 
-    startTimeRef.current = Date.now();
-    setStarting(false);
-    setRecording(true);
-  }, [
-    discardTake,
-    micSupported,
-    recording,
-    starting,
-    submitting,
-    teardownMedia,
-  ]);
+      startTimeRef.current = Date.now();
+      setStarting(false);
+      setRecording(true);
+    },
+    [
+      cloning,
+      discardCloneSample,
+      discardTake,
+      micSupported,
+      recording,
+      starting,
+      submitting,
+      teardownMedia,
+    ],
+  );
 
   const stopRecording = useCallback(() => {
     const recorder = recorderRef.current;
@@ -459,14 +523,14 @@ export default function VoiceoverModal({
   }, [teardownMedia]);
 
   const requestClose = useCallback(() => {
-    if (submittingRef.current) return;
+    if (submittingRef.current || cloning) return;
     if (recording) {
       // Stop the take so nothing is silently discarded; the modal stays open.
       stopRecording();
       return;
     }
     onClose();
-  }, [onClose, recording, stopRecording]);
+  }, [cloning, onClose, recording, stopRecording]);
 
   // Escape closes (blocked while submitting or mid-take).
   useEffect(() => {
@@ -535,10 +599,83 @@ export default function VoiceoverModal({
     voiceId,
   ]);
 
+  const handleCloneFilePicked = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+      setCloneError(null);
+      setCloneSuccess(null);
+      discardCloneSample();
+      const url = URL.createObjectURL(file);
+      cloneSampleUrlRef.current = url;
+      setCloneSample({ file, url, seconds: 0 });
+    },
+    [discardCloneSample],
+  );
+
+  const handleCloneVoice = useCallback(async () => {
+    const sample = cloneSample;
+    const name = cloneName.trim();
+    if (!sample || !name || cloning || submitting || !elevenLabsConnected) return;
+    setCloning(true);
+    setCloneError(null);
+    setCloneSuccess(null);
+    try {
+      const { voice } = await cloneElevenLabsVoice(
+        sample.file,
+        { name, description: "Cloned in DemoCut Voiceover Studio" },
+        sessionKey || undefined,
+      );
+      await loadVoices(sessionKey || undefined, voice.id);
+      setVoiceId(voice.id);
+      discardCloneSample();
+      setCloneOpen(false);
+      setCloneSuccess(`Cloned "${voice.name}" — selected and ready to narrate.`);
+    } catch (err) {
+      setCloneError(
+        err instanceof Error ? err.message : "Failed to clone voice",
+      );
+    } finally {
+      setCloning(false);
+    }
+  }, [
+    cloneName,
+    cloneSample,
+    cloning,
+    discardCloneSample,
+    elevenLabsConnected,
+    loadVoices,
+    sessionKey,
+    submitting,
+  ]);
+
+  const handleDeleteSelectedVoice = useCallback(async () => {
+    const selected = (voices?.voices ?? []).find((v) => v.id === voiceId);
+    if (!selected || selected.category !== "cloned" || deletingVoice || submitting) {
+      return;
+    }
+    setDeletingVoice(true);
+    setTtsError(null);
+    setCloneSuccess(null);
+    try {
+      await deleteElevenLabsVoice(selected.id, sessionKey || undefined);
+      await loadVoices(sessionKey || undefined);
+    } catch (err) {
+      setTtsError(
+        err instanceof Error ? err.message : "Failed to delete cloned voice",
+      );
+    } finally {
+      setDeletingVoice(false);
+    }
+  }, [deletingVoice, loadVoices, sessionKey, submitting, voiceId, voices]);
+
   if (!open) return null;
 
   const chapterBeats = beats.filter((beat) => beat.isChapter);
-  const tabsDisabled = recording || submitting;
+  const tabsDisabled = recording || submitting || cloning;
+  const selectedVoice = (voices?.voices ?? []).find((v) => v.id === voiceId);
+  const selectedIsCloned = selectedVoice?.category === "cloned";
 
   return (
     <div
@@ -551,7 +688,7 @@ export default function VoiceoverModal({
         role="dialog"
         aria-modal="true"
         aria-label="Voiceover Studio"
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70"
       >
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -580,7 +717,7 @@ export default function VoiceoverModal({
           </button>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="scrollbar-thin space-y-4 overflow-y-auto p-5">
           {/* Source tabs */}
           <div
             role="group"
@@ -808,7 +945,7 @@ export default function VoiceoverModal({
                 </div>
               )}
 
-              {recording ? (
+              {recording && recordingTargetRef.current === "take" ? (
                 <div className="space-y-3">
                   <div className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-2.5">
                     <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-rose-300">
@@ -853,19 +990,43 @@ export default function VoiceoverModal({
                       disabled={submitting}
                       onClick={() => {
                         discardTake();
-                        void startRecording();
+                        void startRecording("take");
                       }}
                       className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       Re-record
                     </button>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handlePlaceRecording()}
-                      className="studio-btn flex flex-[2] items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-                    >
+                      <button
+                        type="button"
+                        disabled={submitting || cloning}
+                        onClick={() => {
+                          if (!recorded) return;
+                          setCloneError(null);
+                          setCloneSuccess(null);
+                          discardCloneSample();
+                          const url = URL.createObjectURL(recorded.file);
+                          cloneSampleUrlRef.current = url;
+                          setCloneSample({
+                            file: recorded.file,
+                            url,
+                            seconds: recorded.seconds,
+                          });
+                          setTab("elevenlabs");
+                          setCloneOpen(true);
+                        }}
+                        title="Use this recorded take as a sample for ElevenLabs Instant Voice Cloning"
+                        className="studio-btn flex items-center justify-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2.5 text-xs font-medium text-indigo-200 hover:border-indigo-400/50 hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        Clone Voice
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handlePlaceRecording()}
+                        className="studio-btn flex flex-[2] items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                      >
                       {submitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
@@ -876,12 +1037,12 @@ export default function VoiceoverModal({
                   </div>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={!micSupported || starting || submitting}
-                  onClick={() => void startRecording()}
-                  className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-                >
+                  <button
+                    type="button"
+                    disabled={!micSupported || starting || submitting || cloning}
+                    onClick={() => void startRecording("take")}
+                    className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
                   {starting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
@@ -949,29 +1110,65 @@ export default function VoiceoverModal({
                 )}
               </div>
 
-              {/* Voice picker */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+              {/* Voice picker + Instant Voice Cloning */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
                     Voice
                   </span>
-                  {voicesLoading && (
-                    <span className="flex items-center gap-1.5 text-[10px] text-zinc-500">
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                      Loading voices…
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {voicesLoading && (
+                      <span className="flex items-center gap-1.5 text-[10px] text-zinc-500">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        Loading voices…
+                      </span>
+                    )}
+                    {selectedIsCloned && (
+                      <button
+                        type="button"
+                        disabled={submitting || cloning || deletingVoice}
+                        onClick={() => void handleDeleteSelectedVoice()}
+                        title="Delete this cloned voice from ElevenLabs"
+                        className="studio-btn inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/70 px-2 py-1 text-[10.5px] font-medium text-zinc-400 hover:border-rose-500/40 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingVoice ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3 w-3" />
+                        )}
+                        Delete clone
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={submitting || cloning || !elevenLabsConnected}
+                      onClick={() => {
+                        setCloneError(null);
+                        setCloneSuccess(null);
+                        setCloneOpen((prev) => !prev);
+                      }}
+                      className={`studio-btn inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                        cloneOpen
+                          ? "border-indigo-400/40 bg-indigo-500/15 text-indigo-200"
+                          : "border-zinc-700/80 bg-zinc-900 text-zinc-200 hover:border-zinc-600 hover:bg-zinc-800"
+                      }`}
+                    >
+                      <UserPlus className="h-3 w-3" />
+                      {cloneOpen ? "Hide Voice Cloner" : "Clone My Voice"}
+                    </button>
+                  </div>
                 </div>
                 <div className="relative">
                   <select
                     value={voiceId}
-                    disabled={submitting || voicesLoading}
+                    disabled={submitting || voicesLoading || cloning}
                     onChange={(event) => setVoiceId(event.target.value)}
                     aria-label="ElevenLabs voice"
                     className="w-full appearance-none rounded-xl border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5 pr-9 text-[13px] text-zinc-100 outline-none transition-colors focus:border-zinc-600 disabled:opacity-50"
                   >
                     {(voices?.voices ?? []).map((voice) => (
                       <option key={voice.id} value={voice.id}>
+                        {voice.category === "cloned" ? "★ [Cloned] " : ""}
                         {voice.name} · {voice.description}
                       </option>
                     ))}
@@ -981,6 +1178,171 @@ export default function VoiceoverModal({
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 </div>
+
+                {cloneSuccess && (
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/35 px-3 py-2 text-[11.5px] text-emerald-200">
+                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <span>{cloneSuccess}</span>
+                  </div>
+                )}
+
+                {cloneOpen && (
+                  <div className="space-y-3 rounded-xl border border-indigo-500/25 bg-indigo-950/15 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-medium text-zinc-100">
+                          Instant Voice Clone
+                        </div>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+                          Record 10–30 seconds of clean speech (or upload an
+                          audio clip) so ElevenLabs can narrate any script in
+                          your voice.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-2 text-[11px] leading-relaxed text-zinc-400">
+                      <span className="font-medium text-zinc-300">
+                        Sample prompt:{" "}
+                      </span>
+                      &ldquo;Hi, I&apos;m building fast, clear product demos
+                      with DemoCut. Every cut, zoom, and chapter stays synced so
+                      viewers can follow along effortlessly.&rdquo;
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-500">
+                        Voice name
+                      </label>
+                      <input
+                        type="text"
+                        value={cloneName}
+                        maxLength={80}
+                        disabled={cloning || recording}
+                        onChange={(event) => setCloneName(event.target.value)}
+                        placeholder="e.g. Founder Voice"
+                        aria-label="Cloned voice name"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-[12.5px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-zinc-600 disabled:opacity-50"
+                      />
+                    </div>
+
+                    <input
+                      ref={cloneFileInputRef}
+                      type="file"
+                      accept=".wav,.mp3,.webm,.m4a,.ogg,audio/*"
+                      onChange={handleCloneFilePicked}
+                      className="hidden"
+                    />
+
+                    {recording && recordingTargetRef.current === "clone" ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/70 px-3.5 py-2">
+                          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-rose-300">
+                            <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                            SAMPLE
+                          </span>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                            <div
+                              ref={levelBarRef}
+                              className="h-full w-0 rounded-full bg-emerald-500 transition-[width] duration-75"
+                            />
+                          </div>
+                          <span className="w-12 shrink-0 text-right font-mono text-[11px] tabular-nums text-zinc-100">
+                            {formatTimer(elapsed)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={stopRecording}
+                          className="studio-btn flex w-full items-center justify-center gap-2 rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-500/25"
+                        >
+                          <Square className="h-3.5 w-3.5 fill-current" />
+                          Stop Sample Recording
+                        </button>
+                      </div>
+                    ) : cloneSample ? (
+                      <div className="space-y-2.5">
+                        <div className="space-y-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2.5">
+                          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                            <span className="truncate font-medium text-zinc-200">
+                              {cloneSample.file.name}
+                            </span>
+                            {cloneSample.seconds > 0 && (
+                              <span className="shrink-0 tabular-nums text-zinc-500">
+                                {formatTimer(cloneSample.seconds)}
+                              </span>
+                            )}
+                          </div>
+                          <audio
+                            controls
+                            src={cloneSample.url}
+                            className="h-8 w-full"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={cloning}
+                            onClick={() => discardCloneSample()}
+                            className="studio-btn flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Clear
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cloning || !cloneName.trim()}
+                            onClick={() => void handleCloneVoice()}
+                            className="studio-btn flex flex-1 items-center justify-center gap-2 rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {cloning ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <UserPlus className="h-3.5 w-3.5" />
+                            )}
+                            {cloning
+                              ? "Cloning voice…"
+                              : "Create Cloned Voice"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!micSupported || starting || cloning}
+                          onClick={() => void startRecording("clone")}
+                          className="studio-btn flex flex-1 items-center justify-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {starting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <span className="h-2 w-2 rounded-full bg-rose-500" />
+                          )}
+                          Record Voice Sample
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cloning || starting}
+                          onClick={() => cloneFileInputRef.current?.click()}
+                          className="studio-btn flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-zinc-100 disabled:opacity-50"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          Upload Audio
+                        </button>
+                      </div>
+                    )}
+
+                    {cloneError && (
+                      <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-[11.5px] text-rose-200">
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                        <span className="leading-relaxed break-words">
+                          {cloneError}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Script */}

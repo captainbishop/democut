@@ -22,8 +22,11 @@ from .ffmpeg_utils import (
 from .transcribe import transcribe_audio
 
 ELEVENLABS_VOICES_URL = "https://api.elevenlabs.io/v1/voices"
+ELEVENLABS_VOICE_ADD_URL = "https://api.elevenlabs.io/v1/voices/add"
+ELEVENLABS_VOICE_DELETE_URL = "https://api.elevenlabs.io/v1/voices/{voice_id}"
 ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
 ELEVENLABS_LIST_TIMEOUT_SEC = 6.0
+ELEVENLABS_CLONE_TIMEOUT_SEC = 60.0
 ELEVENLABS_TTS_TIMEOUT_SEC = 60.0
 ELEVENLABS_DEFAULT_MODEL = "eleven_turbo_v2_5"
 ELEVENLABS_DEFAULT_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"  # Rachel
@@ -31,12 +34,12 @@ ELEVENLABS_DEFAULT_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"  # Rachel
 # Small curated fallback of popular ElevenLabs voices used when the live
 # listing is unavailable (offline, unconfigured, or API error).
 CURATED_ELEVENLABS_VOICES: list[dict[str, str]] = [
-    {"id": "21m00Tcm4TlvDq8ikWAM", "name": "Rachel", "description": "Calm American female narrator"},
-    {"id": "pNInz6obpgDQGcFmaJgB", "name": "Adam", "description": "Deep American male narrator"},
-    {"id": "EXAVITQu4vr4xnSDxMaL", "name": "Bella", "description": "Soft American female narrator"},
-    {"id": "ErXwobaYiN019PkySvjV", "name": "Antoni", "description": "Warm American male narrator"},
-    {"id": "TxGEqnHWrfWFTfGW9XjX", "name": "Josh", "description": "Youthful American male narrator"},
-    {"id": "XB0fDUnXU5powFXDhCwa", "name": "Charlotte", "description": "Poised Swedish-accent female narrator"},
+    {"id": "21m00Tcm4TlvDq8ikWAM", "name": "Rachel", "description": "Calm American female narrator", "category": "premade"},
+    {"id": "pNInz6obpgDQGcFmaJgB", "name": "Adam", "description": "Deep American male narrator", "category": "premade"},
+    {"id": "EXAVITQu4vr4xnSDxMaL", "name": "Bella", "description": "Soft American female narrator", "category": "premade"},
+    {"id": "ErXwobaYiN019PkySvjV", "name": "Antoni", "description": "Warm American male narrator", "category": "premade"},
+    {"id": "TxGEqnHWrfWFTfGW9XjX", "name": "Josh", "description": "Youthful American male narrator", "category": "premade"},
+    {"id": "XB0fDUnXU5powFXDhCwa", "name": "Charlotte", "description": "Poised Swedish-accent female narrator", "category": "premade"},
 ]
 
 SAMPLE_RATE = 16000
@@ -88,14 +91,126 @@ def _parse_elevenlabs_voice_list(payload: dict) -> list[dict[str, str]]:
         name = str(item.get("name") or "").strip()
         if not voice_id or not name:
             continue
+        category = str(item.get("category") or "premade").strip().lower() or "premade"
         voices.append(
             {
                 "id": voice_id,
                 "name": name,
                 "description": _describe_elevenlabs_voice(item),
+                "category": category,
             }
         )
+    # Put cloned/custom user voices first so freshly cloned voices are front-and-center.
+    voices.sort(key=lambda v: (0 if v["category"] == "cloned" else 1))
     return voices
+
+
+def _extract_elevenlabs_error(response: httpx.Response, fallback: str) -> str:
+    """Return a concise, key-free error detail from an ElevenLabs error response."""
+    try:
+        payload = response.json()
+    except Exception:
+        return f"{fallback} (HTTP {response.status_code})"
+    detail = payload.get("detail") if isinstance(payload, dict) else None
+    if isinstance(detail, dict):
+        msg = str(detail.get("message") or "").strip()
+        if msg:
+            return f"{fallback}: {msg}"
+    elif isinstance(detail, str) and detail.strip():
+        return f"{fallback}: {detail.strip()}"
+    return f"{fallback} (HTTP {response.status_code})"
+
+
+def clone_elevenlabs_voice(
+    name: str,
+    sample_audio: Path,
+    description: str = "",
+    remove_background_noise: bool = True,
+    api_key: str | None = None,
+) -> dict[str, str]:
+    """Create an ElevenLabs Instant Voice Clone from an audio sample.
+
+    Decodes the uploaded sample to a clean 16kHz mono WAV first so browser
+    ``.webm``/``.ogg``/``.m4a`` recordings always upload cleanly to ElevenLabs
+    ``POST /v1/voices/add``. Returns ``{id, name, description, category}``.
+    The API key is never logged or echoed in errors.
+    """
+    key = _resolve_api_key(api_key)
+    if not key:
+        raise ValueError(
+            "ElevenLabs API key is not configured. Set ELEVENLABS_API_KEY or "
+            "send the X-ElevenLabs-Api-Key header."
+        )
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValueError("Voice name is required")
+    if len(clean_name) > 80:
+        raise ValueError("Voice name must be 80 characters or fewer")
+
+    sample_path = Path(sample_audio)
+    if not sample_path.is_file():
+        raise ValueError(f"Voice sample '{sample_path.name}' is missing")
+
+    clean_desc = (description or "").strip() or "Cloned in DemoCut Voiceover Studio"
+    with tempfile.TemporaryDirectory(prefix="democut-clone-") as tmp:
+        clean_wav = Path(tmp) / "voice_sample.wav"
+        duration = normalize_uploaded_audio(sample_path, clean_wav)
+        if duration < 1.0:
+            raise ValueError(
+                "Voice sample is too short — record at least 5–10 seconds of clear speech."
+            )
+        with clean_wav.open("rb") as handle:
+            response = httpx.post(
+                ELEVENLABS_VOICE_ADD_URL,
+                headers={"xi-api-key": key},
+                data={
+                    "name": clean_name,
+                    "description": clean_desc,
+                    "remove_background_noise": "true" if remove_background_noise else "false",
+                },
+                files=[("files", ("voice_sample.wav", handle, "audio/wav"))],
+                timeout=ELEVENLABS_CLONE_TIMEOUT_SEC,
+            )
+
+    if response.status_code not in (200, 201):
+        raise RuntimeError(
+            _extract_elevenlabs_error(response, "ElevenLabs voice cloning failed")
+        )
+    try:
+        payload = response.json()
+    except Exception as exc:
+        raise RuntimeError("ElevenLabs returned an invalid clone response") from exc
+    voice_id = str(payload.get("voice_id") or "").strip()
+    if not voice_id:
+        raise RuntimeError("ElevenLabs did not return a voice_id for the cloned voice")
+    return {
+        "id": voice_id,
+        "name": clean_name,
+        "description": clean_desc,
+        "category": "cloned",
+    }
+
+
+def delete_elevenlabs_voice(voice_id: str, api_key: str | None = None) -> None:
+    """Delete a custom/cloned ElevenLabs voice by ID."""
+    key = _resolve_api_key(api_key)
+    if not key:
+        raise ValueError(
+            "ElevenLabs API key is not configured. Set ELEVENLABS_API_KEY or "
+            "send the X-ElevenLabs-Api-Key header."
+        )
+    vid = (voice_id or "").strip()
+    if not vid:
+        raise ValueError("Voice ID is required")
+    response = httpx.delete(
+        ELEVENLABS_VOICE_DELETE_URL.format(voice_id=vid),
+        headers={"xi-api-key": key},
+        timeout=ELEVENLABS_LIST_TIMEOUT_SEC,
+    )
+    if response.status_code not in (200, 204):
+        raise RuntimeError(
+            _extract_elevenlabs_error(response, "ElevenLabs voice delete failed")
+        )
 
 
 def list_elevenlabs_voices(api_key: str | None = None) -> tuple[list[dict[str, str]], bool]:
@@ -645,6 +760,8 @@ __all__ = [
     "ALLOWED_AUDIO_EXTENSIONS",
     "CURATED_ELEVENLABS_VOICES",
     "ELEVENLABS_DEFAULT_VOICE_ID",
+    "clone_elevenlabs_voice",
+    "delete_elevenlabs_voice",
     "list_elevenlabs_voices",
     "normalize_uploaded_audio",
     "place_voiceover_on_project",

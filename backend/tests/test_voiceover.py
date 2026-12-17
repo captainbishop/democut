@@ -269,8 +269,8 @@ def test_voices_endpoint_parses_live_listing(monkeypatch: pytest.MonkeyPatch) ->
     body = client.get("/api/voiceover/voices").json()
     assert body["configured"] is True
     assert body["voices"] == [
-        {"id": "vid_nova", "name": "Nova", "description": "Calm narrator (american · female)"},
-        {"id": "vid_atlas", "name": "Atlas", "description": "american · narration"},
+        {"id": "vid_nova", "name": "Nova", "description": "Calm narrator (american · female)", "category": "premade"},
+        {"id": "vid_atlas", "name": "Atlas", "description": "american · narration", "category": "premade"},
     ]
     assert captured["url"] == voiceover.ELEVENLABS_VOICES_URL
     assert captured["headers"]["xi-api-key"] == "test-key"
@@ -674,3 +674,118 @@ def test_elevenlabs_endpoint_header_key_and_api_error(
         assert "hdr-key-789" not in edl_text
     finally:
         shutil.rmtree(DATA_DIR / project_id, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# POST /api/voiceover/voices/clone & DELETE /api/voiceover/voices/{voice_id}
+# ---------------------------------------------------------------------------
+
+
+def test_voice_clone_requires_key_and_validates_extension(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = TestClient(app)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    sample = _write_take(tmp_path / "sample.wav", [("tone", 1.5)])
+
+    with sample.open("rb") as fh:
+        missing_key = client.post(
+            "/api/voiceover/voices/clone",
+            data={"name": "Founder Voice"},
+            files={"file": ("sample.wav", fh, "audio/wav")},
+        )
+    assert missing_key.status_code == 400
+    assert "key" in missing_key.json()["detail"].lower()
+
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "clone-key-123")
+    bad = tmp_path / "sample.txt"
+    bad.write_text("not audio", encoding="utf-8")
+    with bad.open("rb") as fh:
+        bad_ext = client.post(
+            "/api/voiceover/voices/clone",
+            data={"name": "Founder Voice"},
+            files={"file": ("sample.txt", fh, "text/plain")},
+        )
+    assert bad_ext.status_code == 400
+    assert "unsupported" in bad_ext.json()["detail"].lower()
+
+
+def test_voice_clone_and_delete_roundtrip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = TestClient(app)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    sample = _write_take(tmp_path / "sample.wav", [("tone", 2.0)])
+    captured: dict = {}
+
+    def _fake_post(url, headers=None, data=None, files=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["data"] = data
+        captured["file_names"] = [item[1][0] for item in (files or [])]
+        return _FakeResponse(
+            200,
+            json_data={"voice_id": "cloned_abc123", "requires_verification": False},
+        )
+
+    def _fake_delete(url, headers=None, timeout=None):
+        captured["delete_url"] = url
+        captured["delete_headers"] = headers
+        return _FakeResponse(200, json_data={"status": "ok"})
+
+    monkeypatch.setattr(voiceover.httpx, "post", _fake_post)
+    monkeypatch.setattr(voiceover.httpx, "delete", _fake_delete)
+
+    with sample.open("rb") as fh:
+        resp = client.post(
+            "/api/voiceover/voices/clone",
+            data={"name": "Founder Voice", "description": "Warm demo narrator"},
+            files={"file": ("sample.wav", fh, "audio/wav")},
+            headers={"X-ElevenLabs-Api-Key": "hdr-clone-secret"},
+        )
+    assert resp.status_code == 200, resp.text
+    voice = resp.json()["voice"]
+    assert voice == {
+        "id": "cloned_abc123",
+        "name": "Founder Voice",
+        "description": "Warm demo narrator",
+        "category": "cloned",
+    }
+    assert captured["url"].endswith("/v1/voices/add")
+    assert captured["headers"]["xi-api-key"] == "hdr-clone-secret"
+    assert captured["data"]["name"] == "Founder Voice"
+    assert captured["file_names"] == ["voice_sample.wav"]
+    assert "hdr-clone-secret" not in resp.text
+
+    del_resp = client.delete(
+        "/api/voiceover/voices/cloned_abc123",
+        headers={"X-ElevenLabs-Api-Key": "hdr-clone-secret"},
+    )
+    assert del_resp.status_code == 200, del_resp.text
+    assert del_resp.json() == {"deleted": "cloned_abc123"}
+    assert captured["delete_url"].endswith("/v1/voices/cloned_abc123")
+    assert captured["delete_headers"]["xi-api-key"] == "hdr-clone-secret"
+
+
+def test_voice_list_sorts_cloned_voices_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TestClient(app)
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "list-key-456")
+
+    def _fake_get(url, headers=None, timeout=None):
+        return _FakeResponse(
+            200,
+            json_data={
+                "voices": [
+                    {"voice_id": "v_premade", "name": "Rachel", "category": "premade"},
+                    {"voice_id": "v_cloned", "name": "My Voice", "category": "cloned"},
+                ]
+            },
+        )
+
+    monkeypatch.setattr(voiceover.httpx, "get", _fake_get)
+    resp = client.get("/api/voiceover/voices")
+    assert resp.status_code == 200, resp.text
+    voices = resp.json()["voices"]
+    assert voices[0]["id"] == "v_cloned"
+    assert voices[0]["category"] == "cloned"
+    assert voices[1]["id"] == "v_premade"

@@ -57,6 +57,8 @@ export default function App() {
   const [pipeline, setPipeline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [useFireworks, setUseFireworks] = useState(false);
+  const [useElevenLabs, setUseElevenLabs] = useState(false);
+  const [elevenlabsVoiceId, setElevenlabsVoiceId] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -73,6 +75,7 @@ export default function App() {
   const projectRef = useRef<ProjectEDL | null>(null);
   const bypassRef = useRef(false);
   const fireworksTouchedRef = useRef(false);
+  const elevenlabsTouchedRef = useRef(false);
   const reanalyzeTimerRef = useRef<number | null>(null);
   const reanalyzeSeqRef = useRef(0);
   const silenceBeforeRef = useRef<ProjectEDL | null>(null);
@@ -94,6 +97,9 @@ export default function App() {
         if (result.fireworksConfigured && !fireworksTouchedRef.current) {
           setUseFireworks(true);
         }
+        if (result.elevenlabsConfigured && !elevenlabsTouchedRef.current) {
+          setUseElevenLabs(true);
+        }
       })
       .catch(() => setHealth({ status: "offline", ffmpeg: null }));
   }, []);
@@ -101,6 +107,11 @@ export default function App() {
   const handleToggleFireworks = useCallback((enabled: boolean) => {
     fireworksTouchedRef.current = true;
     setUseFireworks(enabled);
+  }, []);
+
+  const handleToggleElevenLabs = useCallback((enabled: boolean) => {
+    elevenlabsTouchedRef.current = true;
+    setUseElevenLabs(enabled);
   }, []);
 
   const updateProject = useCallback(
@@ -538,7 +549,14 @@ export default function App() {
             ? "Inspecting repo screenshots & generating product demo…"
             : "Inspecting repo & generating code tour…",
         );
-        const edl = await generateRepoDemo(repoUrl, mode, useFireworks);
+        const edl = await generateRepoDemo(
+          repoUrl,
+          mode,
+          useFireworks,
+          undefined,
+          useElevenLabs,
+          elevenlabsVoiceId || undefined,
+        );
         if (edl.status === "error") {
           throw new Error(edl.errorMessage || "Repo demo generation failed");
         }
@@ -556,7 +574,7 @@ export default function App() {
         setPipeline(null);
       }
     },
-    [resetHistory, useFireworks],
+    [elevenlabsVoiceId, resetHistory, useElevenLabs, useFireworks],
   );
 
   const handleRunCommand = useCallback(
@@ -727,6 +745,10 @@ export default function App() {
           error={error}
           useFireworks={useFireworks}
           onToggleFireworks={handleToggleFireworks}
+          useElevenLabs={useElevenLabs}
+          onToggleElevenLabs={handleToggleElevenLabs}
+          elevenlabsVoiceId={elevenlabsVoiceId}
+          onChangeElevenLabsVoice={setElevenlabsVoiceId}
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}

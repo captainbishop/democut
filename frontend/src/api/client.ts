@@ -95,6 +95,7 @@ export function generateRepoDemo(
   useFireworks?: boolean,
   backdrop?: string,
   useElevenLabs?: boolean,
+  elevenlabsVoiceId?: string,
 ): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/from-repo", {
     method: "POST",
@@ -105,6 +106,7 @@ export function generateRepoDemo(
       ...(useFireworks !== undefined ? { useFireworks } : {}),
       ...(backdrop ? { backdrop } : {}),
       ...(useElevenLabs !== undefined ? { useElevenLabs } : {}),
+      ...(elevenlabsVoiceId ? { elevenlabsVoiceId } : {}),
     }),
   }).then(normalizeProjectEdl);
 }
@@ -198,6 +200,49 @@ export function listElevenLabsVoices(apiKey?: string): Promise<VoicesResponse> {
   return request<VoicesResponse>("/api/voiceover/voices", {
     ...(apiKey ? { headers: { "X-ElevenLabs-Api-Key": apiKey } } : {}),
   });
+}
+
+/**
+ * Create an ElevenLabs Instant Voice Clone from a recorded or uploaded sample.
+ * The optional session API key travels in `X-ElevenLabs-Api-Key` only.
+ */
+export function cloneElevenLabsVoice(
+  audioFile: File,
+  opts: {
+    name: string;
+    description?: string;
+    removeBackgroundNoise?: boolean;
+  },
+  apiKey?: string,
+): Promise<{ voice: ElevenLabsVoice }> {
+  const form = new FormData();
+  form.append("file", audioFile);
+  form.append("name", opts.name);
+  if (opts.description) {
+    form.append("description", opts.description);
+  }
+  form.append(
+    "removeBackgroundNoise",
+    String(opts.removeBackgroundNoise ?? true),
+  );
+  return request<{ voice: ElevenLabsVoice }>("/api/voiceover/voices/clone", {
+    method: "POST",
+    ...(apiKey ? { headers: { "X-ElevenLabs-Api-Key": apiKey } } : {}),
+    body: form,
+  });
+}
+
+export function deleteElevenLabsVoice(
+  voiceId: string,
+  apiKey?: string,
+): Promise<{ deleted: string }> {
+  return request<{ deleted: string }>(
+    `/api/voiceover/voices/${encodeURIComponent(voiceId)}`,
+    {
+      method: "DELETE",
+      ...(apiKey ? { headers: { "X-ElevenLabs-Api-Key": apiKey } } : {}),
+    },
+  );
 }
 
 export function uploadRecordedVoiceover(

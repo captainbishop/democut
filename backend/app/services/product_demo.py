@@ -1820,6 +1820,7 @@ def build_product_demo_project(
     backdrop: str,
     use_fireworks: bool = True,
     use_elevenlabs: bool = False,
+    elevenlabs_voice_id: str | None = None,
 ) -> ProjectEDL:
     proj_dir = Path(proj_dir)
     repo_root = Path(repo_root)
@@ -1837,6 +1838,7 @@ def build_product_demo_project(
                 beat.narration,
                 scene_wav,
                 AUDIO_SAMPLE_RATE,
+                elevenlabs_voice_id=elevenlabs_voice_id,
                 use_elevenlabs=use_elevenlabs,
             )
             scene_wavs.append(scene_wav)

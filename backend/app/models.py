@@ -128,6 +128,7 @@ class RepoDemoRequest(BaseModel):
     mode: Literal["product", "technical"] = "product"
     useFireworks: bool = True
     useElevenLabs: bool = False
+    elevenlabsVoiceId: Optional[str] = None
 
 
 class ElevenLabsVoiceoverRequest(BaseModel):

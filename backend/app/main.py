@@ -75,6 +75,8 @@ from .services.transcribe import transcribe_audio
 from .services.voiceover import (
     ALLOWED_AUDIO_EXTENSIONS,
     ELEVENLABS_DEFAULT_VOICE_ID,
+    clone_elevenlabs_voice,
+    delete_elevenlabs_voice,
     list_elevenlabs_voices,
     normalize_uploaded_audio,
     place_voiceover_on_project,
@@ -413,6 +415,7 @@ def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
             mode=request.mode,
             use_fireworks=request.useFireworks,
             use_elevenlabs=request.useElevenLabs,
+            elevenlabs_voice_id=request.elevenlabsVoiceId,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -432,6 +435,79 @@ def get_voiceover_voices(
         "defaultVoiceId": ELEVENLABS_DEFAULT_VOICE_ID,
         "voices": voices,
     }
+
+
+@app.post("/api/voiceover/voices/clone")
+async def clone_voiceover_voice(
+    file: UploadFile = File(...),
+    name: str = Form(...),
+    description: str = Form(""),
+    removeBackgroundNoise: bool = Form(True),
+    x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+) -> dict:
+    api_key = (x_elevenlabs_api_key or os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "ElevenLabs API key is not configured. Set ELEVENLABS_API_KEY or "
+                "send the X-ElevenLabs-Api-Key header."
+            ),
+        )
+    filename = file.filename or "voice_sample.webm"
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_AUDIO_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Unsupported audio format '{ext}'. Supported: "
+                f"{', '.join(sorted(ALLOWED_AUDIO_EXTENSIONS))}"
+            ),
+        )
+
+    tmp_path = DATA_DIR / f".clone_sample_{uuid.uuid4().hex[:10]}{ext}"
+    try:
+        with tmp_path.open("wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        if tmp_path.stat().st_size > MAX_VOICEOVER_BYTES:
+            raise HTTPException(
+                status_code=400,
+                detail="Voice sample exceeds the 150MB upload limit",
+            )
+        voice = clone_elevenlabs_voice(
+            name=name,
+            sample_audio=tmp_path,
+            description=description,
+            remove_background_noise=removeBackgroundNoise,
+            api_key=api_key,
+        )
+        return {"voice": voice}
+    except HTTPException:
+        raise
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to clone ElevenLabs voice: {exc}"
+        ) from exc
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+@app.delete("/api/voiceover/voices/{voice_id}")
+def remove_voiceover_voice(
+    voice_id: str,
+    x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+) -> dict:
+    try:
+        delete_elevenlabs_voice(voice_id=voice_id, api_key=x_elevenlabs_api_key)
+        return {"deleted": voice_id}
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to delete ElevenLabs voice: {exc}"
+        ) from exc
 
 
 @app.post("/api/projects/{project_id}/voiceover/record", response_model=ProjectEDL)
