@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   Loader2,
+  Mic,
   Redo2,
   Undo2,
 } from "lucide-react";
@@ -21,6 +22,7 @@ interface TopBarProps {
   onRedo: () => void;
   onHome: () => void;
   onShowShortcuts: () => void;
+  onOpenVoiceover: () => void;
   onExport: () => void;
 }
 
@@ -64,6 +66,7 @@ export default function TopBar({
   onRedo,
   onHome,
   onShowShortcuts,
+  onOpenVoiceover,
   onExport,
 }: TopBarProps) {
   const rawDuration = project.source.duration;
@@ -169,6 +172,16 @@ export default function TopBar({
           className="studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800/80 bg-zinc-900/40 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
         >
           ?
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenVoiceover}
+          title="Voiceover Studio (V)"
+          className="studio-btn flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-2.5 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
+        >
+          <Mic className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline">Voiceover</span>
         </button>
 
         <button

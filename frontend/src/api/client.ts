@@ -2,14 +2,17 @@ import {
   normalizeProjectEdl,
   type ClickMarker,
   type CommandResponse,
+  type ElevenLabsVoice,
   type ExportJobStatus,
   type ExportPreset,
   type ProjectEDL,
   type ProjectSummary,
   type RepoDemoMode,
+  type VoiceoverMode,
+  type VoicesResponse,
 } from "../types/edl";
 
-export type { ProjectSummary };
+export type { ProjectSummary, VoiceoverMode, VoicesResponse, ElevenLabsVoice };
 
 export interface HealthStatus {
   status: string;
@@ -17,6 +20,7 @@ export interface HealthStatus {
   ffprobe?: string | null;
   ffmpegError?: string | null;
   fireworksConfigured?: boolean;
+  elevenlabsConfigured?: boolean;
   nexusModel?: string;
 }
 
@@ -90,6 +94,7 @@ export function generateRepoDemo(
   mode: RepoDemoMode = "product",
   useFireworks?: boolean,
   backdrop?: string,
+  useElevenLabs?: boolean,
 ): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/from-repo", {
     method: "POST",
@@ -99,6 +104,7 @@ export function generateRepoDemo(
       mode,
       ...(useFireworks !== undefined ? { useFireworks } : {}),
       ...(backdrop ? { backdrop } : {}),
+      ...(useElevenLabs !== undefined ? { useElevenLabs } : {}),
     }),
   }).then(normalizeProjectEdl);
 }
@@ -181,4 +187,80 @@ export function getExportStatus(jobId: string): Promise<ExportJobStatus> {
   return request<ExportJobStatus>(
     `/api/exports/${encodeURIComponent(jobId)}`,
   );
+}
+
+/**
+ * List ElevenLabs voices. An optional session API key is sent via the
+ * `X-ElevenLabs-Api-Key` header — it stays in React state / memory only and
+ * is never written to localStorage or disk.
+ */
+export function listElevenLabsVoices(apiKey?: string): Promise<VoicesResponse> {
+  return request<VoicesResponse>("/api/voiceover/voices", {
+    ...(apiKey ? { headers: { "X-ElevenLabs-Api-Key": apiKey } } : {}),
+  });
+}
+
+export function uploadRecordedVoiceover(
+  projectId: string,
+  audioFile: File,
+  opts: {
+    mode: VoiceoverMode;
+    startTime?: number;
+    endTime?: number;
+    useFireworks?: boolean;
+  },
+): Promise<ProjectEDL> {
+  const form = new FormData();
+  form.append("file", audioFile);
+  form.append("mode", opts.mode);
+  if (opts.startTime !== undefined) {
+    form.append("startTime", String(opts.startTime));
+  }
+  if (opts.endTime !== undefined) {
+    form.append("endTime", String(opts.endTime));
+  }
+  form.append("useFireworks", String(opts.useFireworks ?? false));
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/voiceover/record`,
+    { method: "POST", body: form },
+  ).then(normalizeProjectEdl);
+}
+
+/**
+ * Generate an ElevenLabs voiceover for a script and place it on the project.
+ * The optional API key travels in the `X-ElevenLabs-Api-Key` header only —
+ * never persisted to localStorage or disk.
+ */
+export function generateElevenLabsVoiceover(
+  projectId: string,
+  opts: {
+    script: string;
+    voiceId?: string;
+    mode: VoiceoverMode;
+    startTime?: number;
+    endTime?: number;
+    useFireworks?: boolean;
+  },
+  apiKey?: string,
+): Promise<ProjectEDL> {
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/voiceover/elevenlabs`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(apiKey ? { "X-ElevenLabs-Api-Key": apiKey } : {}),
+      },
+      body: JSON.stringify({
+        script: opts.script,
+        ...(opts.voiceId ? { voiceId: opts.voiceId } : {}),
+        mode: opts.mode,
+        ...(opts.startTime !== undefined ? { startTime: opts.startTime } : {}),
+        ...(opts.endTime !== undefined ? { endTime: opts.endTime } : {}),
+        ...(opts.useFireworks !== undefined
+          ? { useFireworks: opts.useFireworks }
+          : {}),
+      }),
+    },
+  ).then(normalizeProjectEdl);
 }

@@ -39,6 +39,7 @@ import TimelineBar from "./components/TimelineBar";
 import ExportModal from "./components/ExportModal";
 import RecordModal from "./components/RecordModal";
 import ShortcutsModal from "./components/ShortcutsModal";
+import VoiceoverModal from "./components/VoiceoverModal";
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -61,6 +62,7 @@ export default function App() {
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [exportOpen, setExportOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [voiceoverOpen, setVoiceoverOpen] = useState(false);
   const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
   const [bypassEdits, setBypassEdits] = useState(false);
   const [directorTab, setDirectorTab] = useState<DirectorTab>("frame");
@@ -214,13 +216,13 @@ export default function App() {
         }
       }
       if (!projectRef.current) return;
-      if (exportOpen || shortcutsOpen) return;
+      if (exportOpen || shortcutsOpen || voiceoverOpen) return;
       event.preventDefault();
       togglePlay();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay, exportOpen, shortcutsOpen]);
+  }, [togglePlay, exportOpen, shortcutsOpen, voiceoverOpen]);
 
   const markDirty = useCallback(() => {
     dirtyRef.current = true;
@@ -258,7 +260,7 @@ export default function App() {
         }
       }
       if (!projectRef.current) return;
-      if (exportOpen || shortcutsOpen) return;
+      if (exportOpen || shortcutsOpen || voiceoverOpen) return;
       const isUndo = key === "z" && !event.shiftKey;
       const isRedo = (key === "z" && event.shiftKey) || key === "y";
       if (!isUndo && !isRedo) return;
@@ -268,7 +270,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleUndo, handleRedo, exportOpen, shortcutsOpen]);
+  }, [handleUndo, handleRedo, exportOpen, shortcutsOpen, voiceoverOpen]);
 
   const handlePreviewZoom = useCallback(
     (id: string, start: number, end: number) => {
@@ -401,7 +403,7 @@ export default function App() {
         }
       }
       if (!projectRef.current) return;
-      if (exportOpen) return;
+      if (exportOpen || voiceoverOpen) return;
       if (shortcutsOpen) {
         if (event.key === "?") {
           event.preventDefault();
@@ -432,6 +434,9 @@ export default function App() {
       } else if (key === "c") {
         event.preventDefault();
         handleAddChapterAtPlayhead();
+      } else if (key === "v") {
+        event.preventDefault();
+        setVoiceoverOpen(true);
       } else if (key === "e") {
         event.preventDefault();
         setExportOpen(true);
@@ -448,6 +453,7 @@ export default function App() {
     handleAddChapterAtPlayhead,
     exportOpen,
     shortcutsOpen,
+    voiceoverOpen,
   ]);
 
   const handleFileSelect = useCallback(
@@ -602,6 +608,7 @@ export default function App() {
     dirtyRef.current = false;
     setSaveState("saved");
     setExportOpen(false);
+    setVoiceoverOpen(false);
     setCurrentTime(0);
     setIsPlaying(false);
     setSelectedZoomId(null);
@@ -615,6 +622,16 @@ export default function App() {
   const handleExport = useCallback(() => {
     setExportOpen(true);
   }, []);
+
+  const handleVoiceoverPlaced = useCallback(
+    (placed: ProjectEDL) => {
+      setVoiceoverOpen(false);
+      // The backend already persisted the remuxed project; commit it into
+      // history so undo can revert the placement and autosave stays in sync.
+      updateProject(() => placed);
+    },
+    [updateProject],
+  );
 
   const handleStartExport = useCallback(
     async (preset: ExportPreset): Promise<ExportJobStatus> => {
@@ -741,6 +758,7 @@ export default function App() {
         onRedo={handleRedo}
         onHome={handleNewProject}
         onShowShortcuts={() => setShortcutsOpen(true)}
+        onOpenVoiceover={() => setVoiceoverOpen(true)}
         onExport={handleExport}
       />
 
@@ -767,7 +785,7 @@ export default function App() {
           currentTime={currentTime}
           onSeek={seekTo}
           onUpdate={updateProject}
-          shortcutsDisabled={exportOpen || shortcutsOpen}
+          shortcutsDisabled={exportOpen || shortcutsOpen || voiceoverOpen}
         />
         <PreviewStage
           project={project}
@@ -802,7 +820,7 @@ export default function App() {
         useFireworks={useFireworks}
         fireworksConfigured={Boolean(health?.fireworksConfigured)}
         onToggleFireworks={handleToggleFireworks}
-        shortcutsDisabled={exportOpen || shortcutsOpen}
+        shortcutsDisabled={exportOpen || shortcutsOpen || voiceoverOpen}
       />
 
       <TimelineBar
@@ -829,6 +847,16 @@ export default function App() {
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+      />
+
+      <VoiceoverModal
+        open={voiceoverOpen}
+        project={project}
+        currentTime={currentTime}
+        useFireworks={useFireworks}
+        elevenlabsConfigured={Boolean(health?.elevenlabsConfigured)}
+        onClose={() => setVoiceoverOpen(false)}
+        onPlaced={handleVoiceoverPlaced}
       />
     </div>
   );

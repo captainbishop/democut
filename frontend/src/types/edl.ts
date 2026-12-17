@@ -151,6 +151,21 @@ export type ExportPreset = "studio-1080p" | "social-720p" | "preview-gif";
 
 export type RepoDemoMode = "product" | "technical";
 
+/** How a voiceover take is placed onto the project's audio track. */
+export type VoiceoverMode = "auto" | "replace" | "at";
+
+export interface ElevenLabsVoice {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface VoicesResponse {
+  configured: boolean;
+  defaultVoiceId: string;
+  voices: ElevenLabsVoice[];
+}
+
 export interface ExportJobStatus {
   jobId: string;
   projectId: string;
