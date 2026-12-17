@@ -1526,17 +1526,19 @@ def _build_ship_renderer(
     canvas = _canvas()
     draw = ImageDraw.Draw(canvas)
     _draw_product_header_right(draw, brief.display_name)
-    _draw_centered_eyebrow(draw, beat.chapter, 54)
-    heading_font = _font(40, bold=True)
+    # Top-caption safe zone: when captions move to the top they occupy roughly
+    # y=20..64 at 720p, so keep the eyebrow, heading, and grid below y=112.
+    _draw_centered_eyebrow(draw, beat.chapter, 120)
+    heading_font = _font(38, bold=True)
     heading = "Built to ship"
     heading_w = draw.textlength(heading, font=heading_font)
-    draw.text(((REPO_WIDTH - heading_w) / 2, 82), heading, font=heading_font, fill=_TEXT)
+    draw.text(((REPO_WIDTH - heading_w) / 2, 146), heading, font=heading_font, fill=_TEXT)
 
     stats = brief.proof_stats[:4] or [(brief.name or "Ready", "Product")]
     cols = 2
     rows = max(1, math.ceil(len(stats) / cols))
     gap = 18
-    grid_top = 150
+    grid_top = 206
     grid_bottom = 508
     card_w = (REPO_WIDTH - 144 - gap) // cols
     card_h = (grid_bottom - grid_top - (rows - 1) * gap) // rows
@@ -1549,18 +1551,18 @@ def _build_ship_renderer(
         draw.rounded_rectangle(
             (x0, y0, x0 + card_w, y0 + card_h), radius=16, fill=_CARD, outline=_BORDER, width=1
         )
-        draw.rounded_rectangle((x0 + 28, y0 + 22, x0 + 58, y0 + 27), radius=2, fill=_ACCENT)
-        value_font = _font(46 if len(value) <= 12 else 34, bold=True)
+        draw.rounded_rectangle((x0 + 28, y0 + 18, x0 + 58, y0 + 23), radius=2, fill=_ACCENT)
+        value_font = _font(42 if len(value) <= 12 else 32, bold=True)
         draw.text(
-            (x0 + 28, y0 + 42),
+            (x0 + 28, y0 + 32),
             _fit_text(draw, value, value_font, card_w - 56),
             font=value_font,
             fill=_TEXT,
         )
         draw.text(
-            (x0 + 28, y0 + card_h - 44),
-            _fit_text(draw, label, _font(18), card_w - 56),
-            font=_font(18),
+            (x0 + 28, y0 + card_h - 38),
+            _fit_text(draw, label, _font(17), card_w - 56),
+            font=_font(17),
             fill=_BODY,
         )
 
