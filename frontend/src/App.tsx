@@ -69,6 +69,7 @@ export default function App() {
   const dirtyRef = useRef(false);
   const projectRef = useRef<ProjectEDL | null>(null);
   const bypassRef = useRef(false);
+  const fireworksTouchedRef = useRef(false);
   const reanalyzeTimerRef = useRef<number | null>(null);
   const reanalyzeSeqRef = useRef(0);
   projectRef.current = project;
@@ -84,8 +85,18 @@ export default function App() {
 
   useEffect(() => {
     checkHealth()
-      .then(setHealth)
+      .then((result) => {
+        setHealth(result);
+        if (result.fireworksConfigured && !fireworksTouchedRef.current) {
+          setUseFireworks(true);
+        }
+      })
       .catch(() => setHealth({ status: "offline", ffmpeg: null }));
+  }, []);
+
+  const handleToggleFireworks = useCallback((enabled: boolean) => {
+    fireworksTouchedRef.current = true;
+    setUseFireworks(enabled);
   }, []);
 
   const updateProject = useCallback(
@@ -518,7 +529,7 @@ export default function App() {
             ? "Inspecting repo screenshots & generating product demo…"
             : "Inspecting repo & generating code tour…",
         );
-        const edl = await generateRepoDemo(repoUrl, mode);
+        const edl = await generateRepoDemo(repoUrl, mode, useFireworks);
         if (edl.status === "error") {
           throw new Error(edl.errorMessage || "Repo demo generation failed");
         }
@@ -536,7 +547,7 @@ export default function App() {
         setPipeline(null);
       }
     },
-    [resetHistory],
+    [resetHistory, useFireworks],
   );
 
   const handleRunCommand = useCallback(
@@ -686,7 +697,7 @@ export default function App() {
           pipeline={pipeline}
           error={error}
           useFireworks={useFireworks}
-          onToggleFireworks={setUseFireworks}
+          onToggleFireworks={handleToggleFireworks}
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}
@@ -755,7 +766,13 @@ export default function App() {
         />
       </div>
 
-      <CommandBar onRun={handleRunCommand} onUndo={handleUndo} />
+      <CommandBar
+        onRun={handleRunCommand}
+        onUndo={handleUndo}
+        useFireworks={useFireworks}
+        fireworksConfigured={Boolean(health?.fireworksConfigured)}
+        onToggleFireworks={handleToggleFireworks}
+      />
 
       <TimelineBar
         project={project}

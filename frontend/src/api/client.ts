@@ -16,6 +16,8 @@ export interface HealthStatus {
   ffmpeg: string | null;
   ffprobe?: string | null;
   ffmpegError?: string | null;
+  fireworksConfigured?: boolean;
+  nexusModel?: string;
 }
 
 export interface AnalyzeOptions {
@@ -86,6 +88,7 @@ export function loadSampleProject(): Promise<ProjectEDL> {
 export function generateRepoDemo(
   repoUrl: string,
   mode: RepoDemoMode = "product",
+  useFireworks?: boolean,
   backdrop?: string,
 ): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/from-repo", {
@@ -94,6 +97,7 @@ export function generateRepoDemo(
     body: JSON.stringify({
       repoUrl,
       mode,
+      ...(useFireworks !== undefined ? { useFireworks } : {}),
       ...(backdrop ? { backdrop } : {}),
     }),
   }).then(normalizeProjectEdl);

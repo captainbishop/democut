@@ -132,6 +132,8 @@ export interface CommandResponse {
   actions: CommandAction[];
   engine: "fireworks" | "local";
   message: string;
+  model?: string | null;
+  latencyMs?: number | null;
 }
 
 export interface ProjectSummary {

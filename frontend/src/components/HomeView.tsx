@@ -163,6 +163,13 @@ export default function HomeView({
             <span className="hidden sm:inline">{statusText}</span>
           </div>
 
+          {health?.fireworksConfigured && useFireworks && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium tracking-[0.04em] text-zinc-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Nexus Auto
+            </span>
+          )}
+
           <div className="relative">
             <button
               type="button"
@@ -180,13 +187,26 @@ export default function HomeView({
                   className="fixed inset-0 z-10"
                   onClick={() => setSettingsOpen(false)}
                 />
-                <div className="popover-in absolute right-0 top-[calc(100%+8px)] z-20 w-64 rounded-xl border border-zinc-800 bg-[#0c0c0f] p-3.5 shadow-xl shadow-black/60">
-                  <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
-                    Transcription engine
+                <div className="popover-in absolute right-0 top-[calc(100%+8px)] z-20 w-72 rounded-xl border border-zinc-800 bg-[#0c0c0f] p-3.5 shadow-xl shadow-black/60">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                      AI engine
+                    </div>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                        health?.fireworksConfigured
+                          ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-300"
+                          : "border-zinc-800 bg-zinc-900/60 text-zinc-400"
+                      }`}
+                    >
+                      {health?.fireworksConfigured
+                        ? "API key detected"
+                        : "No API key — local fallback"}
+                    </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <span className="text-[13px] font-medium text-zinc-100">
-                      Fireworks Whisper Turbo
+                      Fireworks Nexus Auto
                     </span>
                     <button
                       type="button"
@@ -214,7 +234,8 @@ export default function HomeView({
                     </button>
                   </div>
                   <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
-                    Off by default — local faster-whisper runs on-device.
+                    Powers Director command parsing, Product Demo scriptwriting,
+                    and Whisper Turbo transcription. Off uses on-device models.
                   </p>
                 </div>
               </>

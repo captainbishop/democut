@@ -11,22 +11,59 @@ import type { CommandResponse } from "../types/edl";
 interface CommandBarProps {
   onRun: (instruction: string) => Promise<CommandResponse | null>;
   onUndo: () => void;
+  useFireworks: boolean;
+  fireworksConfigured: boolean;
+  onToggleFireworks: (enabled: boolean) => void;
 }
 
 const QUICK_COMMANDS = [
   "Fast-forward pauses at 2.5x",
   "Switch to emerald, 16:10, captions top",
   "Tighten pacing & zoom 2x",
+  "Auto-generate chapters",
+  "One-click demo polish",
 ] as const;
+
+const FIREWORKS_MODEL_PREFIX = "accounts/fireworks/models/";
 
 interface Receipt {
   actions: CommandResponse["actions"];
   engine: CommandResponse["engine"];
   message: string;
+  model?: string | null;
+  latencyMs?: number | null;
   error?: boolean;
 }
 
-export default function CommandBar({ onRun, onUndo }: CommandBarProps) {
+function shortModelName(model: string | null | undefined): string | null {
+  if (!model) return null;
+  return model.startsWith(FIREWORKS_MODEL_PREFIX)
+    ? model.slice(FIREWORKS_MODEL_PREFIX.length)
+    : model;
+}
+
+function formatEngineLabel(receipt: Receipt): string {
+  if (receipt.engine === "fireworks") {
+    const parts = ["Nexus Auto"];
+    const model = shortModelName(receipt.model);
+    if (model) parts.push(model);
+    if (typeof receipt.latencyMs === "number") {
+      parts.push(`${receipt.latencyMs}ms`);
+    }
+    return parts.join(" · ");
+  }
+  return typeof receipt.latencyMs === "number"
+    ? `Local · ${receipt.latencyMs}ms`
+    : "Local";
+}
+
+export default function CommandBar({
+  onRun,
+  onUndo,
+  useFireworks,
+  fireworksConfigured,
+  onToggleFireworks,
+}: CommandBarProps) {
   const [instruction, setInstruction] = useState("");
   const [focused, setFocused] = useState(false);
   const [running, setRunning] = useState(false);
@@ -60,6 +97,8 @@ export default function CommandBar({ onRun, onUndo }: CommandBarProps) {
           actions: response.actions,
           engine: response.engine,
           message: response.message,
+          model: response.model,
+          latencyMs: response.latencyMs,
         });
         setInstruction("");
       }
@@ -130,8 +169,8 @@ export default function CommandBar({ onRun, onUndo }: CommandBarProps) {
           )}
           {receipt.actions.length > 0 && (
             <>
-              <span className="inline-flex items-center rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
-                {receipt.engine === "fireworks" ? "Fireworks" : "Local"}
+              <span className="inline-flex items-center rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium tracking-[0.04em] text-zinc-400">
+                {formatEngineLabel(receipt)}
               </span>
               <button
                 type="button"
@@ -170,13 +209,41 @@ export default function CommandBar({ onRun, onUndo }: CommandBarProps) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={handleInputKeyDown}
-          placeholder="Edit with text… e.g. Switch to emerald, fast-forward pauses at 2.5x, zoom 2x on code, add chapter Live Demo at 0:04"
+          placeholder="Edit with text… e.g. Switch to emerald, fast-forward pauses at 2.5x, auto-generate chapters, one-click demo polish"
           aria-label="Edit with text"
           className="min-w-0 flex-1 bg-transparent text-[12.5px] text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
         />
         <kbd className="hidden shrink-0 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 sm:inline">
           ⌘K
         </kbd>
+        <button
+          type="button"
+          onClick={() => onToggleFireworks(!useFireworks)}
+          aria-pressed={useFireworks}
+          title={
+            useFireworks && fireworksConfigured
+              ? "Fireworks Nexus Auto enabled — click for local"
+              : useFireworks
+                ? "Nexus enabled without an API key — using local fallback"
+                : "Local engine — click to enable Nexus Auto"
+          }
+          className="studio-btn inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+        >
+          <span
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+              useFireworks && fireworksConfigured
+                ? "bg-emerald-400"
+                : useFireworks
+                  ? "bg-amber-400"
+                  : "bg-zinc-600"
+            }`}
+          />
+          {useFireworks
+            ? fireworksConfigured
+              ? "Nexus Auto"
+              : "Nexus (Local)"
+            : "Local"}
+        </button>
         <button
           type="submit"
           disabled={instruction.trim().length === 0 || running}
