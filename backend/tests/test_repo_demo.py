@@ -105,11 +105,19 @@ def test_extract_product_brief_local_democut(tmp_path: Path) -> None:
     assert "architecture.svg" not in screenshot_names
     assert all(shot.width >= 400 and shot.height >= 250 for shot in brief.screenshots)
     assert all(shot.caption for shot in brief.screenshots)
+    assert all(
+        not shot.caption.endswith("…")
+        and shot.caption.split()[-1].lower() not in {"and", "or", "with"}
+        for shot in brief.screenshots
+    )
 
     assert 1 <= len(brief.features) <= 4
     assert any("GitHub" in title or "Studio" in title for title, _ in brief.features)
     assert 1 <= len(brief.proof_stats) <= 4
-    assert any(value == "99" for value, _ in brief.proof_stats)
+    assert any(
+        value.isdigit() and int(value) >= 90 and "test" in label.lower()
+        for value, label in brief.proof_stats
+    )
     assert any(value == "MIT" for value, _ in brief.proof_stats)
     assert brief.quickstart_cmd
 

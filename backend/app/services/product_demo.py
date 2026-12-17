@@ -374,12 +374,30 @@ def _humanize_caption(stem: str) -> str:
     return re.sub(r"\s+", " ", key).title() or "Product Screenshot"
 
 
+_TRAILING_CONNECTORS = re.compile(r"\s+(?:and|or|with|of|to|for|the|a|an|in|on)$", re.IGNORECASE)
+
+
+def _clause_cut(text: str, limit: int) -> str:
+    """Shorten text at a natural clause boundary instead of mid-phrase."""
+    for sep in (" showing ", " with ", " featuring ", " for ", ", ", " ("):
+        idx = text.find(sep)
+        if 12 <= idx <= limit:
+            return text[:idx].rstrip(" ,;:-")
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    while True:
+        trimmed = _TRAILING_CONNECTORS.sub("", cut)
+        if trimmed == cut:
+            break
+        cut = trimmed
+    return cut
+
+
 def _clean_caption(alt: str, path: Path) -> str:
     cleaned = _clean_md(alt or "")
     if cleaned:
         cleaned = re.sub(r"^(?:screenshot|image|figure)\s*(?:of|:)?\s*", "", cleaned, flags=re.I)
         if len(cleaned) > 70:
-            cleaned = cleaned[:67].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+            cleaned = _clause_cut(cleaned, 70)
         if cleaned:
             return cleaned
     return _humanize_caption(path.stem)
@@ -669,7 +687,14 @@ def _short_detail(detail: str, limit: int = 110) -> str:
     value = _sentence(detail)
     if len(value) <= limit:
         return value
-    cut = value[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-.")
+    cut = value[: limit - 1].rsplit(" ", 1)[0]
+    if cut.count("(") > cut.count(")") and cut.rfind("(") > 8:
+        cut = cut[: cut.rfind("(")]
+    while True:
+        trimmed = _TRAILING_CONNECTORS.sub("", cut.rstrip(" ,;:-.")).rstrip(" ,;:-.")
+        if trimmed == cut or not trimmed:
+            break
+        cut = trimmed
     return cut + "."
 
 
