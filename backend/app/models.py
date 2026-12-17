@@ -127,6 +127,18 @@ class RepoDemoRequest(BaseModel):
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
     mode: Literal["product", "technical"] = "product"
     useFireworks: bool = True
+    useElevenLabs: bool = False
+
+
+class ElevenLabsVoiceoverRequest(BaseModel):
+    script: str = Field(min_length=1, max_length=20000)
+    voiceId: Optional[str] = None
+    modelId: Optional[str] = None
+    mode: Literal["auto", "replace", "at"] = "replace"
+    startTime: float = 0.0
+    endTime: Optional[float] = None
+    useFireworks: bool = False
+    skipTranscription: bool = False
 
 
 class CommandRequest(BaseModel):

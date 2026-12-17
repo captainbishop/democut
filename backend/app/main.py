@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -43,6 +43,7 @@ from .models import (  # noqa: E402  (imports must follow .env loading)
     CommandAction,
     CommandRequest,
     CommandResponse,
+    ElevenLabsVoiceoverRequest,
     ExportJobStatus,
     ExportPreset,
     ExportRequest,
@@ -71,12 +72,21 @@ from .services.repo_demo import create_repo_demo_project
 from .services.sample_demo import create_sample_project
 from .services.subtitles import export_subtitles
 from .services.transcribe import transcribe_audio
+from .services.voiceover import (
+    ALLOWED_AUDIO_EXTENSIONS,
+    ELEVENLABS_DEFAULT_VOICE_ID,
+    list_elevenlabs_voices,
+    normalize_uploaded_audio,
+    place_voiceover_on_project,
+    synthesize_elevenlabs_audio,
+)
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE_DIR / "data" / "projects"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
+MAX_VOICEOVER_BYTES = 150 * 1024 * 1024
 
 app = FastAPI(
     title="DemoCut API",
@@ -128,6 +138,7 @@ def health() -> dict:
         "ffprobe": resolve_ffprobe(),
         "ffmpegError": ffmpeg_error,
         "fireworksConfigured": bool((os.environ.get("FIREWORKS_API_KEY") or "").strip()),
+        "elevenlabsConfigured": bool((os.environ.get("ELEVENLABS_API_KEY") or "").strip()),
         "nexusModel": os.environ.get("FIREWORKS_DIRECTOR_MODEL", "auto"),
     }
 
@@ -401,12 +412,135 @@ def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
             request.backdrop,
             mode=request.mode,
             use_fireworks=request.useFireworks,
+            use_elevenlabs=request.useElevenLabs,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500, detail=f"Failed to generate repo demo: {exc}"
+        ) from exc
+
+
+@app.get("/api/voiceover/voices")
+def get_voiceover_voices(
+    x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+) -> dict:
+    voices, configured = list_elevenlabs_voices(api_key=x_elevenlabs_api_key)
+    return {
+        "configured": configured,
+        "defaultVoiceId": ELEVENLABS_DEFAULT_VOICE_ID,
+        "voices": voices,
+    }
+
+
+@app.post("/api/projects/{project_id}/voiceover/record", response_model=ProjectEDL)
+async def record_voiceover(
+    project_id: str,
+    file: UploadFile = File(...),
+    mode: Literal["auto", "replace", "at"] = Form("auto"),
+    startTime: float = Form(0.0),
+    endTime: float | None = Form(None),
+    useFireworks: bool = Form(False),
+    skipTranscription: bool = Form(False),
+) -> ProjectEDL:
+    proj_dir = _project_dir(project_id)
+    edl = _load_edl(proj_dir)
+
+    filename = file.filename or "voiceover.webm"
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_AUDIO_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Unsupported audio format '{ext}'. Supported: "
+                f"{', '.join(sorted(ALLOWED_AUDIO_EXTENSIONS))}"
+            ),
+        )
+
+    raw_path = proj_dir / f"voiceover_raw{ext}"
+    vo_wav = proj_dir / "voiceover.wav"
+    try:
+        with raw_path.open("wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        if raw_path.stat().st_size > MAX_VOICEOVER_BYTES:
+            raise HTTPException(
+                status_code=400,
+                detail="Voiceover recording exceeds the 150MB upload limit",
+            )
+
+        normalize_uploaded_audio(raw_path, vo_wav)
+        return place_voiceover_on_project(
+            proj_dir,
+            edl,
+            vo_wav,
+            mode=mode,
+            start_time=startTime,
+            end_time=endTime,
+            use_fireworks=useFireworks,
+            skip_transcription=skipTranscription,
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Voiceover failed: {exc}") from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to place voiceover: {exc}"
+        ) from exc
+    finally:
+        raw_path.unlink(missing_ok=True)
+
+
+@app.post("/api/projects/{project_id}/voiceover/elevenlabs", response_model=ProjectEDL)
+def generate_elevenlabs_voiceover(
+    project_id: str,
+    request: ElevenLabsVoiceoverRequest,
+    x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+) -> ProjectEDL:
+    proj_dir = _project_dir(project_id)
+    edl = _load_edl(proj_dir)
+
+    # Key is accepted from the request header or env only — never written to
+    # disk and never echoed in responses or logs.
+    api_key = (x_elevenlabs_api_key or os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "ElevenLabs API key is not configured. Set ELEVENLABS_API_KEY or "
+                "send the X-ElevenLabs-Api-Key header."
+            ),
+        )
+    if not request.script.strip():
+        raise HTTPException(status_code=400, detail="Voiceover script is empty")
+
+    vo_wav = proj_dir / "voiceover.wav"
+    try:
+        synthesize_elevenlabs_audio(
+            request.script,
+            vo_wav,
+            voice_id=request.voiceId,
+            model_id=request.modelId,
+            api_key=api_key,
+        )
+        return place_voiceover_on_project(
+            proj_dir,
+            edl,
+            vo_wav,
+            mode=request.mode,
+            start_time=request.startTime,
+            end_time=request.endTime,
+            use_fireworks=request.useFireworks,
+            skip_transcription=request.skipTranscription,
+        )
+    except HTTPException:
+        raise
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to generate ElevenLabs voiceover: {exc}"
         ) from exc
 
 

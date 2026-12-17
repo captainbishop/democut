@@ -32,6 +32,7 @@ from .ffmpeg_utils import (
     probe_video,
     resolve_ffmpeg,
 )
+from .voiceover import synthesize_elevenlabs_audio
 
 REPO_WIDTH = 1280
 REPO_HEIGHT = 720
@@ -741,12 +742,40 @@ def _fallback_speech(text: str, out_wav: Path, sample_rate: int) -> float:
 
 
 def _synthesize_scene_audio(
-    text: str, out_wav: Path, sample_rate: int = AUDIO_SAMPLE_RATE
+    text: str,
+    out_wav: Path,
+    sample_rate: int = AUDIO_SAMPLE_RATE,
+    elevenlabs_voice_id: str | None = None,
+    use_elevenlabs: bool = False,
 ) -> float:
-    """Synthesize spoken narration to a 16kHz mono WAV; returns exact duration in seconds."""
+    """Synthesize spoken narration to a 16kHz mono WAV; returns exact duration in seconds.
+
+    When ``use_elevenlabs`` is enabled and an ``ELEVENLABS_API_KEY`` is
+    configured, narration is synthesized with ElevenLabs TTS first (voice
+    chosen via ``elevenlabs_voice_id`` or the ``ELEVENLABS_VOICE_ID`` env
+    var), falling back gracefully to the local TTS chain on any error. The
+    default (``use_elevenlabs=False``) never touches the network.
+    """
     out_wav = Path(out_wav)
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     text = (text or "").strip()
+    if use_elevenlabs and text:
+        api_key = (os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+        if api_key:
+            voice_id = (
+                (elevenlabs_voice_id or "").strip()
+                or (os.environ.get("ELEVENLABS_VOICE_ID") or "").strip()
+                or None
+            )
+            try:
+                synth_wav = synthesize_elevenlabs_audio(
+                    text, out_wav, voice_id=voice_id, api_key=api_key
+                )
+                duration = _wav_duration(synth_wav)
+                if duration > 0.2:
+                    return duration
+            except Exception:
+                pass  # fall back to local TTS below
     try:
         if _try_system_tts(text, out_wav, sample_rate):
             return _wav_duration(out_wav)
@@ -1552,6 +1581,7 @@ def create_repo_demo_project(
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo",
     mode: Literal["product", "technical"] = "product",
     use_fireworks: bool = True,
+    use_elevenlabs: bool = False,
 ) -> ProjectEDL:
     """Inspect a repository and generate a complete ready-to-edit demo project."""
     data_dir = Path(data_dir)
@@ -1582,6 +1612,7 @@ def create_repo_demo_project(
                 title,
                 backdrop,
                 use_fireworks=use_fireworks,
+                use_elevenlabs=use_elevenlabs,
             )
         display_name = (title or "").strip() or snapshot.name
         narrations = _build_narrations(snapshot, display_name)
@@ -1590,7 +1621,12 @@ def create_repo_demo_project(
         durations: list[float] = []
         for index, narration in enumerate(narrations):
             scene_wav = proj_dir / f"scene_{index}.wav"
-            duration = _synthesize_scene_audio(narration, scene_wav, AUDIO_SAMPLE_RATE)
+            duration = _synthesize_scene_audio(
+                narration,
+                scene_wav,
+                AUDIO_SAMPLE_RATE,
+                use_elevenlabs=use_elevenlabs,
+            )
             scene_wavs.append(scene_wav)
             durations.append(duration)
 

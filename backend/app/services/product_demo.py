@@ -1819,6 +1819,7 @@ def build_product_demo_project(
     title: str | None,
     backdrop: str,
     use_fireworks: bool = True,
+    use_elevenlabs: bool = False,
 ) -> ProjectEDL:
     proj_dir = Path(proj_dir)
     repo_root = Path(repo_root)
@@ -1833,7 +1834,10 @@ def build_product_demo_project(
         for index, beat in enumerate(beats):
             scene_wav = proj_dir / f"scene_{index}.wav"
             duration = _synthesize_scene_audio(
-                beat.narration, scene_wav, AUDIO_SAMPLE_RATE
+                beat.narration,
+                scene_wav,
+                AUDIO_SAMPLE_RATE,
+                use_elevenlabs=use_elevenlabs,
             )
             scene_wavs.append(scene_wav)
             durations.append(duration)
