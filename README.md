@@ -8,7 +8,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#what-you-can-do-today"><img src="https://img.shields.io/badge/Export-1080p%20MP4%20%2B%20720p%20%2B%20GIF-394149?style=flat-square" alt="1080p MP4, 720p MP4, and Animated GIF export"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-124%20passing-246047?style=flat-square" alt="124 passing tests (117 pytest + 7 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-139%20passing-246047?style=flat-square" alt="139 passing tests (132 pytest + 7 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -91,6 +91,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS, Lucide Icons, Ope
 | GitHub Repo-to-Demo generator | Paste any public GitHub URL (`owner/repo`) or local path in Product Demo mode (5-beat launch video with real README/docs UI screenshots, Ken Burns motion, metric bento, and CTA) or Code Tour mode (4-scene source and terminal walkthrough), opening straight into the studio. |
 | Natural-language Edit with Text (`Ctrl+K`) | Run compound plain-English commands across 18 deterministic studio tools (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, auto-generated semantic chapters, one-click demo polish, fit-to-duration) via optional Fireworks Nexus Auto (`model: auto`) open-weight tool calling or the local parser, with inline receipt pills showing the live served model and latency, a `Nexus Auto` / `Local` toggle, and 1-click Undo. |
 | Built-in screen and mic recorder | Record screen video and mixed Web Audio microphone input in the browser, watch live mic levels, and click the live preview to pin exact zoom markers. |
+| Voiceover Studio (`V`) | Record your own human voiceover with a chapter-synced script teleprompter, audition playback, and three placement modes (Auto-Place aligned across chapters on natural pauses, Replace Full, or At Chapter / Playhead with 20ms crossfades), or connect an optional ElevenLabs API key (via `.env` or a session-only in-memory key) for AI narration. Rebuilds the waveform, transcript, and cuts automatically. |
 | Transcript-as-editor | Transcribe recordings word by word, click words to seek, select and delete spans like text, toggle inline silence pills, and run one-click Tighten Pacing. |
 | Automatic cleanup and fast-forward | Flag silences with breath padding, single-word and isolated multi-word fillers, and repeated false-start retakes deterministically. Hard-cut pauses or fast-forward them at `2x`, `2.5x`, or `3x`, and adjust the silence threshold live without re-running Whisper. |
 | OpenCV auto-zoom and Click-to-Zoom | Detect active typing and terminal regions automatically, prioritize recorded click markers, drag or resize zoom pills on the timeline, or click the preview stage to add manual focus points. |
@@ -158,7 +159,7 @@ Open `http://localhost:5173` and click Load Sample Demo, Record Screen + Mic, pa
 
 ### Optional `.env` settings
 
-Copy [`.env.example`](.env.example) to `.env` to enable optional Fireworks Nexus Auto (`FIREWORKS_API_KEY`) for Director commands, Product Demo scriptwriting, and Whisper Turbo cloud transcription. Requests default to `model: auto` with open-weight `fireworks` provider routing (`FIREWORKS_DIRECTOR_MODEL=auto`, `FIREWORKS_NEXUS_PROVIDERS=fireworks`). Leave it unset to run 100% locally on CPU.
+Copy [`.env.example`](.env.example) to `.env` to enable optional Fireworks Nexus Auto (`FIREWORKS_API_KEY`) for Director commands, Product Demo scriptwriting, and Whisper Turbo cloud transcription, or optional ElevenLabs AI narration (`ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`) in Voiceover Studio. Nexus requests default to `model: auto` with open-weight `fireworks` provider routing (`FIREWORKS_DIRECTOR_MODEL=auto`, `FIREWORKS_NEXUS_PROVIDERS=fireworks`). Leave both unset to record your own voice and run 100% locally on CPU.
 
 ## Test and verify
 
@@ -177,7 +178,7 @@ Run the verification script to execute backend `pytest`, frontend `Vitest`, cros
 Or run each stage on its own:
 
 ```powershell
-# Backend unit, parity, director, repo-demo, and end-to-end tests (117 tests)
+# Backend unit, parity, director, voiceover, repo-demo, and end-to-end tests (132 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
@@ -198,8 +199,8 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server, FFmpeg ingest, Product Demo and Code Tour generators, 18-tool Text-Edit Director, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitle exporter, and 117 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, screen recorder modal, transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 7 `Vitest` tests |
+| [backend/](backend/) | FastAPI server, FFmpeg ingest, Product Demo and Code Tour generators, 18-tool Text-Edit Director, Voiceover Studio (human placement + ElevenLabs TTS), transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitle exporter, and 132 `pytest` tests |
+| [frontend/](frontend/) | React 18 studio UI, screen recorder modal, Voiceover Studio modal, transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 7 `Vitest` tests |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and live UI screenshots |
 
