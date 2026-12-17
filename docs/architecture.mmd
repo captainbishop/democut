@@ -1,11 +1,13 @@
 flowchart LR
-    U["Upload / Sample / Browser Screen + Mic Recorder"] --> I["FFmpeg Ingest (CFR 30fps MP4 + 16kHz WAV + Waveform Peaks)"]
+    U["Upload / Sample / Screen+Mic Recorder / GitHub Repo-to-Demo"] --> I["FFmpeg Ingest (CFR 30fps MP4 + 16kHz WAV + Waveform Peaks)"]
     I --> T["Transcription (faster-whisper CPU / Fireworks Whisper Turbo)"]
     I --> Z["Auto-Zoom Tracker (OpenCV Frame-Diff ROI + Click Markers)"]
     T --> A["Analyzer (Silences, Fillers, False-Start Retakes)"]
     A --> E["Shared Project EDL (edl.json)"]
     Z --> E
     I --> E
+    V["Voiceover Studio (Human Mic + ElevenLabs TTS & Voice Cloning)"] <--> E
+    D["18-Tool Text-Edit Director (Fireworks Nexus Auto / Local)"] <--> E
     E <--> S["React 18 Studio (Transcript Editor, 60fps Preview, Undo/Redo, Timeline)"]
-    E --> R["Sub-Pixel Renderer (OpenCV Affine + Pillow Mask/Captions + FFmpeg Crossfade)"]
-    R --> O["1080p MP4 / 720p MP4 / Palette GIF"]
+    E --> R["Sub-Pixel Renderer (OpenCV Affine + Pillow Mask/Chapters/Captions + FFmpeg Crossfade)"]
+    R --> O["1080p MP4 / 720p MP4 / Palette GIF / SRT & VTT Subtitles"]
