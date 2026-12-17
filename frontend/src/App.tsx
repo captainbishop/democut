@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, X } from "lucide-react";
 import type {
   ChapterMarker,
   ClickMarker,
@@ -72,6 +73,7 @@ export default function App() {
   const fireworksTouchedRef = useRef(false);
   const reanalyzeTimerRef = useRef<number | null>(null);
   const reanalyzeSeqRef = useRef(0);
+  const silenceBeforeRef = useRef<ProjectEDL | null>(null);
   projectRef.current = project;
   bypassRef.current = bypassEdits;
 
@@ -256,6 +258,7 @@ export default function App() {
         }
       }
       if (!projectRef.current) return;
+      if (exportOpen || shortcutsOpen) return;
       const isUndo = key === "z" && !event.shiftKey;
       const isRedo = (key === "z" && event.shiftKey) || key === "y";
       if (!isUndo && !isRedo) return;
@@ -265,7 +268,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, exportOpen, shortcutsOpen]);
 
   const handlePreviewZoom = useCallback(
     (id: string, start: number, end: number) => {
@@ -635,6 +638,11 @@ export default function App() {
 
   const handleSilenceThresholdChange = useCallback(
     (silenceThreshold: number) => {
+      // Capture the pre-drag EDL once so the settled reanalysis collapses into
+      // a single undo step instead of committing the previewed state.
+      if (silenceBeforeRef.current === null) {
+        silenceBeforeRef.current = projectRef.current;
+      }
       // Optimistically reflect the slider value for instant feedback.
       previewEdl((edl) => ({
         ...edl,
@@ -654,23 +662,27 @@ export default function App() {
             silenceThreshold,
           );
           if (seq !== reanalyzeSeqRef.current) return;
-          previewEdl((edl) => ({
-            ...edl,
+          const before = silenceBeforeRef.current ?? proj;
+          silenceBeforeRef.current = null;
+          markDirty();
+          commitSnapshot(before, {
+            ...before,
             words: updated.words,
             cuts: updated.cuts,
             style: {
-              ...edl.style,
+              ...before.style,
               silenceThreshold: updated.style.silenceThreshold,
             },
-          }));
+          });
         } catch (err) {
+          silenceBeforeRef.current = null;
           setError(
             err instanceof Error ? err.message : "Silence reanalysis failed",
           );
         }
       }, 250);
     },
-    [previewEdl],
+    [previewEdl, markDirty, commitSnapshot],
   );
 
   const editedDuration = useMemo(
@@ -732,12 +744,30 @@ export default function App() {
         onExport={handleExport}
       />
 
+      {error && (
+        <div className="flex items-center justify-between gap-2 border-b border-rose-500/20 bg-rose-950/30 px-4 py-1.5 text-xs text-rose-200">
+          <span className="flex min-w-0 items-center gap-2">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{error}</span>
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={() => setError(null)}
+            className="studio-btn flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-rose-300/70 hover:bg-rose-500/15 hover:text-rose-100"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_272px] xl:grid-cols-[310px_minmax(0,1fr)_310px] overflow-y-auto lg:overflow-hidden">
         <TranscriptEditor
           project={project}
           currentTime={currentTime}
           onSeek={seekTo}
           onUpdate={updateProject}
+          shortcutsDisabled={exportOpen || shortcutsOpen}
         />
         <PreviewStage
           project={project}
@@ -772,6 +802,7 @@ export default function App() {
         useFireworks={useFireworks}
         fireworksConfigured={Boolean(health?.fireworksConfigured)}
         onToggleFireworks={handleToggleFireworks}
+        shortcutsDisabled={exportOpen || shortcutsOpen}
       />
 
       <TimelineBar

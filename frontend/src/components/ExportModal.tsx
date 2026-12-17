@@ -66,12 +66,12 @@ const RESOLUTIONS: Record<
   },
   "social-720p": {
     "16:9": "1280×720",
-    "16:10": "1152×720",
+    "16:10": "1280×800",
     "4:3": "960×720",
   },
   "preview-gif": {
     "16:9": "960×540",
-    "16:10": "864×540",
+    "16:10": "960×600",
     "4:3": "720×540",
   },
 };
@@ -194,18 +194,25 @@ export default function ExportModal({
 
   const progress = Math.round((job?.progress ?? 0) * 100);
   const isGif = (job?.preset ?? preset) === "preview-gif";
+  const isRendering = phase === "rendering";
   const message =
     job?.message || (starting ? "Saving project & queueing render…" : "Preparing export…");
   const fileSize = formatFileSize(job?.fileSizeBytes);
+  const previewAspectRatio = aspectRatio.replace(":", " / ");
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !isRendering) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70 overflow-hidden">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Export"
+        className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70 overflow-hidden"
+      >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
@@ -224,10 +231,13 @@ export default function ExportModal({
             </span>
             <button
               type="button"
-              onClick={onClose}
-              className="studio-btn h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-white"
-              title="Close"
-              aria-label="Close"
+              onClick={() => {
+                if (!isRendering) onClose();
+              }}
+              disabled={isRendering}
+              className="studio-btn h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              title={isRendering ? "Wait for the render to finish" : "Close"}
+              aria-label={isRendering ? "Wait for the render to finish" : "Close"}
             >
               <X className="h-4 w-4" />
             </button>
@@ -358,7 +368,8 @@ export default function ExportModal({
                 <video
                   src={job.outputUrl}
                   controls
-                  className="w-full aspect-video rounded-xl border border-zinc-800 bg-black"
+                  className="w-full rounded-xl border border-zinc-800 bg-black object-contain"
+                  style={{ aspectRatio: previewAspectRatio }}
                 />
               )}
               <div className="flex items-center justify-end gap-2">

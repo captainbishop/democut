@@ -75,6 +75,11 @@ body {
   animation: pop-in 140ms var(--ease-out) both;
 }
 
+.popover-in-up {
+  transform-origin: bottom left;
+  animation: pop-in 140ms var(--ease-out) both;
+}
+
 /*
  * Matte range sliders — strip all default browser chrome (blue track,
  * blue thumb) and redraw as a hairline zinc track with a solid white dot.
@@ -146,7 +151,8 @@ input[type="range"]:focus-visible::-moz-range-thumb {
     transform: none;
   }
 
-  .popover-in {
+  .popover-in,
+  .popover-in-up {
     animation: none;
   }
 

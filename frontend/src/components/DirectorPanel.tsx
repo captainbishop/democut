@@ -7,6 +7,7 @@ import type {
 } from "../types/edl";
 import { BACKDROP_GRADIENTS } from "../engine/camera";
 import { clamp, formatPrecise } from "../lib/format";
+import ToggleSwitch from "./ToggleSwitch";
 
 export type DirectorTab = "frame" | "camera" | "chapters";
 
@@ -41,38 +42,6 @@ const SILENCE_MODES: Array<{ key: VideoStyle["silenceMode"]; label: string }> = 
   { key: "speedup", label: "Fast-Forward" },
 ];
 const CHAPTER_DURATIONS = [1.2, 1.8, 2.4, 3.0, 4.0];
-
-function ToggleSwitch({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`studio-btn relative h-5 w-9 shrink-0 rounded-full ${
-        checked ? "bg-zinc-100" : "bg-zinc-800"
-      }`}
-    >
-      <span
-        className="absolute top-0.5 left-0.5 h-4 w-4 rounded-full"
-        style={{
-          backgroundColor: checked ? "#09090b" : "#a1a1aa",
-          transform: checked ? "translateX(16px)" : "translateX(0)",
-          transition: "transform 150ms cubic-bezier(0.23, 1, 0.32, 1)",
-        }}
-      />
-    </button>
-  );
-}
 
 export default function DirectorPanel({
   project,
@@ -247,6 +216,7 @@ export default function DirectorPanel({
                       key={item.key}
                       type="button"
                       title={item.label}
+                      aria-pressed={selected}
                       onClick={() => updateStyle({ backdrop: item.key })}
                       className="studio-btn group flex flex-col items-center gap-1"
                     >

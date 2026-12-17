@@ -29,6 +29,7 @@ interface TranscriptEditorProps {
   currentTime: number;
   onSeek: (t: number) => void;
   onUpdate: (updater: (edl: ProjectEDL) => ProjectEDL) => void;
+  shortcutsDisabled?: boolean;
 }
 
 type CutReason = CutSegment["reason"];
@@ -64,6 +65,7 @@ export default function TranscriptEditor({
   currentTime,
   onSeek,
   onUpdate,
+  shortcutsDisabled = false,
 }: TranscriptEditorProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
@@ -185,6 +187,7 @@ export default function TranscriptEditor({
   // Backspace / Delete toggles manual cut on selected word range.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (shortcutsDisabled) return;
       if (event.key === "Escape") {
         setSelectedIds([]);
         setAnchorId(null);
@@ -209,7 +212,7 @@ export default function TranscriptEditor({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedIds, onUpdate]);
+  }, [selectedIds, onUpdate, shortcutsDisabled]);
 
   function handleWordClick(
     event: ReactMouseEvent<HTMLButtonElement>,

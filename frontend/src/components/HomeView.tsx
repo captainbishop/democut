@@ -21,6 +21,8 @@ import {
   type ProjectSummary,
 } from "../api/client";
 import type { RepoDemoMode } from "../types/edl";
+import { formatClock } from "../lib/format";
+import ToggleSwitch from "./ToggleSwitch";
 
 interface HomeViewProps {
   health: HealthStatus | null;
@@ -35,13 +37,6 @@ interface HomeViewProps {
   onGenerateRepo: (repoUrl: string, mode: RepoDemoMode) => void;
   onOpenProject: (projectId: string) => void;
   onError: (message: string) => void;
-}
-
-function formatDuration(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  const minutes = Math.floor(total / 60);
-  const rest = total % 60;
-  return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
 /** Minimal DemoCut mark: a screen with a single cut through it. */
@@ -145,7 +140,7 @@ export default function HomeView({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-zinc-900 px-6">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/80 px-6">
         <div className="flex items-center gap-2.5">
           <DemoMark />
           <span className="text-sm font-semibold tracking-tight text-zinc-100">
@@ -208,30 +203,12 @@ export default function HomeView({
                     <span className="text-[13px] font-medium text-zinc-100">
                       Fireworks Nexus Auto
                     </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={useFireworks}
+                    <ToggleSwitch
+                      checked={useFireworks}
+                      onChange={onToggleFireworks}
+                      label="Fireworks Nexus Auto"
                       disabled={busy}
-                      onClick={() => onToggleFireworks(!useFireworks)}
-                      className={`studio-btn relative h-5 w-9 shrink-0 rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${
-                        useFireworks ? "bg-zinc-100" : "bg-zinc-800"
-                      }`}
-                    >
-                      <span
-                        className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full"
-                        style={{
-                          backgroundColor: useFireworks
-                            ? "#09090b"
-                            : "#a1a1aa",
-                          transform: useFireworks
-                            ? "translateX(16px)"
-                            : "translateX(0)",
-                          transition:
-                            "transform 150ms cubic-bezier(0.23, 1, 0.32, 1)",
-                        }}
-                      />
-                    </button>
+                    />
                   </div>
                   <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
                     Powers Director command parsing, Product Demo scriptwriting,
@@ -424,8 +401,8 @@ export default function HomeView({
                       </div>
                       <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 tabular-nums whitespace-nowrap">
                         <span className="text-zinc-300">
-                          {formatDuration(project.duration)} →{" "}
-                          {formatDuration(project.editedDuration)}
+                          {formatClock(project.duration)} →{" "}
+                          {formatClock(project.editedDuration)}
                         </span>
                         <span>
                           {project.cutCount}{" "}
@@ -441,7 +418,7 @@ export default function HomeView({
                       onClick={(event) =>
                         void handleDelete(event, project.projectId)
                       }
-                      className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 opacity-0 transition-opacity duration-150 hover:bg-zinc-800 hover:text-rose-300 focus-visible:opacity-100 group-hover:opacity-100"
+                      className="studio-btn absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 opacity-0 transition-opacity duration-150 hover:bg-zinc-800 hover:text-rose-300 focus-visible:opacity-100 group-hover:opacity-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -453,7 +430,7 @@ export default function HomeView({
         </div>
       </main>
 
-      <footer className="flex h-10 shrink-0 items-center justify-center border-t border-zinc-900 text-[11px] text-zinc-600">
+      <footer className="flex h-10 shrink-0 items-center justify-center border-t border-zinc-800/80 text-[11px] text-zinc-600">
         Local faster-whisper · OpenCV smoothstep zoom · 1080p MP4 / 720p / GIF
       </footer>
     </div>

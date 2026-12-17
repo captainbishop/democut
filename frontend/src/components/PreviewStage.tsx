@@ -317,10 +317,9 @@ export default function PreviewStage({
 
     const viewX = clamp((event.clientX - rect.left) / rect.width, 0, 1);
     const viewY = clamp((event.clientY - rect.top) / rect.height, 0, 1);
-    const camera = evaluateCamera(
-      video.currentTime,
-      projectRef.current.zoomKeyframes,
-    );
+    const camera = bypassRef.current
+      ? { centerX: 0.5, centerY: 0.5, scale: 1 }
+      : evaluateCamera(video.currentTime, projectRef.current.zoomKeyframes);
     const sourceX = clamp(
       camera.centerX + (viewX - 0.5) / camera.scale,
       0,

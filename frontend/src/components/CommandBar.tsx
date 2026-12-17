@@ -14,6 +14,7 @@ interface CommandBarProps {
   useFireworks: boolean;
   fireworksConfigured: boolean;
   onToggleFireworks: (enabled: boolean) => void;
+  shortcutsDisabled?: boolean;
 }
 
 const QUICK_COMMANDS = [
@@ -63,16 +64,22 @@ export default function CommandBar({
   useFireworks,
   fireworksConfigured,
   onToggleFireworks,
+  shortcutsDisabled = false,
 }: CommandBarProps) {
   const [instruction, setInstruction] = useState("");
   const [focused, setFocused] = useState(false);
   const [running, setRunning] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const isMac =
+    typeof navigator !== "undefined" &&
+    /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const shortcutLabel = isMac ? "⌘K" : "Ctrl K";
 
   // Global Ctrl+K / Cmd+K focuses the command bar from anywhere in Studio.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (shortcutsDisabled) return;
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       if (event.key.toLowerCase() !== "k") return;
       event.preventDefault();
@@ -83,7 +90,7 @@ export default function CommandBar({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [shortcutsDisabled]);
 
   async function execute(text: string) {
     const trimmed = text.trim();
@@ -132,7 +139,7 @@ export default function CommandBar({
   return (
     <div className="relative shrink-0 border-t border-zinc-900 bg-[#0a0a0d] px-4 py-2">
       {showQuick && (
-        <div className="popover-in absolute bottom-[calc(100%+6px)] left-4 z-30 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#0c0c0f] p-1.5 shadow-xl shadow-black/60">
+        <div className="popover-in-up absolute bottom-[calc(100%+6px)] left-4 z-30 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#0c0c0f] p-1.5 shadow-xl shadow-black/60">
           {QUICK_COMMANDS.map((command) => (
             <button
               key={command}
@@ -214,7 +221,7 @@ export default function CommandBar({
           className="min-w-0 flex-1 bg-transparent text-[12.5px] text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
         />
         <kbd className="hidden shrink-0 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 sm:inline">
-          ⌘K
+          {shortcutLabel}
         </kbd>
         <button
           type="button"

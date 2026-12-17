@@ -9,6 +9,7 @@ import {
   AlertCircle,
   Crosshair,
   Info,
+  Loader2,
   Mic,
   MicOff,
   Monitor,
@@ -16,6 +17,8 @@ import {
   X,
 } from "lucide-react";
 import type { ClickMarker } from "../types/edl";
+import { formatClock } from "../lib/format";
+import ToggleSwitch from "./ToggleSwitch";
 
 interface RecordModalProps {
   open: boolean;
@@ -54,21 +57,13 @@ function pickMimeType(): string | null {
   return null;
 }
 
-function formatClock(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds));
-  const mm = Math.floor(whole / 60)
-    .toString()
-    .padStart(2, "0");
-  const ss = (whole % 60).toString().padStart(2, "0");
-  return `${mm}:${ss}`;
-}
-
 export default function RecordModal({
   open,
   onClose,
   onRecorded,
 }: RecordModalProps) {
   const [micEnabled, setMicEnabled] = useState(true);
+  const [starting, setStarting] = useState(false);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [markerCount, setMarkerCount] = useState(0);
@@ -86,6 +81,8 @@ export default function RecordModal({
   const markersRef = useRef<ClickMarker[]>([]);
   const startTimeRef = useRef(0);
   const rippleIdRef = useRef(0);
+  const openRef = useRef(open);
+  openRef.current = open;
 
   const teardownMedia = useCallback(() => {
     const recorder = recorderRef.current;
@@ -141,6 +138,7 @@ export default function RecordModal({
   useEffect(() => {
     if (!open) {
       teardownMedia();
+      setStarting(false);
       setRecording(false);
       setRipples([]);
     } else {
@@ -212,6 +210,7 @@ export default function RecordModal({
   }, [open, requestClose]);
 
   const startRecording = useCallback(async () => {
+    if (starting) return;
     if (!isScreenCaptureSupported()) {
       setError(
         "Screen capture is not supported in this browser. Try Chrome or Edge.",
@@ -224,6 +223,7 @@ export default function RecordModal({
       return;
     }
     setError(null);
+    setStarting(true);
 
     let display: MediaStream;
     try {
@@ -232,6 +232,7 @@ export default function RecordModal({
         audio: true,
       });
     } catch (err) {
+      setStarting(false);
       const denied =
         err instanceof DOMException &&
         (err.name === "NotAllowedError" || err.name === "AbortError");
@@ -243,6 +244,12 @@ export default function RecordModal({
       return;
     }
 
+    if (!openRef.current) {
+      display.getTracks().forEach((track) => track.stop());
+      setStarting(false);
+      return;
+    }
+
     let mic: MediaStream | null = null;
     if (micEnabled) {
       try {
@@ -250,6 +257,13 @@ export default function RecordModal({
       } catch {
         // Microphone is optional — continue with system audio only.
       }
+    }
+
+    if (!openRef.current) {
+      display.getTracks().forEach((track) => track.stop());
+      mic?.getTracks().forEach((track) => track.stop());
+      setStarting(false);
+      return;
     }
 
     let recordStream: MediaStream = display;
@@ -307,13 +321,15 @@ export default function RecordModal({
       recorderRef.current = recorder;
     } catch {
       teardownMedia();
+      setStarting(false);
       setError("Failed to start the recorder in this browser.");
       return;
     }
 
     startTimeRef.current = Date.now();
+    setStarting(false);
     setRecording(true);
-  }, [finishRecording, micEnabled, stopRecording, teardownMedia]);
+  }, [finishRecording, micEnabled, starting, stopRecording, teardownMedia]);
 
   const handlePreviewClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -364,10 +380,15 @@ export default function RecordModal({
           100% { transform: translate(-50%, -50%) scale(1.7); opacity: 0; }
         }
       `}</style>
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl shadow-black/70">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Record Screen"
+        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70"
+      >
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-400/30 bg-indigo-500/15 text-indigo-300">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300">
               <Monitor className="h-4 w-4" />
             </div>
             <div>
@@ -383,8 +404,9 @@ export default function RecordModal({
           <button
             type="button"
             onClick={requestClose}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
             title={recording ? "Stop recording" : "Close"}
+            aria-label={recording ? "Stop recording" : "Close"}
           >
             <X className="h-4 w-4" />
           </button>
@@ -398,8 +420,8 @@ export default function RecordModal({
                   <div
                     className={`flex h-9 w-9 items-center justify-center rounded-lg border ${
                       micEnabled
-                        ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
-                        : "border-zinc-700 bg-zinc-900 text-zinc-500"
+                        ? "border-zinc-700 bg-zinc-800 text-zinc-100"
+                        : "border-zinc-800 bg-zinc-900 text-zinc-500"
                     }`}
                   >
                     {micEnabled ? (
@@ -419,28 +441,16 @@ export default function RecordModal({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={micEnabled}
-                  onClick={() => setMicEnabled((value) => !value)}
-                  className={`relative h-6 w-11 shrink-0 rounded-full border transition ${
-                    micEnabled
-                      ? "border-emerald-400/50 bg-emerald-500/70"
-                      : "border-zinc-700 bg-zinc-800"
-                  }`}
+                <ToggleSwitch
+                  checked={micEnabled}
+                  onChange={setMicEnabled}
+                  label="Microphone"
                   title={micEnabled ? "Turn microphone off" : "Turn microphone on"}
-                >
-                  <span
-                    className={`absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all ${
-                      micEnabled ? "left-[24px]" : "left-[3px]"
-                    }`}
-                  />
-                </button>
+                />
               </div>
 
-              <div className="flex items-start gap-2.5 rounded-xl border border-cyan-400/25 bg-cyan-500/10 px-3.5 py-2.5 text-xs text-cyan-100">
-                <Crosshair className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />
+              <div className="flex items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-2.5 text-xs text-zinc-300">
+                <Crosshair className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
                 <span className="leading-relaxed">
                   Click anywhere on the preview while recording to pin an exact
                   zoom marker.
@@ -459,12 +469,16 @@ export default function RecordModal({
 
               <button
                 type="button"
-                disabled={!supported}
+                disabled={!supported || starting}
                 onClick={() => void startRecording()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span className="h-2.5 w-2.5 rounded-full bg-white" />
-                Start Recording
+                {starting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+                )}
+                {starting ? "Waiting for screen share…" : "Start Recording"}
               </button>
             </div>
           ) : (
@@ -526,7 +540,7 @@ export default function RecordModal({
               <button
                 type="button"
                 onClick={stopRecording}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-4 py-2.5 text-sm font-semibold text-rose-100 transition hover:border-rose-400/70 hover:bg-rose-500/25"
+                className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-4 py-2.5 text-sm font-semibold text-rose-100 hover:border-rose-400/70 hover:bg-rose-500/25"
               >
                 <Square className="h-4 w-4 fill-current" />
                 Stop &amp; Open in Studio
