@@ -296,7 +296,8 @@ export default function PreviewStage({
   const previewRadius = Math.max(0, (style.cornerRadius / 1000) * referenceWidth);
 
   // Chapter card metrics scaled from the 1080p reference (renderer.py parity).
-  const chapterUnit = (hasSize ? frameH : 360) / 1080;
+  const effectiveFrameH = hasSize ? frameH : 360;
+  const chapterUnit = effectiveFrameH / 1080;
   const chapterMargin = Math.max(10, Math.round(26 * chapterUnit));
   const chapterPadX = Math.max(10, Math.round(18 * chapterUnit));
   const chapterPadY = Math.max(7, Math.round(13 * chapterUnit));
@@ -306,6 +307,15 @@ export default function PreviewStage({
   const chapterRadius = Math.max(6, Math.round(11 * chapterUnit));
   const chapterTitleSize = Math.max(13, Math.round(28 * chapterUnit));
   const chapterNumberSize = Math.max(11, Math.round(21 * chapterUnit));
+
+  // Caption pill metrics scaled proportionally to frame height (renderer.py parity)
+  // so subtitles stay compact and never obscure the screen recording.
+  const captionFontSize = Math.max(9, Math.round(effectiveFrameH * 0.026));
+  const captionPadX = Math.max(8, Math.round(captionFontSize * 0.7));
+  const captionPadY = Math.max(3, Math.round(captionFontSize * 0.34));
+  const captionGapX = Math.max(4, Math.round(captionFontSize * 0.35));
+  const captionRadius = Math.max(6, Math.round(captionFontSize * 0.55));
+  const captionMargin = Math.max(6, Math.round(effectiveFrameH / 44));
 
   function handlePreviewClick(event: ReactMouseEvent<HTMLDivElement>) {
     if (!clickToZoom) return;
@@ -346,8 +356,7 @@ export default function PreviewStage({
     if (video) video.muted = next;
   }
 
-  const captionPositionClass =
-    style.captions.position === "top" ? "top-3" : "bottom-3";
+  const captionAtTop = style.captions.position === "top";
   const chapterAtBottom =
     style.captions.enabled && style.captions.position === "top";
   const displayTime = bypassEdits
@@ -452,34 +461,46 @@ export default function PreviewStage({
                 style={{ left: `${flash.x}%`, top: `${flash.y}%` }}
               />
             )}
-
-            {!bypassEdits &&
-              style.captions.enabled &&
-              !(activeSpan !== null && activeSpan.speed > 1 && activeSpan.muted) &&
-              captionChunk.words.length > 0 && (
-                <div
-                  className={`absolute inset-x-0 z-10 flex justify-center px-3 pointer-events-none ${captionPositionClass}`}
-                >
-                  <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 max-w-[88%] rounded-xl bg-black/70 px-3 py-1.5 backdrop-blur-sm border border-white/10 shadow-lg">
-                    {captionChunk.words.map((word) => {
-                      const isActive =
-                        style.captions.highlightActiveWord &&
-                        word.id === captionChunk.activeWordId;
-                      return (
-                        <span
-                          key={word.id}
-                          className={`text-sm sm:text-base font-semibold tracking-tight leading-tight ${
-                            isActive ? "text-indigo-300" : "text-white"
-                          }`}
-                        >
-                          {word.text}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
           </div>
+
+          {!bypassEdits &&
+            style.captions.enabled &&
+            !(activeSpan !== null && activeSpan.speed > 1 && activeSpan.muted) &&
+            captionChunk.words.length > 0 && (
+              <div
+                className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-3"
+                style={{
+                  top: captionAtTop ? captionMargin : undefined,
+                  bottom: captionAtTop ? undefined : captionMargin,
+                }}
+              >
+                <div
+                  className="inline-flex max-w-[90%] items-center justify-center overflow-hidden whitespace-nowrap border border-white/12 bg-black/80 shadow-lg backdrop-blur-sm"
+                  style={{
+                    padding: `${captionPadY}px ${captionPadX}px`,
+                    gap: `${captionGapX}px`,
+                    borderRadius: captionRadius,
+                  }}
+                >
+                  {captionChunk.words.map((word) => {
+                    const isActive =
+                      style.captions.highlightActiveWord &&
+                      word.id === captionChunk.activeWordId;
+                    return (
+                      <span
+                        key={word.id}
+                        className={`font-semibold tracking-tight leading-none ${
+                          isActive ? "text-indigo-300" : "text-white"
+                        }`}
+                        style={{ fontSize: captionFontSize }}
+                      >
+                        {word.text}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
         </div>
       </div>
 

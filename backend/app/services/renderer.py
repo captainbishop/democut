@@ -321,7 +321,7 @@ class _CaptionRenderer:
         self.height = height
         self.position = position
         self.highlight_active = highlight_active
-        self._margin = max(16, height // 36)
+        self._margin = max(12, height // 44)
         # Cache the small caption pill as pre-split BGR + alpha arrays so each
         # frame only alpha-composites its bounding box directly in NumPy.
         self._cache: dict[
@@ -367,13 +367,13 @@ class _CaptionRenderer:
     def _render_overlay(
         self, chunk: list[TranscriptWord], active_id: str | None
     ) -> Image.Image:
-        base_size = max(16, int(round(self.height * 0.034)))
+        base_size = max(14, int(round(self.height * 0.026)))
         measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
         font = _load_caption_font(base_size)
         font_size = base_size
-        gap = max(6, int(round(font_size * 0.35)))
-        pad_x = max(12, int(round(font_size * 0.75)))
-        pad_y = max(8, int(round(font_size * 0.42)))
+        gap = max(5, int(round(font_size * 0.35)))
+        pad_x = max(10, int(round(font_size * 0.7)))
+        pad_y = max(6, int(round(font_size * 0.36)))
         max_text_width = int(self.width * 0.88) - 2 * pad_x
 
         def measure(font_obj: ImageFont.FreeTypeFont | ImageFont.ImageFont, gap_px: int):
