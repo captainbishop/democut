@@ -4,15 +4,16 @@ DemoCut combines screen-recording capture, GitHub repo-to-demo generation, trans
 
 ## 1. Ingest, Repo-to-Demo Generation, and Normalization
 
-Files: `backend/app/services/ffmpeg_utils.py`, `backend/app/services/repo_demo.py`, `backend/app/services/product_demo.py`, `backend/app/services/sample_demo.py`
+Files: `backend/app/services/ffmpeg_utils.py`, `backend/app/services/live_capture.py`, `backend/app/services/repo_demo.py`, `backend/app/services/product_demo.py`, `backend/app/services/sample_demo.py`
 
 Uploaded screen recordings (`.mp4`, `.mov`, `.webm`, `.mkv`, `.m4v`) and browser captures frequently contain variable frame rates or odd dimensions that cause A/V drift during seeking and compositing.
 
 - **FFmpeg resolution:** Uses system `ffmpeg` / `ffprobe` on `PATH` and falls back automatically to the static binary bundled by `imageio-ffmpeg`.
 - **CFR normalization:** Transcodes uploads to constant 30fps H.264 (`yuv420p`, `+faststart`, even dimensions capped at 1920px wide) with 48kHz stereo AAC audio, extracts a 16kHz mono PCM WAV for speech processing, and computes 20 buckets/sec normalized waveform peaks.
-- **GitHub Repo-to-Demo (`POST /api/projects/from-repo`):** Inspects a public GitHub repository (`owner/repo` or URL; local paths are allowed in local dev and disabled automatically when `DEMOCUT_REQUIRE_AUTH=true`):
-  - **Product Demo mode (default):** Extracts real README/docs UI screenshots, proof metrics, and capabilities; scripts a 5-beat launch narration via Fireworks Nexus Auto (`model: auto`, `providers: fireworks`) with deterministic local fallback; renders Ken Burns UI slides with aligned chapters and auto-zoom keyframes.
-  - **Code Tour mode:** Builds a 4-scene source, architecture, and terminal walkthrough.
+- **Live Walkthrough & GitHub Repo-to-Demo (`POST /api/projects/from-repo`):** Accepts a direct web app URL (`https://…`) or a public GitHub repository (`owner/repo` or URL; local paths are disabled when `DEMOCUT_REQUIRE_AUTH=true`):
+  - **Walkthrough mode (`live_capture.py`):** Resolves a live URL (direct input, optional `liveUrl`, GitHub `homepage` API, README link, or read-only static HTML preview inside the repo), validates public IPs to prevent SSRF (blocking loopback, private, and link-local addresses on both top-level and subresource routes), launches headless Chromium via Playwright, records a choreographed 1280×720 walkthrough with an animated cursor, safe non-destructive clicks, smooth scrolling, click-pinned zoom keyframes, Fireworks Nexus Auto narration scripting, and synced chapters.
+  - **Slides mode (`product_demo.py`):** Extracts real README/docs UI screenshots, proof metrics, and capabilities; scripts a 5-beat showcase via Fireworks Nexus Auto with deterministic local fallback; renders Ken Burns views with aligned chapters and auto-zooms.
+  - **Code Tour mode (`repo_demo.py`):** Builds a 4-scene source, architecture, and terminal walkthrough.
   - **Narration:** Uses local TTS by default, or ElevenLabs TTS (including any user-cloned voice selected in settings or saved as the user's `defaultVoiceId`) when enabled.
 
 ## 2. Speech Transcription and Deterministic Cut Analysis
@@ -58,7 +59,10 @@ DemoCut runs smoothly in both frictionless local mode (`DEMOCUT_REQUIRE_AUTH=fal
   - `GET /api/projects` returns only projects owned by the authenticated user (and hides owned projects from guests).
   - Every project route (`/edl`, `/analyze`, `/command`, `/voiceover/*`, `/export`, `/subtitles`, `DELETE`) and an HTTP middleware guarding `/media/{project_id}/*` verify project ownership (`403` across users, `401` for guests when `DEMOCUT_REQUIRE_AUTH=true`).
   - When sharing a server `ELEVENLABS_API_KEY`, `GET /api/voiceover/voices` returns premade voices plus only the signed-in user's own cloned voices. Creating a clone records ownership and saves it as the user's `defaultVoiceId`; using or deleting another user's cloned voice returns `403`.
-- **Hosted safety guards:** When `DEMOCUT_REQUIRE_AUTH=true`, local filesystem paths are rejected on `/api/projects/from-repo` unless explicitly opted in via `DEMOCUT_ALLOW_LOCAL_REPOS=true`.
+- **Hosted safety guards (`rate_limit.py`, `main.py`):**
+  - Sliding-window rate limiting on authentication (`15/min`), Director commands (`30/min`), ElevenLabs TTS & cloning (`12/min`), and Repo/Walkthrough generation (`12/5min`), returning `429` with `Retry-After`.
+  - Streaming upload size caps (`DEMOCUT_MAX_UPLOAD_MB`, default `250MB`; voiceovers `150MB`) returning `413` with immediate cleanup, plus per-user project quotas (`DEMOCUT_MAX_PROJECTS_PER_USER`, default `25`).
+  - When `DEMOCUT_REQUIRE_AUTH=true`, local filesystem paths are rejected on `/api/projects/from-repo` unless explicitly opted in via `DEMOCUT_ALLOW_LOCAL_REPOS=true`.
 
 ## 6. Shared EDL, Dark Studio Theme, and 60fps Browser Studio
 

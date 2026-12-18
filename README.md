@@ -4,11 +4,12 @@
 
 <p align="center">
   <a href="https://democut.up.railway.app"><img src="https://img.shields.io/badge/Live%20Demo-democut.up.railway.app-4f46e5?style=flat-square" alt="Live Demo at democut.up.railway.app"></a>
+  <a href="https://github.com/captainbishop/democut/actions/workflows/ci.yml"><img src="https://github.com/captainbishop/democut/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="#workspaces"><img src="https://img.shields.io/badge/Studio-React%2018%20%2B%20FastAPI-394149?style=flat-square" alt="React 18 and FastAPI studio"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-147%20passing-246047?style=flat-square" alt="147 passing tests (140 pytest + 7 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-157%20passing-246047?style=flat-square" alt="157 passing tests (150 pytest + 7 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -39,7 +40,7 @@ Both the 60fps browser preview and the final renderer read one shared `edl.json`
 
 Open the live deployment at **[https://democut.up.railway.app](https://democut.up.railway.app)** (create a private workspace account so your projects and cloned voices stay scoped to you) or start DemoCut locally (see [Run locally](#run-locally)), then try these five flows:
 
-1. **Generate a Product Demo from GitHub:** Paste a public repo (for example `captainbishop/democut`) into the Generate Demo bar, choose **Product Demo** (default) or **Code Tour**, and click **Generate Demo**. Product Demo mode pulls the repo's real UI screenshots, proof metrics, and capabilities, writes a 5-beat narration via Fireworks Nexus Auto (`model: auto`, open-weight routing) or the local deterministic scriptwriter, narrates locally or with ElevenLabs / your cloned voice, renders animated Ken Burns views with aligned chapters and auto-zooms, and opens the project straight into the studio.
+1. **Record a Live Walkthrough from any URL or GitHub Repo:** Paste any public web app URL (`https://…`) or GitHub repo (`owner/repo`) into the Generate Demo bar and choose **Walkthrough** (default), **Slides**, or **Code Tour**. Walkthrough mode auto-discovers the repo's live homepage (or static HTML preview), opens it in headless Chromium with an animated pointer, smooth scrolling, and safe interactive clicks, scripts synced narration beats via Fireworks Nexus Auto (`model: auto`), narrates locally or with ElevenLabs / your cloned voice, pins click-aligned zoom keyframes and chapters, and opens straight into the studio. (If a repo has no live site, Walkthrough falls back cleanly to **Slides** mode.)
 2. **Record or Load a Sample:** Click **Load Sample Demo** for a 12-second IDE clip, drop any `.mp4`/`.mov`/`.webm`/`.mkv` recording, or click **Record Screen + Mic** to capture your screen while clicking the live preview to pin exact zoom markers.
 3. **Edit with Plain English (`Ctrl+K`):** Run compound commands across 18 studio tools (for example: `"Switch to emerald, fast-forward pauses at 2.5x, zoom 2x, and move captions to top"` or `"Auto-generate chapters, one-click demo polish"`). Inspect the inline action receipt pills showing the live served model and latency on Nexus Auto runs, toggle `Nexus Auto` / `Local` anytime, or edit directly in the transcript, timeline, and inspector with 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`).
 4. **Record or Clone Your Voice (`V`):** Open **Voiceover Studio** to record human narration against a chapter-synced teleprompter (with `Auto-Place`, `Replace Full`, or `At Chapter / Playhead` 20ms crossfade placement), or switch to **ElevenLabs AI** → **Clone My Voice** to clone your voice from a short mic sample, an uploaded clip, or a recorded take. Your cloned voice is saved privately to your account (`★ [Cloned]`), automatically selected for future Studio voiceovers and Repo Demos, and can be deleted inline anytime.
@@ -47,13 +48,17 @@ Open the live deployment at **[https://democut.up.railway.app](https://democut.u
 
 ## Workspaces
 
-The Landing screen brings together private account sign-in, file upload, browser screen recording, the 1-click sample demo, GitHub repo-to-demo generation (`Product Demo` / `Code Tour`), and the Settings popover (Fireworks Nexus Auto toggle + ElevenLabs Repo Narration voice selector), alongside live backend status, `Nexus Auto` / `ElevenLabs` pills, and your private Recent Projects shelf.
+The Landing screen brings together private account sign-in, file upload, browser screen recording, the 1-click sample demo, live URL / GitHub repo generation (`Walkthrough` / `Slides` / `Code Tour`), and the Settings popover (Fireworks Nexus Auto toggle + ElevenLabs narration voice selector), alongside live backend status, `Nexus Auto` / `ElevenLabs` pills, and your private Recent Projects shelf.
 
-![DemoCut landing screen with file dropzone, Record Screen, Load Sample Demo, GitHub repo input, and Recent Projects](docs/landing.png)
+![DemoCut landing screen with file dropzone, Record Screen, Load Sample Demo, live URL and GitHub walkthrough generator, and Recent Projects](docs/landing.png)
 
-The Studio puts the transcript editor, 60fps virtual-camera preview stage, Director inspector (`Frame`, `Camera`, `Chapters`), and bottom waveform timeline in one workspace. Active words stay synced across the transcript and captions while cut blocks, amber fast-forward spans, and draggable zoom pills update immediately. The bottom command bar shows inline receipt pills with the engine, served model, and latency (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`), quick-command presets, and a `Nexus Auto` / `Local` toggle.
+The Studio puts the transcript editor, 60fps virtual-camera preview stage, Director inspector (`Frame`, `Camera`, `Chapters`), and bottom waveform timeline in one workspace. Active words stay synced across the transcript and proportional captions while cut blocks, amber fast-forward spans, and draggable zoom pills update immediately. The bottom command bar shows inline receipt pills with the engine, served model, and latency (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`), quick-command presets, and a `Nexus Auto` / `Local` toggle.
 
-![DemoCut studio workspace showing transcript cuts, preview stage, Chapters inspector, command bar receipt pills, and waveform timeline](docs/studio.png)
+![DemoCut studio workspace showing transcript cuts, preview stage with proportional captions, Chapters inspector, command bar, and waveform timeline](docs/studio.png)
+
+Voiceover Studio (`V`) lets you record narration against a chapter-synced teleprompter (`Auto-Place`, `Replace Full`, or `At Chapter / Playhead`) or switch to **ElevenLabs AI** to clone your voice from a short sample, upload an audio file, or promote a recorded take into a private cloned voice (`[CLONED]`) saved to your account.
+
+![DemoCut Voiceover Studio showing ElevenLabs AI voice selector, Instant Voice Cloning panel, sample prompt, and script editor](docs/voiceover.png)
 
 The Export modal lets you choose 1080p MP4, 720p MP4, or 12fps palette GIF with per-aspect-ratio dimensions and edited duration, tracks render progress live, previews the rendered file inline with its byte size, and lets you export another format without re-editing.
 
@@ -100,7 +105,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS v4, Lucide Icons, 
 | Area | Available in DemoCut |
 | --- | --- |
 | Multi-user accounts & private workspaces | Built-in SQLite email/password accounts with HttpOnly session cookies, private project history, `/media` access control, persisted default voice preferences, and owner-scoped cloned voices (optional locally, enforced via `DEMOCUT_REQUIRE_AUTH=true` in production). |
-| GitHub Repo-to-Demo generator | Paste any public GitHub URL (`owner/repo`) in Product Demo mode (5-beat launch video with real README/docs UI screenshots, Ken Burns motion, metric bento, and CTA) or Code Tour mode (4-scene source and terminal walkthrough), narrated locally or with your selected ElevenLabs / cloned voice. |
+| Live Walkthrough & Repo-to-Demo generator | Paste any live web app URL (`https://…`) or public GitHub repo (`owner/repo`) in **Walkthrough** mode (headless Chromium live recording with animated pointer, safe interactions, smooth scrolling, click-aligned zoom keyframes, and synced narration), **Slides** mode (5-beat showcase from repo screenshots and proof metrics), or **Code Tour** mode (4-scene source walkthrough). |
 | Natural-language Edit with Text (`Ctrl+K`) | Run compound plain-English commands across 18 deterministic studio tools (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, auto-generated semantic chapters, one-click demo polish, fit-to-duration) via Fireworks Nexus Auto (`model: auto`) open-weight tool calling or the local parser, with live served-model + latency receipt pills and 1-click Undo. |
 | Voiceover Studio & Instant Voice Cloning (`V`) | Record your own human voiceover with a chapter-synced script teleprompter, audition playback, and three placement modes (`Auto-Place`, `Replace Full`, or `At Chapter / Playhead` with 20ms crossfades). Use ElevenLabs AI for narration and **Instant Voice Cloning** — record a short sample, upload an audio file, or clone directly from a recorded take, pick your cloned voice (`★ [Cloned]`) for studio voiceovers or Repo Demos, or delete clones inline. |
 | Built-in screen and mic recorder | Record screen video and mixed Web Audio microphone input in the browser, watch live mic levels, and click the live preview to pin exact zoom markers. |
@@ -210,7 +215,7 @@ Run the verification script to execute backend `pytest`, frontend `Vitest`, cros
 Or run each stage on its own:
 
 ```powershell
-# Backend unit, auth/isolation, parity, director, voiceover/cloning, repo-demo, and E2E tests (140 tests)
+# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (150 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
@@ -231,7 +236,7 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), FFmpeg ingest, Product Demo & Code Tour generators, 18-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 140 `pytest` tests |
+| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), headless Chromium live walkthrough recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 18-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 150 `pytest` tests |
 | [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 7 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |

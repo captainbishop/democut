@@ -115,5 +115,5 @@
 
   <!-- Footer bar: Hosted + Local runtime -->
   <rect x="40" y="438" width="1200" height="46" rx="8" fill="#0d0d13" stroke="rgba(255,255,255,0.09)"/>
-  <text x="58" y="465" fill="#a1a1aa" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5">Hosted: democut.up.railway.app (Single-container Docker + /data volume)  ·  Local: FastAPI (:8000) + Vite (:5173)  ·  147 tests passing</text>
+  <text x="58" y="465" fill="#a1a1aa" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5">Hosted: democut.up.railway.app (Docker + Chromium + /data volume)  ·  Local: FastAPI (:8000) + Vite (:5173)  ·  157 tests passing</text>
 </svg>
