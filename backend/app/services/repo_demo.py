@@ -535,6 +535,17 @@ def _extract_quickstart(
     return commands[:4]
 
 
+def _local_repos_allowed() -> bool:
+    explicit = (os.environ.get("DEMOCUT_ALLOW_LOCAL_REPOS") or "").strip().lower()
+    if explicit in ("1", "true", "yes"):
+        return True
+    if explicit in ("0", "false", "no"):
+        return False
+    # Hosted multi-user instances disable local filesystem paths by default.
+    require_auth = (os.environ.get("DEMOCUT_REQUIRE_AUTH") or "").strip().lower()
+    return require_auth not in ("1", "true", "yes")
+
+
 def inspect_repo(source: str, clone_dir: Path) -> RepoSnapshot:
     """Inspect a local repository folder or public GitHub repo."""
     raw_source = (source or "").strip()
@@ -543,13 +554,19 @@ def inspect_repo(source: str, clone_dir: Path) -> RepoSnapshot:
 
     repo_root: Path | None = None
     remote_name: str | None = None
-    local_candidate = Path(raw_source).expanduser()
-    if local_candidate.exists():
-        if not local_candidate.is_dir():
-            raise ValueError(f"Repository path '{raw_source}' is not a directory")
-        repo_root = local_candidate.resolve()
+    if _local_repos_allowed():
+        local_candidate = Path(raw_source).expanduser()
+        if local_candidate.exists():
+            if not local_candidate.is_dir():
+                raise ValueError(f"Repository path '{raw_source}' is not a directory")
+            repo_root = local_candidate.resolve()
+        elif _looks_like_path(raw_source):
+            raise ValueError(f"Repository path '{raw_source}' does not exist")
     elif _looks_like_path(raw_source):
-        raise ValueError(f"Repository path '{raw_source}' does not exist")
+        raise ValueError(
+            "Local filesystem paths are disabled on hosted instances. "
+            "Provide a public GitHub URL like https://github.com/owner/repo or owner/repo."
+        )
 
     if repo_root is None:
         remote_url = _parse_remote_url(raw_source)
@@ -1601,7 +1618,7 @@ def create_repo_demo_project(
             local_candidate = Path(repo_url.strip()).expanduser()
             repo_root = (
                 local_candidate.resolve()
-                if local_candidate.exists()
+                if _local_repos_allowed() and local_candidate.exists()
                 else clone_temp / "repo"
             )
             return build_product_demo_project(

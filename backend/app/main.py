@@ -8,8 +8,9 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -58,6 +59,17 @@ from .services.analyzer import (
     compute_playback_spans,
     rebuild_silence_cuts,
 )
+from .services.auth import (
+    AuthStore,
+    AuthUser,
+    LoginRequest,
+    RegisterRequest,
+    SESSION_COOKIE_NAME,
+    SESSION_TTL_SEC,
+    UserPreferencesRequest,
+    cookie_secure_flag,
+    is_multiuser_required,
+)
 from .services.autozoom import detect_auto_zoom, merge_click_markers
 from .services.director_agent import run_director_command
 from .services.ffmpeg_utils import (
@@ -84,8 +96,17 @@ from .services.voiceover import (
 )
 
 BASE_DIR = Path(__file__).resolve().parents[1]
-DATA_DIR = BASE_DIR / "data" / "projects"
+DATA_ROOT = Path(
+    (os.environ.get("DEMOCUT_DATA_DIR") or "").strip() or (BASE_DIR / "data")
+).resolve()
+DATA_DIR = DATA_ROOT / "projects"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+AUTH_DB_PATH = DATA_ROOT / "democut.db"
+auth_store = AuthStore(AUTH_DB_PATH)
+FRONTEND_DIST = Path(
+    (os.environ.get("DEMOCUT_FRONTEND_DIST") or "").strip()
+    or (BASE_DIR.parent / "frontend" / "dist")
+).resolve()
 
 ALLOWED_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
 MAX_VOICEOVER_BYTES = 150 * 1024 * 1024
@@ -96,21 +117,92 @@ app = FastAPI(
     description="Local-first screen-recording studio: transcript editing, CV auto-zoom, and deterministic MP4 export.",
 )
 
+_extra_origins = [
+    origin.strip()
+    for origin in (os.environ.get("DEMOCUT_CORS_ORIGINS") or "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        *_extra_origins,
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def _guard_owned_media(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/media/"):
+        parts = path.split("/")
+        if len(parts) >= 3 and parts[2]:
+            project_id = parts[2]
+            user = _get_optional_user(request)
+            if is_multiuser_required() and user is None:
+                return Response(
+                    content='{"detail":"Please sign in to access media."}',
+                    status_code=401,
+                    media_type="application/json",
+                )
+            if not auth_store.can_access_project(project_id, user):
+                return Response(
+                    content='{"detail":"You do not have access to this project media."}',
+                    status_code=403,
+                    media_type="application/json",
+                )
+    return await call_next(request)
+
+
 app.mount("/media", StaticFiles(directory=str(DATA_DIR)), name="media")
 
 
-def _project_dir(project_id: str) -> Path:
+def _get_optional_user(request: Request) -> AuthUser | None:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    return auth_store.get_user_by_session(token)
+
+
+def _require_user_if_hosted(
+    user: AuthUser | None = Depends(_get_optional_user),
+) -> AuthUser | None:
+    if is_multiuser_required() and user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in to access DemoCut.",
+        )
+    return user
+
+
+def _require_authenticated_user(
+    user: AuthUser | None = Depends(_get_optional_user),
+) -> AuthUser:
+    if user is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return user
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_TTL_SEC,
+        httponly=True,
+        samesite="lax",
+        secure=cookie_secure_flag(),
+        path="/",
+    )
+
+
+def _project_dir(project_id: str, user: AuthUser | None = None) -> Path:
     path = DATA_DIR / project_id
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Project '{project_id}' not found")
+    if not auth_store.can_access_project(project_id, user):
+        raise HTTPException(status_code=403, detail="You do not have access to this project")
     return path
 
 
@@ -142,11 +234,71 @@ def health() -> dict:
         "fireworksConfigured": bool((os.environ.get("FIREWORKS_API_KEY") or "").strip()),
         "elevenlabsConfigured": bool((os.environ.get("ELEVENLABS_API_KEY") or "").strip()),
         "nexusModel": os.environ.get("FIREWORKS_DIRECTOR_MODEL", "auto"),
+        "authRequired": is_multiuser_required(),
     }
 
 
+@app.post("/api/auth/register")
+def auth_register(request: RegisterRequest, response: Response) -> dict:
+    try:
+        user, token = auth_store.register(
+            email=request.email,
+            password=request.password,
+            name=request.name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _set_session_cookie(response, token)
+    return {"user": user}
+
+
+@app.post("/api/auth/login")
+def auth_login(request: LoginRequest, response: Response) -> dict:
+    try:
+        user, token = auth_store.login(email=request.email, password=request.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    _set_session_cookie(response, token)
+    return {"user": user}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request, response: Response) -> dict:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    auth_store.logout(token)
+    response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def auth_me(user: AuthUser | None = Depends(_get_optional_user)) -> dict:
+    return {
+        "user": user,
+        "authRequired": is_multiuser_required(),
+    }
+
+
+@app.put("/api/auth/preferences")
+def auth_update_preferences(
+    request: UserPreferencesRequest,
+    user: AuthUser = Depends(_require_authenticated_user),
+) -> dict:
+    voice_id = (request.defaultVoiceId or "").strip() or None
+    if voice_id:
+        owner = auth_store.get_cloned_voice_owner(voice_id)
+        if owner is not None and owner != user.id:
+            raise HTTPException(
+                status_code=403, detail="You do not own this cloned voice"
+            )
+    updated = auth_store.update_preferences(user.id, voice_id)
+    return {"user": updated}
+
+
 @app.post("/api/projects/upload", response_model=ProjectEDL)
-async def upload_project(file: UploadFile = File(...)) -> ProjectEDL:
+async def upload_project(
+    file: UploadFile = File(...),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
     filename = file.filename or "recording.mp4"
     ext = Path(filename).suffix.lower() or ".mp4"
     if ext not in ALLOWED_EXTENSIONS:
@@ -187,6 +339,8 @@ async def upload_project(file: UploadFile = File(...)) -> ProjectEDL:
             status="ingested",
         )
         _save_edl(proj_dir, edl)
+        if user is not None:
+            auth_store.assign_project_owner(project_id, user.id)
         return edl
     except HTTPException:
         raise
@@ -205,9 +359,11 @@ class AnalyzeRequest(BaseModel):
 
 @app.post("/api/projects/{project_id}/analyze", response_model=ProjectEDL)
 def analyze_project(
-    project_id: str, request: AnalyzeRequest | None = None
+    project_id: str,
+    request: AnalyzeRequest | None = None,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
-    proj_dir = _project_dir(project_id)
+    proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
     options = request or AnalyzeRequest()
 
@@ -255,9 +411,11 @@ class ReanalyzeSilencesRequest(BaseModel):
 
 @app.post("/api/projects/{project_id}/reanalyze-silences", response_model=ProjectEDL)
 def reanalyze_silences(
-    project_id: str, request: ReanalyzeSilencesRequest | None = None
+    project_id: str,
+    request: ReanalyzeSilencesRequest | None = None,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
-    proj_dir = _project_dir(project_id)
+    proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
     options = request or ReanalyzeSilencesRequest()
     try:
@@ -277,8 +435,12 @@ def reanalyze_silences(
 
 
 @app.post("/api/projects/{project_id}/command", response_model=CommandResponse)
-def run_command(project_id: str, request: CommandRequest) -> CommandResponse:
-    proj_dir = _project_dir(project_id)
+def run_command(
+    project_id: str,
+    request: CommandRequest,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> CommandResponse:
+    proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
     result = run_director_command(
         edl,
@@ -307,10 +469,24 @@ def run_command(project_id: str, request: CommandRequest) -> CommandResponse:
 
 
 @app.get("/api/projects", response_model=list[ProjectSummary])
-def list_projects() -> list[ProjectSummary]:
+def list_projects(
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> list[ProjectSummary]:
+    if user is not None:
+        allowed_ids = auth_store.list_user_project_ids(user.id)
+        owned_ids: set[str] | None = None
+    else:
+        allowed_ids = None
+        owned_ids = auth_store.list_all_owned_project_ids()
+
     summaries: list[ProjectSummary] = []
     for entry in DATA_DIR.iterdir():
         if not entry.is_dir():
+            continue
+        if allowed_ids is not None:
+            if entry.name not in allowed_ids:
+                continue
+        elif owned_ids is not None and entry.name in owned_ids:
             continue
         edl_path = entry / "edl.json"
         if not edl_path.is_file():
@@ -347,8 +523,11 @@ def list_projects() -> list[ProjectSummary]:
 
 
 @app.delete("/api/projects/{project_id}")
-def delete_project(project_id: str) -> dict:
-    proj_dir = _project_dir(project_id)
+def delete_project(
+    project_id: str,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> dict:
+    proj_dir = _project_dir(project_id, user)
     resolved = proj_dir.resolve()
     if resolved.parent != DATA_DIR.resolve():
         raise HTTPException(status_code=400, detail="Invalid project id")
@@ -358,17 +537,25 @@ def delete_project(project_id: str) -> dict:
         raise HTTPException(
             status_code=500, detail=f"Failed to delete project: {exc}"
         ) from exc
+    auth_store.delete_project_owner(project_id)
     return {"deleted": project_id}
 
 
 @app.get("/api/projects/{project_id}/edl", response_model=ProjectEDL)
-def get_edl(project_id: str) -> ProjectEDL:
-    return _load_edl(_project_dir(project_id))
+def get_edl(
+    project_id: str,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    return _load_edl(_project_dir(project_id, user))
 
 
 @app.put("/api/projects/{project_id}/edl", response_model=ProjectEDL)
-def update_edl(project_id: str, edl: ProjectEDL) -> ProjectEDL:
-    proj_dir = _project_dir(project_id)
+def update_edl(
+    project_id: str,
+    edl: ProjectEDL,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    proj_dir = _project_dir(project_id, user)
     if edl.projectId != project_id:
         raise HTTPException(status_code=400, detail="projectId in payload does not match URL")
     _save_edl(proj_dir, edl)
@@ -377,9 +564,11 @@ def update_edl(project_id: str, edl: ProjectEDL) -> ProjectEDL:
 
 @app.get("/api/projects/{project_id}/subtitles")
 def get_subtitles(
-    project_id: str, format: Literal["srt", "vtt"] = "srt"
+    project_id: str,
+    format: Literal["srt", "vtt"] = "srt",
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> Response:
-    proj_dir = _project_dir(project_id)
+    proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
     content = export_subtitles(edl, fmt=format)
     media_type = "application/x-subrip" if format == "srt" else "text/vtt"
@@ -395,9 +584,14 @@ def get_subtitles(
 
 
 @app.post("/api/projects/sample", response_model=ProjectEDL)
-def create_sample() -> ProjectEDL:
+def create_sample(
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
     try:
-        return create_sample_project(DATA_DIR)
+        edl = create_sample_project(DATA_DIR)
+        if user is not None:
+            auth_store.assign_project_owner(edl.projectId, user.id)
+        return edl
     except Exception as exc:
         raise HTTPException(
             status_code=500, detail=f"Failed to create sample project: {exc}"
@@ -405,9 +599,21 @@ def create_sample() -> ProjectEDL:
 
 
 @app.post("/api/projects/from-repo", response_model=ProjectEDL)
-def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
+def create_from_repo(
+    request: RepoDemoRequest,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    voice_id = request.elevenlabsVoiceId
+    if not voice_id and user is not None and user.defaultVoiceId:
+        voice_id = user.defaultVoiceId
+    if voice_id:
+        owner = auth_store.get_cloned_voice_owner(voice_id)
+        if owner is not None and (user is None or owner != user.id):
+            raise HTTPException(
+                status_code=403, detail="You do not own this cloned voice"
+            )
     try:
-        return create_repo_demo_project(
+        edl = create_repo_demo_project(
             DATA_DIR,
             request.repoUrl,
             request.title,
@@ -415,8 +621,11 @@ def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
             mode=request.mode,
             use_fireworks=request.useFireworks,
             use_elevenlabs=request.useElevenLabs,
-            elevenlabs_voice_id=request.elevenlabsVoiceId,
+            elevenlabs_voice_id=voice_id,
         )
+        if user is not None:
+            auth_store.assign_project_owner(edl.projectId, user.id)
+        return edl
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -428,11 +637,35 @@ def create_from_repo(request: RepoDemoRequest) -> ProjectEDL:
 @app.get("/api/voiceover/voices")
 def get_voiceover_voices(
     x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> dict:
     voices, configured = list_elevenlabs_voices(api_key=x_elevenlabs_api_key)
+    # Scope cloned voices strictly to their owner when sharing the server key.
+    # If the caller supplies their own session key header, they see their own account's voices.
+    if not (x_elevenlabs_api_key or "").strip():
+        if user is not None:
+            owned_by_user = auth_store.list_user_cloned_voice_ids(user.id)
+            voices = [
+                v
+                for v in voices
+                if v.get("category") != "cloned" or v.get("id") in owned_by_user
+            ]
+        else:
+            all_owned = auth_store.list_all_owned_cloned_voice_ids()
+            voices = [
+                v
+                for v in voices
+                if v.get("category") != "cloned" or v.get("id") not in all_owned
+            ]
+
+    default_voice_id = (
+        user.defaultVoiceId
+        if user is not None and user.defaultVoiceId
+        else ELEVENLABS_DEFAULT_VOICE_ID
+    )
     return {
         "configured": configured,
-        "defaultVoiceId": ELEVENLABS_DEFAULT_VOICE_ID,
+        "defaultVoiceId": default_voice_id,
         "voices": voices,
     }
 
@@ -444,6 +677,7 @@ async def clone_voiceover_voice(
     description: str = Form(""),
     removeBackgroundNoise: bool = Form(True),
     x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> dict:
     api_key = (x_elevenlabs_api_key or os.environ.get("ELEVENLABS_API_KEY") or "").strip()
     if not api_key:
@@ -481,6 +715,14 @@ async def clone_voiceover_voice(
             remove_background_noise=removeBackgroundNoise,
             api_key=api_key,
         )
+        if user is not None and not (x_elevenlabs_api_key or "").strip():
+            auth_store.record_cloned_voice(
+                voice_id=voice["id"],
+                user_id=user.id,
+                name=voice["name"],
+                description=voice.get("description", ""),
+            )
+            auth_store.update_preferences(user.id, voice["id"])
         return {"voice": voice}
     except HTTPException:
         raise
@@ -498,9 +740,17 @@ async def clone_voiceover_voice(
 def remove_voiceover_voice(
     voice_id: str,
     x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> dict:
+    if not (x_elevenlabs_api_key or "").strip():
+        owner = auth_store.get_cloned_voice_owner(voice_id)
+        if owner is not None and (user is None or owner != user.id):
+            raise HTTPException(
+                status_code=403, detail="You do not own this cloned voice"
+            )
     try:
         delete_elevenlabs_voice(voice_id=voice_id, api_key=x_elevenlabs_api_key)
+        auth_store.delete_cloned_voice(voice_id)
         return {"deleted": voice_id}
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -519,8 +769,9 @@ async def record_voiceover(
     endTime: float | None = Form(None),
     useFireworks: bool = Form(False),
     skipTranscription: bool = Form(False),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
-    proj_dir = _project_dir(project_id)
+    proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
 
     filename = file.filename or "voiceover.webm"
@@ -573,8 +824,9 @@ def generate_elevenlabs_voiceover(
     project_id: str,
     request: ElevenLabsVoiceoverRequest,
     x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
-    proj_dir = _project_dir(project_id)
+    proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
 
     # Key is accepted from the request header or env only — never written to
@@ -591,12 +843,22 @@ def generate_elevenlabs_voiceover(
     if not request.script.strip():
         raise HTTPException(status_code=400, detail="Voiceover script is empty")
 
+    target_voice_id = request.voiceId
+    if not target_voice_id and user is not None and user.defaultVoiceId:
+        target_voice_id = user.defaultVoiceId
+    if target_voice_id and not (x_elevenlabs_api_key or "").strip():
+        owner = auth_store.get_cloned_voice_owner(target_voice_id)
+        if owner is not None and (user is None or owner != user.id):
+            raise HTTPException(
+                status_code=403, detail="You do not own this cloned voice"
+            )
+
     vo_wav = proj_dir / "voiceover.wav"
     try:
         synthesize_elevenlabs_audio(
             request.script,
             vo_wav,
-            voice_id=request.voiceId,
+            voice_id=target_voice_id,
             model_id=request.modelId,
             api_key=api_key,
         )
@@ -677,9 +939,11 @@ def _export_worker(
 
 @app.post("/api/projects/{project_id}/export", response_model=ExportJobStatus)
 def start_export(
-    project_id: str, request: ExportRequest | None = None
+    project_id: str,
+    request: ExportRequest | None = None,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ExportJobStatus:
-    proj_dir = _project_dir(project_id)
+    proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
     options = request or ExportRequest()
     preset = options.preset
@@ -707,9 +971,42 @@ def start_export(
 
 
 @app.get("/api/exports/{job_id}", response_model=ExportJobStatus)
-def get_export_status(job_id: str) -> ExportJobStatus:
+def get_export_status(
+    job_id: str,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ExportJobStatus:
     with _EXPORT_LOCK:
         job = EXPORT_JOBS.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"Export job '{job_id}' not found")
+    if not auth_store.can_access_project(job.projectId, user):
+        raise HTTPException(status_code=403, detail="You do not have access to this export")
     return job
+
+
+# Serve the compiled React SPA on the same origin when frontend/dist exists
+# (used in Docker / Railway production deployments so HttpOnly auth cookies stay same-origin).
+if (FRONTEND_DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_spa(full_path: str) -> Response:
+    if (
+        full_path == "api"
+        or full_path.startswith("api/")
+        or full_path == "media"
+        or full_path.startswith("media/")
+    ):
+        raise HTTPException(status_code=404, detail="Not found")
+
+    index_html = FRONTEND_DIST / "index.html"
+    if not index_html.is_file():
+        raise HTTPException(status_code=404, detail="Frontend build not present")
+
+    if full_path:
+        candidate = (FRONTEND_DIST / full_path).resolve()
+        if candidate.is_relative_to(FRONTEND_DIST) and candidate.is_file():
+            return FileResponse(candidate)
+
+    return FileResponse(index_html)
