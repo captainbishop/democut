@@ -3,17 +3,20 @@ import {
   Check,
   Download,
   Loader2,
+  LogOut,
   Mic,
   Redo2,
   Undo2,
+  User as UserIcon,
 } from "lucide-react";
-import type { ProjectEDL } from "../types/edl";
+import type { AuthUser, ProjectEDL } from "../types/edl";
 import { formatClock } from "../lib/format";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
 interface TopBarProps {
   project: ProjectEDL;
+  user: AuthUser | null;
   editedDuration: number;
   saveState: SaveState;
   canUndo: boolean;
@@ -21,6 +24,8 @@ interface TopBarProps {
   onUndo: () => void;
   onRedo: () => void;
   onHome: () => void;
+  onOpenAuth: () => void;
+  onLogout: () => void;
   onShowShortcuts: () => void;
   onOpenVoiceover: () => void;
   onExport: () => void;
@@ -58,6 +63,7 @@ function DemoMark() {
 
 export default function TopBar({
   project,
+  user,
   editedDuration,
   saveState,
   canUndo,
@@ -65,6 +71,8 @@ export default function TopBar({
   onUndo,
   onRedo,
   onHome,
+  onOpenAuth,
+  onLogout,
   onShowShortcuts,
   onOpenVoiceover,
   onExport,
@@ -77,16 +85,16 @@ export default function TopBar({
   const onTarget = editedDuration <= target;
 
   return (
-    <header className="h-12 shrink-0 min-w-0 border-b border-zinc-800/80 bg-zinc-950 px-3.5 flex items-center gap-3">
+    <header className="h-12 shrink-0 min-w-0 border-b border-border/80 bg-background/95 px-3.5 flex items-center gap-3 backdrop-blur-sm">
       <button
         type="button"
         onClick={onHome}
         title="Back to home"
-        className="studio-btn flex shrink-0 items-center gap-2 rounded-lg px-1.5 py-1 text-sm font-semibold tracking-tight text-zinc-100 hover:bg-zinc-900"
+        className="studio-btn flex shrink-0 items-center gap-2 rounded-lg px-1.5 py-1 text-sm font-semibold tracking-tight text-foreground hover:bg-secondary"
       >
         <DemoMark />
         <span>DemoCut</span>
-        <span className="hidden sm:inline rounded-md border border-zinc-800 bg-zinc-900/60 px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.12em] text-zinc-500">
+        <span className="hidden sm:inline rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           Studio
         </span>
       </button>
@@ -178,17 +186,40 @@ export default function TopBar({
           type="button"
           onClick={onOpenVoiceover}
           title="Voiceover Studio (V)"
-          className="studio-btn flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-2.5 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
+          className="studio-btn flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground/85 hover:bg-secondary hover:text-foreground"
         >
-          <Mic className="h-3.5 w-3.5" />
+          <Mic className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="hidden md:inline">Voiceover</span>
         </button>
+
+        {user ? (
+          <button
+            type="button"
+            onClick={onLogout}
+            title={`Signed in as ${user.name} (${user.email}) — click to sign out`}
+            className="studio-btn hidden xl:flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card/70 px-2.5 text-[11px] font-medium text-muted-foreground hover:border-border hover:text-foreground"
+          >
+            <UserIcon className="h-3 w-3 text-primary" />
+            <span className="max-w-[90px] truncate">{user.name}</span>
+            <LogOut className="h-3 w-3 opacity-70" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            title="Sign in to save projects and cloned voices to your account"
+            className="studio-btn hidden xl:flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card/70 px-2.5 text-[11px] font-medium text-muted-foreground hover:border-primary/45 hover:text-foreground"
+          >
+            <UserIcon className="h-3 w-3" />
+            Sign in
+          </button>
+        )}
 
         <button
           type="button"
           onClick={onExport}
           title="Export (E)"
-          className="studio-btn flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
+          className="studio-btn studio-primary-btn flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
         >
           <Download className="h-3.5 w-3.5" />
           Export

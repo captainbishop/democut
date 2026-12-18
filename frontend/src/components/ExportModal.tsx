@@ -211,7 +211,7 @@ export default function ExportModal({
         role="dialog"
         aria-modal="true"
         aria-label="Export"
-        className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70 overflow-hidden"
+        className="studio-card w-full max-w-lg rounded-2xl overflow-hidden"
       >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
           <div className="min-w-0">

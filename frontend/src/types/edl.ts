@@ -167,6 +167,19 @@ export interface VoicesResponse {
   voices: ElevenLabsVoice[];
 }
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  defaultVoiceId: string | null;
+  createdAt: number;
+}
+
+export interface AuthMeResponse {
+  user: AuthUser | null;
+  authRequired: boolean;
+}
+
 export interface ExportJobStatus {
   jobId: string;
   projectId: string;

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
-  ChevronDown,
   Loader2,
   Mic,
   RotateCcw,
@@ -25,6 +24,7 @@ import {
 } from "../api/client";
 import { formatPrecise } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
+import VoiceSelect from "./VoiceSelect";
 
 interface VoiceoverModalProps {
   open: boolean;
@@ -32,6 +32,8 @@ interface VoiceoverModalProps {
   currentTime: number;
   useFireworks: boolean;
   elevenlabsConfigured: boolean;
+  preferredVoiceId?: string;
+  onVoiceChange?: (voiceId: string) => void;
   onClose: () => void;
   onPlaced: (edl: ProjectEDL) => void;
 }
@@ -94,6 +96,8 @@ export default function VoiceoverModal({
   currentTime,
   useFireworks,
   elevenlabsConfigured,
+  preferredVoiceId,
+  onVoiceChange,
   onClose,
   onPlaced,
 }: VoiceoverModalProps) {
@@ -316,7 +320,7 @@ export default function VoiceoverModal({
     setTurbo(useFireworks);
     setApiKey("");
     setVoices(null);
-    setVoiceId("");
+    setVoiceId(preferredVoiceId ?? "");
     fetchedKeyRef.current = null;
     setScript(
       beatsRef.current
@@ -325,8 +329,8 @@ export default function VoiceoverModal({
         .join("\n\n")
         .slice(0, SCRIPT_PREFILL_CHAR_LIMIT),
     );
-    void loadVoices();
-  }, [open, discardTake, discardCloneSample, loadVoices, teardownMedia, useFireworks]);
+    void loadVoices(undefined, preferredVoiceId || undefined);
+  }, [open, discardTake, discardCloneSample, loadVoices, preferredVoiceId, teardownMedia, useFireworks]);
 
   // Free media and the audition object URLs on unmount.
   useEffect(
@@ -629,9 +633,10 @@ export default function VoiceoverModal({
       );
       await loadVoices(sessionKey || undefined, voice.id);
       setVoiceId(voice.id);
+      onVoiceChange?.(voice.id);
       discardCloneSample();
       setCloneOpen(false);
-      setCloneSuccess(`Cloned "${voice.name}" — selected and ready to narrate.`);
+      setCloneSuccess(`Cloned "${voice.name}" — saved to your account and ready to narrate.`);
     } catch (err) {
       setCloneError(
         err instanceof Error ? err.message : "Failed to clone voice",
@@ -646,6 +651,7 @@ export default function VoiceoverModal({
     discardCloneSample,
     elevenLabsConnected,
     loadVoices,
+    onVoiceChange,
     sessionKey,
     submitting,
   ]);
@@ -688,7 +694,7 @@ export default function VoiceoverModal({
         role="dialog"
         aria-modal="true"
         aria-label="Voiceover Studio"
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70"
+        className="studio-card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -1016,7 +1022,7 @@ export default function VoiceoverModal({
                           setCloneOpen(true);
                         }}
                         title="Use this recorded take as a sample for ElevenLabs Instant Voice Cloning"
-                        className="studio-btn flex items-center justify-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2.5 text-xs font-medium text-indigo-200 hover:border-indigo-400/50 hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="studio-btn flex items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary/70 px-3 py-2.5 text-xs font-medium text-foreground hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <UserPlus className="h-3.5 w-3.5" />
                         Clone Voice
@@ -1149,8 +1155,8 @@ export default function VoiceoverModal({
                       }}
                       className={`studio-btn inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                         cloneOpen
-                          ? "border-indigo-400/40 bg-indigo-500/15 text-indigo-200"
-                          : "border-zinc-700/80 bg-zinc-900 text-zinc-200 hover:border-zinc-600 hover:bg-zinc-800"
+                          ? "border-foreground/30 bg-secondary text-foreground"
+                          : "border-border bg-card text-foreground/90 hover:bg-secondary"
                       }`}
                     >
                       <UserPlus className="h-3 w-3" />
@@ -1158,26 +1164,18 @@ export default function VoiceoverModal({
                     </button>
                   </div>
                 </div>
-                <div className="relative">
-                  <select
-                    value={voiceId}
-                    disabled={submitting || voicesLoading || cloning}
-                    onChange={(event) => setVoiceId(event.target.value)}
-                    aria-label="ElevenLabs voice"
-                    className="w-full appearance-none rounded-xl border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5 pr-9 text-[13px] text-zinc-100 outline-none transition-colors focus:border-zinc-600 disabled:opacity-50"
-                  >
-                    {(voices?.voices ?? []).map((voice) => (
-                      <option key={voice.id} value={voice.id}>
-                        {voice.category === "cloned" ? "★ [Cloned] " : ""}
-                        {voice.name} · {voice.description}
-                      </option>
-                    ))}
-                    {voiceId === "" && (
-                      <option value="">Default voice</option>
-                    )}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                </div>
+                <VoiceSelect
+                  voices={voices?.voices ?? []}
+                  value={voiceId}
+                  disabled={submitting || cloning}
+                  loading={voicesLoading}
+                  onChange={(nextId) => {
+                    setVoiceId(nextId);
+                    onVoiceChange?.(nextId);
+                  }}
+                  ariaLabel="ElevenLabs voice"
+                  placeholder="Default voice"
+                />
 
                 {cloneSuccess && (
                   <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/35 px-3 py-2 text-[11.5px] text-emerald-200">
@@ -1187,7 +1185,7 @@ export default function VoiceoverModal({
                 )}
 
                 {cloneOpen && (
-                  <div className="space-y-3 rounded-xl border border-indigo-500/25 bg-indigo-950/15 p-3.5">
+                  <div className="space-y-3 rounded-xl border border-border bg-background/70 p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="text-xs font-medium text-zinc-100">
@@ -1293,7 +1291,7 @@ export default function VoiceoverModal({
                             type="button"
                             disabled={cloning || !cloneName.trim()}
                             onClick={() => void handleCloneVoice()}
-                            className="studio-btn flex flex-1 items-center justify-center gap-2 rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="studio-btn studio-primary-btn flex flex-1 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {cloning ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />

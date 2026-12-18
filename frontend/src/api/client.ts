@@ -1,5 +1,7 @@
 import {
   normalizeProjectEdl,
+  type AuthMeResponse,
+  type AuthUser,
   type ClickMarker,
   type CommandResponse,
   type ElevenLabsVoice,
@@ -12,7 +14,14 @@ import {
   type VoicesResponse,
 } from "../types/edl";
 
-export type { ProjectSummary, VoiceoverMode, VoicesResponse, ElevenLabsVoice };
+export type {
+  AuthMeResponse,
+  AuthUser,
+  ProjectSummary,
+  VoiceoverMode,
+  VoicesResponse,
+  ElevenLabsVoice,
+};
 
 export interface HealthStatus {
   status: string;
@@ -22,6 +31,7 @@ export interface HealthStatus {
   fireworksConfigured?: boolean;
   elevenlabsConfigured?: boolean;
   nexusModel?: string;
+  authRequired?: boolean;
 }
 
 export interface AnalyzeOptions {
@@ -33,7 +43,10 @@ export interface AnalyzeOptions {
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await fetch(url, {
+    credentials: "include",
+    ...init,
+  });
   if (!response.ok) {
     let detail = "";
     try {
@@ -49,6 +62,49 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(detail || `Request failed (${response.status})`);
   }
   return (await response.json()) as T;
+}
+
+export function getAuthMe(): Promise<AuthMeResponse> {
+  return request<AuthMeResponse>("/api/auth/me");
+}
+
+export function registerUser(opts: {
+  email: string;
+  password: string;
+  name?: string;
+}): Promise<{ user: AuthUser }> {
+  return request<{ user: AuthUser }>("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(opts),
+  });
+}
+
+export function loginUser(opts: {
+  email: string;
+  password: string;
+}): Promise<{ user: AuthUser }> {
+  return request<{ user: AuthUser }>("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(opts),
+  });
+}
+
+export function logoutUser(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/api/auth/logout", {
+    method: "POST",
+  });
+}
+
+export function updateUserPreferences(opts: {
+  defaultVoiceId: string | null;
+}): Promise<{ user: AuthUser }> {
+  return request<{ user: AuthUser }>("/api/auth/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(opts),
+  });
 }
 
 export function checkHealth(): Promise<HealthStatus> {

@@ -384,7 +384,7 @@ export default function RecordModal({
         role="dialog"
         aria-modal="true"
         aria-label="Record Screen"
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70"
+        className="studio-card w-full max-w-2xl overflow-hidden rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
           <div className="flex items-center gap-2.5">

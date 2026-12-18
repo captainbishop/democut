@@ -43,7 +43,7 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard shortcuts"
-        className="w-full max-w-sm overflow-hidden rounded-2xl border border-zinc-800 bg-[#0c0c0f] shadow-2xl shadow-black/70"
+        className="studio-card w-full max-w-sm overflow-hidden rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-3">
           <div>

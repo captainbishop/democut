@@ -1,7 +1,67 @@
 @import "tailwindcss";
 
-:root {
+/*
+ * Dark studio theme tokens — matte neutral surfaces, crisp hairline borders,
+ * high-contrast primary actions, and Inter + JetBrains Mono typography.
+ */
+:root,
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.185 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.195 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.96 0 0);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.245 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.245 0 0);
+  --muted-foreground: oklch(0.68 0 0);
+  --accent: oklch(0.30 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.62 0.21 22);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --radius: 0.625rem;
+
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 html,
@@ -11,15 +71,37 @@ body,
 }
 
 body {
-  background-color: #09090b;
-  font-family:
-    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Matte dark canvas */
+.studio-canvas {
+  background-color: var(--background);
+}
+
+/* Elevated dark card with hairline border */
+.studio-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.65);
+}
+
+/* Solid high-contrast primary action button */
+.studio-primary-btn {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.studio-primary-btn:hover:not(:disabled) {
+  background-color: #ffffff;
 }
 
 .scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: #3f3f46 transparent;
+  scrollbar-color: oklch(0.35 0 0) transparent;
 }
 
 .scrollbar-thin::-webkit-scrollbar {
@@ -32,14 +114,14 @@ body {
 }
 
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background-color: #3f3f46;
+  background-color: oklch(0.35 0 0);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background-color: #52525b;
+  background-color: oklch(0.45 0 0);
 }
 
 /*
@@ -81,8 +163,8 @@ body {
 }
 
 /*
- * Matte range sliders — strip all default browser chrome (blue track,
- * blue thumb) and redraw as a hairline zinc track with a solid white dot.
+ * Matte range sliders — strip default browser chrome and redraw as a crisp
+ * neutral track with a solid light thumb.
  */
 input[type="range"] {
   -webkit-appearance: none;
@@ -100,7 +182,7 @@ input[type="range"]:focus {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 9999px;
-  background: #27272a;
+  background: oklch(0.28 0 0);
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -111,23 +193,23 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 9999px;
   background: #fafafa;
   border: none;
-  box-shadow: 0 0 0 3px rgba(9, 9, 11, 0.85);
+  box-shadow: 0 0 0 3px rgba(10, 10, 10, 0.9);
   margin-top: -4.5px;
   transition: box-shadow 150ms ease;
 }
 
 input[type="range"]:hover::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px rgba(82, 82, 91, 0.7);
+  box-shadow: 0 0 0 4px rgba(115, 115, 115, 0.65);
 }
 
 input[type="range"]:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px #52525b;
+  box-shadow: 0 0 0 4px var(--ring);
 }
 
 input[type="range"]::-moz-range-track {
   height: 3px;
   border-radius: 9999px;
-  background: #27272a;
+  background: oklch(0.28 0 0);
 }
 
 input[type="range"]::-moz-range-thumb {
@@ -136,12 +218,12 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 9999px;
   background: #fafafa;
   border: none;
-  box-shadow: 0 0 0 3px rgba(9, 9, 11, 0.85);
+  box-shadow: 0 0 0 3px rgba(10, 10, 10, 0.9);
   transition: box-shadow 150ms ease;
 }
 
 input[type="range"]:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px #52525b;
+  box-shadow: 0 0 0 4px var(--ring);
 }
 
 @media (prefers-reduced-motion: reduce) {

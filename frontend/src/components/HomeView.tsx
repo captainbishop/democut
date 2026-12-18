@@ -10,14 +10,18 @@ import {
   AlertCircle,
   GitBranch,
   Loader2,
+  LogOut,
   Settings,
+  Sparkles,
   Trash2,
   Upload,
+  User as UserIcon,
 } from "lucide-react";
 import {
   deleteProject,
   listElevenLabsVoices,
   listProjects,
+  type AuthUser,
   type ElevenLabsVoice,
   type HealthStatus,
   type ProjectSummary,
@@ -25,9 +29,11 @@ import {
 import type { RepoDemoMode } from "../types/edl";
 import { formatClock } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
+import VoiceSelect from "./VoiceSelect";
 
 interface HomeViewProps {
   health: HealthStatus | null;
+  user: AuthUser | null;
   busy: boolean;
   pipeline: string | null;
   error: string | null;
@@ -37,6 +43,8 @@ interface HomeViewProps {
   onToggleElevenLabs: (enabled: boolean) => void;
   elevenlabsVoiceId: string;
   onChangeElevenLabsVoice: (voiceId: string) => void;
+  onOpenAuth: (mode: "login" | "register") => void;
+  onLogout: () => void;
   onFileSelect: (file: File) => void;
   onOpenRecorder: () => void;
   onLoadSample: () => void;
@@ -77,6 +85,7 @@ function DemoMark() {
 
 export default function HomeView({
   health,
+  user,
   busy,
   pipeline,
   error,
@@ -86,6 +95,8 @@ export default function HomeView({
   onToggleElevenLabs,
   elevenlabsVoiceId,
   onChangeElevenLabsVoice,
+  onOpenAuth,
+  onLogout,
   onFileSelect,
   onOpenRecorder,
   onLoadSample,
@@ -108,10 +119,11 @@ export default function HomeView({
       .then((res) => {
         if (cancelled) return;
         setVoices(res.voices);
-        if (!elevenlabsVoiceId) {
+        const validCurrent = res.voices.some((v) => v.id === elevenlabsVoiceId);
+        if (!validCurrent) {
           const preferred =
-            res.voices.find((v) => v.category === "cloned")?.id ??
             res.voices.find((v) => v.id === res.defaultVoiceId)?.id ??
+            res.voices.find((v) => v.category === "cloned")?.id ??
             res.voices[0]?.id ??
             "";
           if (preferred) onChangeElevenLabsVoice(preferred);
@@ -121,21 +133,20 @@ export default function HomeView({
     return () => {
       cancelled = true;
     };
-  }, [health?.elevenlabsConfigured, settingsOpen, elevenlabsVoiceId, onChangeElevenLabsVoice]);
+  }, [health?.elevenlabsConfigured, settingsOpen, user?.id, elevenlabsVoiceId, onChangeElevenLabsVoice]);
 
   const refreshProjects = useCallback(async () => {
     try {
       setProjects(await listProjects());
     } catch {
-      // The shelf is quiet by design; keep the last known list on failure.
+      setProjects([]);
     }
   }, []);
 
-  // Refresh the shelf whenever the app returns to idle (mount included),
-  // so returning home always shows the latest projects.
+  // Refresh the shelf whenever the app returns to idle or the signed-in user changes.
   useEffect(() => {
     if (pipeline === null) void refreshProjects();
-  }, [pipeline, refreshProjects]);
+  }, [pipeline, user?.id, refreshProjects]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -172,17 +183,17 @@ export default function HomeView({
       : "Checking engine…";
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/80 px-6">
+    <div className="studio-canvas flex h-full flex-col overflow-hidden text-foreground">
+      <header className="flex h-13 shrink-0 items-center justify-between border-b border-border/70 bg-background/60 px-6 backdrop-blur-md">
         <div className="flex items-center gap-2.5">
           <DemoMark />
-          <span className="text-sm font-semibold tracking-tight text-zinc-100">
+          <span className="text-sm font-semibold tracking-tight text-foreground">
             DemoCut
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <span
               className={`h-[7px] w-[7px] rounded-full ${
                 healthy ? "bg-emerald-400" : "bg-amber-400"
@@ -192,17 +203,54 @@ export default function HomeView({
           </div>
 
           {health?.fireworksConfigured && useFireworks && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium tracking-[0.04em] text-zinc-300">
+            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-2.5 py-0.5 text-[10px] font-medium tracking-[0.04em] text-foreground/90">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               Nexus Auto
             </span>
           )}
 
           {health?.elevenlabsConfigured && useElevenLabs && (
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium tracking-[0.04em] text-zinc-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-[10px] font-medium tracking-[0.04em] text-foreground/90">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               ElevenLabs
             </span>
+          )}
+
+          {user ? (
+            <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 py-0.5 pl-2.5 pr-1 text-[11px]">
+              <UserIcon className="h-3 w-3 text-primary" />
+              <span className="max-w-[120px] truncate font-medium text-foreground">
+                {user.name}
+              </span>
+              <button
+                type="button"
+                onClick={onLogout}
+                title={`Sign out (${user.email})`}
+                aria-label="Sign out"
+                className="studio-btn flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                <LogOut className="h-3 w-3" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onOpenAuth("login")}
+                className="studio-btn rounded-lg border border-border/80 bg-card/70 px-2.5 py-1 text-[11.5px] font-medium text-foreground/90 hover:border-primary/50 hover:bg-secondary disabled:opacity-50"
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onOpenAuth("register")}
+                className="studio-btn studio-primary-btn hidden sm:inline-flex rounded-lg px-2.5 py-1 text-[11.5px] font-medium disabled:opacity-50"
+              >
+                Create account
+              </button>
+            </div>
           )}
 
           <div className="relative">
@@ -211,7 +259,7 @@ export default function HomeView({
               aria-label="Settings"
               aria-expanded={settingsOpen}
               onClick={() => setSettingsOpen((open) => !open)}
-              className="studio-btn flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
+              className="studio-btn flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -222,16 +270,16 @@ export default function HomeView({
                   className="fixed inset-0 z-10"
                   onClick={() => setSettingsOpen(false)}
                 />
-                <div className="popover-in absolute right-0 top-[calc(100%+8px)] z-20 w-80 rounded-xl border border-zinc-800 bg-[#0c0c0f] p-3.5 shadow-xl shadow-black/60">
+                <div className="popover-in studio-card absolute right-0 top-[calc(100%+8px)] z-20 w-80 rounded-xl p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
                       AI engine
                     </div>
                     <span
                       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${
                         health?.fireworksConfigured
                           ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-300"
-                          : "border-zinc-800 bg-zinc-900/60 text-zinc-400"
+                          : "border-border bg-secondary/60 text-muted-foreground"
                       }`}
                     >
                       {health?.fireworksConfigured
@@ -240,7 +288,7 @@ export default function HomeView({
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className="text-[13px] font-medium text-zinc-100">
+                    <span className="text-[13px] font-medium text-foreground">
                       Fireworks Nexus Auto
                     </span>
                     <ToggleSwitch
@@ -250,22 +298,22 @@ export default function HomeView({
                       disabled={busy}
                     />
                   </div>
-                  <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                     Powers Director command parsing, Product Demo scriptwriting,
                     and Whisper Turbo transcription. Off uses on-device models.
                   </p>
 
-                  <div className="my-3 border-t border-zinc-800/80" />
+                  <div className="my-3 border-t border-border/80" />
 
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
                       Voice narration
                     </div>
                     <span
                       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${
                         health?.elevenlabsConfigured
-                          ? "border-indigo-400/20 bg-indigo-500/10 text-indigo-300"
-                          : "border-zinc-800 bg-zinc-900/60 text-zinc-400"
+                          ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-300"
+                          : "border-border bg-secondary/60 text-muted-foreground"
                       }`}
                     >
                       {health?.elevenlabsConfigured
@@ -274,7 +322,7 @@ export default function HomeView({
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className="text-[13px] font-medium text-zinc-100">
+                    <span className="text-[13px] font-medium text-foreground">
                       ElevenLabs Repo Narration
                     </span>
                     <ToggleSwitch
@@ -285,24 +333,21 @@ export default function HomeView({
                     />
                   </div>
                   {health?.elevenlabsConfigured && useElevenLabs && voices.length > 0 && (
-                    <select
-                      value={elevenlabsVoiceId}
-                      disabled={busy}
-                      onChange={(event) => onChangeElevenLabsVoice(event.target.value)}
-                      aria-label="ElevenLabs narration voice"
-                      className="mt-2.5 w-full rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 text-[11.5px] text-zinc-200 outline-none focus:border-zinc-600 disabled:opacity-50"
-                    >
-                      {voices.map((voice) => (
-                        <option key={voice.id} value={voice.id}>
-                          {voice.category === "cloned" ? "★ [Cloned] " : ""}
-                          {voice.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="mt-2.5">
+                      <VoiceSelect
+                        voices={voices}
+                        value={elevenlabsVoiceId}
+                        disabled={busy}
+                        onChange={onChangeElevenLabsVoice}
+                        ariaLabel="ElevenLabs narration voice"
+                        compact
+                        showDescription={false}
+                      />
+                    </div>
                   )}
-                  <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                     Uses your ElevenLabs or cloned voice when generating Repo
-                    Demos. Clone voices anytime inside Studio Voiceover (V).
+                    Demos. {user ? "Saved to your account." : "Sign in to save your cloned voices privately."}
                   </p>
                 </div>
               </>
@@ -312,18 +357,22 @@ export default function HomeView({
       </header>
 
       <main className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-14 sm:py-16">
+        <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-12 sm:py-16">
           <div className="space-y-3 text-center">
-            <h1 className="text-3xl leading-[1.1] font-semibold tracking-[-0.03em] text-zinc-50 sm:text-[40px]">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-medium text-muted-foreground">
+              <Sparkles className="h-3 w-3 text-foreground" />
+              Text-driven studio · Auto-zoom · Voice cloning
+            </div>
+            <h1 className="text-3xl leading-[1.08] font-semibold tracking-[-0.035em] text-foreground sm:text-[44px]">
               Edit screen demos like text.
             </h1>
-            <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-zinc-400">
+            <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-muted-foreground">
               Drop a recording, record your screen, or paste a GitHub repo.
-              Edit by text, auto-zoom active regions, and export locally.
+              Edit by text, auto-zoom active regions, narrate in your cloned voice, and export crisp MP4s.
             </p>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-zinc-800/90 bg-[#0c0c0f] p-4">
+          <div className="studio-card space-y-3 rounded-2xl p-4">
             <div
               onDragOver={(event: DragEvent<HTMLDivElement>) => {
                 event.preventDefault();
@@ -339,8 +388,8 @@ export default function HomeView({
               }}
               className={`rounded-xl border border-dashed px-6 py-7 text-center transition-colors duration-150 ${
                 dragActive
-                  ? "border-zinc-500 bg-zinc-900/60"
-                  : "border-zinc-800 hover:border-zinc-600 hover:bg-zinc-900/40"
+                  ? "border-primary/70 bg-primary/10"
+                  : "border-border/90 bg-background/40 hover:border-primary/45 hover:bg-secondary/40"
               }`}
             >
               <input
@@ -363,12 +412,12 @@ export default function HomeView({
                   busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"
                 }`}
               >
-                <Upload className="mx-auto mb-2.5 h-4 w-4 text-zinc-600" />
-                <div className="text-[13px] font-medium text-zinc-200">
+                <Upload className="mx-auto mb-2.5 h-4 w-4 text-primary/80" />
+                <div className="text-[13px] font-medium text-foreground">
                   Drop a recording or browse
                 </div>
-                <div className="mt-1 text-[11px] text-zinc-500">
-                  MP4, MOV, WebM, MKV · Normalized to 30fps locally
+                <div className="mt-1 text-[11px] text-muted-foreground">
+                  MP4, MOV, WebM, MKV · Normalized to 30fps automatically
                 </div>
               </button>
             </div>
@@ -378,7 +427,7 @@ export default function HomeView({
                 type="button"
                 disabled={busy}
                 onClick={onOpenRecorder}
-                className="studio-btn flex items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="studio-btn studio-primary-btn flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
                 Record Screen + Mic
@@ -387,16 +436,16 @@ export default function HomeView({
                 type="button"
                 disabled={busy}
                 onClick={onLoadSample}
-                className="studio-btn flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-4 py-2.5 text-sm font-medium text-zinc-100 hover:border-zinc-700 hover:bg-zinc-800/90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="studio-btn flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary/75 px-4 py-2.5 text-sm font-medium text-foreground hover:border-primary/40 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Load Sample Demo
-                <span className="text-[11px] font-normal text-zinc-500">
+                <span className="text-[11px] font-normal text-muted-foreground">
                   12s IDE clip
                 </span>
               </button>
             </div>
 
-            <div className="border-t border-zinc-800/80 pt-3">
+            <div className="border-t border-border/70 pt-3">
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -406,8 +455,8 @@ export default function HomeView({
                 }}
                 className="flex flex-col gap-2 sm:flex-row sm:items-center"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2 transition-colors focus-within:border-zinc-600">
-                  <GitBranch className="h-4 w-4 shrink-0 text-zinc-500" />
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-background/75 px-3 py-2 transition-colors focus-within:border-primary/70">
+                  <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <input
                     type="text"
                     value={repoUrl}
@@ -415,13 +464,13 @@ export default function HomeView({
                     onChange={(event) => setRepoUrl(event.target.value)}
                     placeholder="GitHub repo (owner/repo) or local path…"
                     aria-label="GitHub repo URL or local path"
-                    className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-600 outline-none disabled:opacity-50"
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
                   />
                 </div>
                 <div
                   role="group"
                   aria-label="Demo mode"
-                  className="flex shrink-0 items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900 p-0.5"
+                  className="flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-secondary/70 p-0.5"
                 >
                   {(
                     [
@@ -439,8 +488,8 @@ export default function HomeView({
                         onClick={() => setRepoMode(value)}
                         className={`studio-btn rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
                           active
-                            ? "bg-zinc-100 font-medium text-zinc-950"
-                            : "text-zinc-400 hover:text-zinc-200"
+                            ? "bg-foreground font-medium text-background"
+                            : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         {label}
@@ -451,7 +500,7 @@ export default function HomeView({
                 <button
                   type="submit"
                   disabled={busy || repoUrl.trim().length === 0}
-                  className="studio-btn shrink-0 rounded-xl bg-zinc-100 px-4 py-2 text-[13px] font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="studio-btn shrink-0 rounded-xl bg-foreground px-4 py-2 text-[13px] font-semibold text-background hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Generate Demo
                 </button>
@@ -459,14 +508,14 @@ export default function HomeView({
             </div>
 
             {pipeline && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-3 text-xs text-zinc-300">
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-zinc-500" />
+              <div className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/60 px-3.5 py-3 text-xs text-foreground">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
                 <span>{pipeline}</span>
               </div>
             )}
 
             {error && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/50 px-3.5 py-3 text-xs text-zinc-300">
+              <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/35 px-3.5 py-3 text-xs text-rose-200">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
                 <span className="leading-relaxed break-words">{error}</span>
               </div>
@@ -475,8 +524,13 @@ export default function HomeView({
 
           {projects !== null && projects.length > 0 && (
             <section className="space-y-2.5">
-              <div className="text-[10px] font-medium tracking-[0.14em] text-zinc-500">
-                RECENT PROJECTS
+              <div className="flex items-center justify-between">
+                <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  {user ? `${user.name}'s Projects` : "Recent Projects"}
+                </div>
+                <span className="text-[10.5px] text-muted-foreground/70">
+                  {projects.length} {projects.length === 1 ? "project" : "projects"}
+                </span>
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {projects.slice(0, 6).map((project) => (
@@ -484,13 +538,13 @@ export default function HomeView({
                     <button
                       type="button"
                       onClick={() => onOpenProject(project.projectId)}
-                      className="studio-btn w-full rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-3 text-left hover:border-zinc-700 hover:bg-zinc-900/70"
+                      className="studio-btn w-full rounded-xl border border-border/80 bg-card/70 px-3.5 py-3 text-left shadow-sm hover:border-primary/45 hover:bg-card"
                     >
-                      <div className="truncate pr-6 text-[13px] font-medium text-zinc-200">
+                      <div className="truncate pr-6 text-[13px] font-medium text-foreground">
                         {project.filename}
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500 tabular-nums whitespace-nowrap">
-                        <span className="text-zinc-300">
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+                        <span className="text-foreground/85">
                           {formatClock(project.duration)} →{" "}
                           {formatClock(project.editedDuration)}
                         </span>
@@ -508,7 +562,7 @@ export default function HomeView({
                       onClick={(event) =>
                         void handleDelete(event, project.projectId)
                       }
-                      className="studio-btn absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 opacity-0 transition-opacity duration-150 hover:bg-zinc-800 hover:text-rose-300 focus-visible:opacity-100 group-hover:opacity-100"
+                      className="studio-btn absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-secondary hover:text-rose-300 focus-visible:opacity-100 group-hover:opacity-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -520,8 +574,8 @@ export default function HomeView({
         </div>
       </main>
 
-      <footer className="flex h-10 shrink-0 items-center justify-center border-t border-zinc-800/80 text-[11px] text-zinc-600">
-        Local faster-whisper · OpenCV smoothstep zoom · 1080p MP4 / 720p / GIF
+      <footer className="flex h-10 shrink-0 items-center justify-center border-t border-border/60 bg-background/40 text-[11px] text-muted-foreground/75">
+        Fireworks Nexus Auto · ElevenLabs Voice Cloning · OpenCV Smoothstep Zoom · 1080p MP4 / GIF
       </footer>
     </div>
   );

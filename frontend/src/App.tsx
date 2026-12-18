@@ -14,13 +14,17 @@ import {
   analyzeProject,
   checkHealth,
   generateRepoDemo,
+  getAuthMe,
   loadSampleProject,
+  logoutUser,
   openProject,
   reanalyzeSilences,
   runDirectorCommand,
   saveEdl,
   startExport,
+  updateUserPreferences,
   uploadRecording,
+  type AuthUser,
   type HealthStatus,
 } from "./api/client";
 import {
@@ -40,6 +44,8 @@ import ExportModal from "./components/ExportModal";
 import RecordModal from "./components/RecordModal";
 import ShortcutsModal from "./components/ShortcutsModal";
 import VoiceoverModal from "./components/VoiceoverModal";
+import AuthModal from "./components/AuthModal";
+import StudioTooltip from "./components/StudioTooltip";
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -59,6 +65,11 @@ export default function App() {
   const [useFireworks, setUseFireworks] = useState(false);
   const [useElevenLabs, setUseElevenLabs] = useState(false);
   const [elevenlabsVoiceId, setElevenlabsVoiceId] = useState("");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [authLoaded, setAuthLoaded] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register">("login");
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -100,8 +111,22 @@ export default function App() {
         if (result.elevenlabsConfigured && !elevenlabsTouchedRef.current) {
           setUseElevenLabs(true);
         }
+        if (result.authRequired) {
+          setAuthRequired(true);
+        }
       })
       .catch(() => setHealth({ status: "offline", ffmpeg: null }));
+
+    getAuthMe()
+      .then((me) => {
+        setUser(me.user);
+        setAuthRequired(me.authRequired);
+        if (me.user?.defaultVoiceId) {
+          setElevenlabsVoiceId(me.user.defaultVoiceId);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setAuthLoaded(true));
   }, []);
 
   const handleToggleFireworks = useCallback((enabled: boolean) => {
@@ -113,6 +138,46 @@ export default function App() {
     elevenlabsTouchedRef.current = true;
     setUseElevenLabs(enabled);
   }, []);
+
+  const handleChangeElevenLabsVoice = useCallback(
+    (voiceId: string) => {
+      setElevenlabsVoiceId(voiceId);
+      if (user) {
+        void updateUserPreferences({ defaultVoiceId: voiceId || null })
+          .then((res) => setUser(res.user))
+          .catch(() => {});
+      }
+    },
+    [user],
+  );
+
+  const handleAuthenticated = useCallback(
+    (authedUser: AuthUser) => {
+      setUser(authedUser);
+      setAuthModalOpen(false);
+      setError(null);
+      if (authedUser.defaultVoiceId) {
+        setElevenlabsVoiceId(authedUser.defaultVoiceId);
+      }
+      resetHistory(null);
+    },
+    [resetHistory],
+  );
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // Clear local session state even if network fails.
+    }
+    videoRef.current?.pause();
+    setUser(null);
+    setElevenlabsVoiceId("");
+    setExportOpen(false);
+    setVoiceoverOpen(false);
+    setShortcutsOpen(false);
+    resetHistory(null);
+  }, [resetHistory]);
 
   const updateProject = useCallback(
     (updater: (edl: ProjectEDL) => ProjectEDL) => {
@@ -734,12 +799,15 @@ export default function App() {
   );
 
   const busy = pipeline !== null;
+  const mustSignIn = authLoaded && authRequired && !user;
+  const anyModalOpen = exportOpen || shortcutsOpen || voiceoverOpen || authModalOpen || mustSignIn;
 
   if (!project) {
     return (
-      <div className="h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+      <div className="h-screen w-screen overflow-hidden bg-background text-foreground">
         <HomeView
           health={health}
+          user={user}
           busy={busy}
           pipeline={pipeline}
           error={error}
@@ -748,7 +816,12 @@ export default function App() {
           useElevenLabs={useElevenLabs}
           onToggleElevenLabs={handleToggleElevenLabs}
           elevenlabsVoiceId={elevenlabsVoiceId}
-          onChangeElevenLabsVoice={setElevenlabsVoiceId}
+          onChangeElevenLabsVoice={handleChangeElevenLabsVoice}
+          onOpenAuth={(mode) => {
+            setAuthModalMode(mode);
+            setAuthModalOpen(true);
+          }}
+          onLogout={() => void handleLogout()}
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}
@@ -764,14 +837,25 @@ export default function App() {
           onClose={() => setRecordOpen(false)}
           onRecorded={handleRecorded}
         />
+
+        <AuthModal
+          open={authModalOpen || mustSignIn}
+          required={mustSignIn}
+          initialMode={authModalMode}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthenticated={handleAuthenticated}
+        />
+
+        <StudioTooltip />
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-zinc-950 text-zinc-100">
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-background text-foreground">
       <TopBar
         project={project}
+        user={user}
         editedDuration={editedDuration}
         saveState={saveState}
         canUndo={canUndo}
@@ -779,6 +863,11 @@ export default function App() {
         onUndo={handleUndo}
         onRedo={handleRedo}
         onHome={handleNewProject}
+        onOpenAuth={() => {
+          setAuthModalMode("login");
+          setAuthModalOpen(true);
+        }}
+        onLogout={() => void handleLogout()}
         onShowShortcuts={() => setShortcutsOpen(true)}
         onOpenVoiceover={() => setVoiceoverOpen(true)}
         onExport={handleExport}
@@ -807,7 +896,7 @@ export default function App() {
           currentTime={currentTime}
           onSeek={seekTo}
           onUpdate={updateProject}
-          shortcutsDisabled={exportOpen || shortcutsOpen || voiceoverOpen}
+          shortcutsDisabled={anyModalOpen}
         />
         <PreviewStage
           project={project}
@@ -877,9 +966,21 @@ export default function App() {
         currentTime={currentTime}
         useFireworks={useFireworks}
         elevenlabsConfigured={Boolean(health?.elevenlabsConfigured)}
+        preferredVoiceId={elevenlabsVoiceId}
+        onVoiceChange={handleChangeElevenLabsVoice}
         onClose={() => setVoiceoverOpen(false)}
         onPlaced={handleVoiceoverPlaced}
       />
+
+      <AuthModal
+        open={authModalOpen}
+        required={false}
+        initialMode={authModalMode}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      <StudioTooltip />
     </div>
   );
 }
