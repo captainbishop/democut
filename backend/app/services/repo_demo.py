@@ -1596,12 +1596,13 @@ def create_repo_demo_project(
     repo_url: str,
     title: str | None = None,
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo",
-    mode: Literal["product", "technical"] = "product",
+    mode: Literal["walkthrough", "product", "technical"] = "product",
     use_fireworks: bool = True,
     use_elevenlabs: bool = False,
     elevenlabs_voice_id: str | None = None,
+    live_url: str | None = None,
 ) -> ProjectEDL:
-    """Inspect a repository and generate a complete ready-to-edit demo project."""
+    """Inspect a repository (or live app URL) and generate a ready-to-edit demo project."""
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1611,16 +1612,69 @@ def create_repo_demo_project(
     clone_temp = Path(tempfile.mkdtemp(prefix="democut-repo-"))
 
     try:
+        from .live_capture import (
+            build_live_walkthrough_project,
+            is_direct_web_url,
+            try_build_repo_walkthrough,
+        )
+
+        # Direct non-GitHub web URL: record a real interactive browser walkthrough immediately.
+        if is_direct_web_url(repo_url):
+            return build_live_walkthrough_project(
+                proj_dir,
+                project_id,
+                repo_url.strip(),
+                display_name=title,
+                backdrop=backdrop,
+                use_fireworks=use_fireworks,
+                use_elevenlabs=use_elevenlabs,
+                elevenlabs_voice_id=elevenlabs_voice_id,
+                allow_local=False,
+            )
+
         snapshot = inspect_repo(repo_url, clone_temp / "repo")
+        local_candidate = Path(repo_url.strip()).expanduser()
+        repo_root = (
+            local_candidate.resolve()
+            if _local_repos_allowed() and local_candidate.exists()
+            else clone_temp / "repo"
+        )
+
+        if mode == "walkthrough":
+            walkthrough = try_build_repo_walkthrough(
+                proj_dir,
+                project_id,
+                repo_root,
+                snapshot,
+                repo_url,
+                title,
+                backdrop,
+                explicit_live_url=live_url,
+                use_fireworks=use_fireworks,
+                use_elevenlabs=use_elevenlabs,
+                elevenlabs_voice_id=elevenlabs_voice_id,
+            )
+            if walkthrough is not None:
+                return walkthrough
+            # Fall back to offline Product Demo when the repo has no live site or static web app.
+            from .product_demo import build_product_demo_project
+
+            return build_product_demo_project(
+                proj_dir,
+                project_id,
+                repo_root,
+                snapshot,
+                repo_url,
+                title,
+                backdrop,
+                use_fireworks=use_fireworks,
+                use_elevenlabs=use_elevenlabs,
+                elevenlabs_voice_id=elevenlabs_voice_id,
+            )
+
         if mode == "product":
             from .product_demo import build_product_demo_project
 
-            local_candidate = Path(repo_url.strip()).expanduser()
-            repo_root = (
-                local_candidate.resolve()
-                if _local_repos_allowed() and local_candidate.exists()
-                else clone_temp / "repo"
-            )
             return build_product_demo_project(
                 proj_dir,
                 project_id,

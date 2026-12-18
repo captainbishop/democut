@@ -21,9 +21,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DEMOCUT_REQUIRE_AUTH=true \
     DEMOCUT_COOKIE_SECURE=true \
     FIREWORKS_DIRECTOR_MODEL=auto \
-    FIREWORKS_NEXUS_PROVIDERS=fireworks
+    FIREWORKS_NEXUS_PROVIDERS=fireworks \
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        chromium \
         ffmpeg \
         git \
         espeak-ng \
@@ -35,7 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY backend/requirements.txt ./backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt \
+    && playwright install ffmpeg
 
 COPY backend/app ./backend/app
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist

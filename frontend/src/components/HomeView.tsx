@@ -9,6 +9,7 @@ import {
 import {
   AlertCircle,
   GitBranch,
+  Globe,
   Loader2,
   LogOut,
   Settings,
@@ -48,7 +49,11 @@ interface HomeViewProps {
   onFileSelect: (file: File) => void;
   onOpenRecorder: () => void;
   onLoadSample: () => void;
-  onGenerateRepo: (repoUrl: string, mode: RepoDemoMode) => void;
+  onGenerateRepo: (
+    repoUrl: string,
+    mode: RepoDemoMode,
+    liveUrl?: string,
+  ) => void;
   onOpenProject: (projectId: string) => void;
   onError: (message: string) => void;
 }
@@ -105,7 +110,8 @@ export default function HomeView({
   onError,
 }: HomeViewProps) {
   const [repoUrl, setRepoUrl] = useState("");
-  const [repoMode, setRepoMode] = useState<RepoDemoMode>("product");
+  const [liveUrl, setLiveUrl] = useState("");
+  const [repoMode, setRepoMode] = useState<RepoDemoMode>("walkthrough");
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -451,59 +457,105 @@ export default function HomeView({
                   event.preventDefault();
                   const trimmed = repoUrl.trim();
                   if (!trimmed || busy) return;
-                  onGenerateRepo(trimmed, repoMode);
+                  const cleanLive = liveUrl.trim();
+                  onGenerateRepo(
+                    trimmed,
+                    repoMode,
+                    cleanLive ? cleanLive : undefined,
+                  );
                 }}
-                className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                className="space-y-2"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-background/75 px-3 py-2 transition-colors focus-within:border-primary/70">
-                  <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={repoUrl}
-                    disabled={busy}
-                    onChange={(event) => setRepoUrl(event.target.value)}
-                    placeholder="GitHub repo (owner/repo) or local path…"
-                    aria-label="GitHub repo URL or local path"
-                    className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
-                  />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-background/75 px-3 py-2 transition-colors focus-within:border-foreground/40">
+                    {repoUrl.trim().toLowerCase().startsWith("http") &&
+                    !repoUrl.toLowerCase().includes("github.com") ? (
+                      <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    ) : (
+                      <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    )}
+                    <input
+                      type="text"
+                      value={repoUrl}
+                      disabled={busy}
+                      onChange={(event) => setRepoUrl(event.target.value)}
+                      placeholder="Live app URL (https://…) or GitHub repo (owner/repo)…"
+                      aria-label="Live app URL or GitHub repo"
+                      className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
+                    />
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Demo mode"
+                    className="flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-secondary/70 p-0.5"
+                  >
+                    {(
+                      [
+                        {
+                          value: "walkthrough",
+                          label: "Walkthrough",
+                          tip: "Record a live browser walkthrough with cursor motion, safe clicks, scrolling, and zoom markers",
+                        },
+                        {
+                          value: "product",
+                          label: "Slides",
+                          tip: "5-beat product showcase from repo screenshots and proof metrics",
+                        },
+                        {
+                          value: "technical",
+                          label: "Code Tour",
+                          tip: "4-scene architecture, source code, and quickstart walkthrough",
+                        },
+                      ] as const
+                    ).map(({ value, label, tip }) => {
+                      const active = repoMode === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          disabled={busy}
+                          aria-pressed={active}
+                          title={tip}
+                          onClick={() => setRepoMode(value)}
+                          className={`studio-btn rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+                            active
+                              ? "bg-foreground font-medium text-background"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busy || repoUrl.trim().length === 0}
+                    className="studio-btn shrink-0 rounded-xl bg-foreground px-4 py-2 text-[13px] font-semibold text-background hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Generate Demo
+                  </button>
                 </div>
-                <div
-                  role="group"
-                  aria-label="Demo mode"
-                  className="flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-secondary/70 p-0.5"
-                >
-                  {(
-                    [
-                      { value: "product", label: "Product Demo" },
-                      { value: "technical", label: "Code Tour" },
-                    ] as const
-                  ).map(({ value, label }) => {
-                    const active = repoMode === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
+
+                {repoMode === "walkthrough" &&
+                  repoUrl.trim().length > 0 &&
+                  !(
+                    repoUrl.trim().toLowerCase().startsWith("http") &&
+                    !repoUrl.toLowerCase().includes("github.com")
+                  ) && (
+                    <div className="flex items-center gap-2 rounded-xl border border-border/80 bg-background/50 px-3 py-1.5 transition-colors focus-within:border-foreground/35">
+                      <Globe className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <input
+                        type="url"
+                        value={liveUrl}
                         disabled={busy}
-                        aria-pressed={active}
-                        onClick={() => setRepoMode(value)}
-                        className={`studio-btn rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
-                          active
-                            ? "bg-foreground font-medium text-background"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <button
-                  type="submit"
-                  disabled={busy || repoUrl.trim().length === 0}
-                  className="studio-btn shrink-0 rounded-xl bg-foreground px-4 py-2 text-[13px] font-semibold text-background hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Generate Demo
-                </button>
+                        onChange={(event) => setLiveUrl(event.target.value)}
+                        placeholder="Optional live app URL to record (auto-detects GitHub homepage / README link if blank)…"
+                        aria-label="Optional live app URL"
+                        className="min-w-0 flex-1 bg-transparent text-[12px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
+                      />
+                    </div>
+                  )}
               </form>
             </div>
 

@@ -149,7 +149,7 @@ export interface ProjectSummary {
 
 export type ExportPreset = "studio-1080p" | "social-720p" | "preview-gif";
 
-export type RepoDemoMode = "product" | "technical";
+export type RepoDemoMode = "walkthrough" | "product" | "technical";
 
 /** How a voiceover take is placed onto the project's audio track. */
 export type VoiceoverMode = "auto" | "replace" | "at";

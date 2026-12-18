@@ -622,6 +622,7 @@ def create_from_repo(
             use_fireworks=request.useFireworks,
             use_elevenlabs=request.useElevenLabs,
             elevenlabs_voice_id=voice_id,
+            live_url=request.liveUrl,
         )
         if user is not None:
             auth_store.assign_project_owner(edl.projectId, user.id)

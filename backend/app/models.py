@@ -125,7 +125,8 @@ class RepoDemoRequest(BaseModel):
     repoUrl: str
     title: Optional[str] = None
     backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
-    mode: Literal["product", "technical"] = "product"
+    mode: Literal["walkthrough", "product", "technical"] = "product"
+    liveUrl: Optional[str] = None
     useFireworks: bool = True
     useElevenLabs: bool = False
     elevenlabsVoiceId: Optional[str] = None

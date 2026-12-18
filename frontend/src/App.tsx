@@ -604,15 +604,21 @@ export default function App() {
   }, [resetHistory, useFireworks]);
 
   const handleGenerateRepo = useCallback(
-    async (repoUrl: string, mode: RepoDemoMode = "product") => {
+    async (
+      repoUrl: string,
+      mode: RepoDemoMode = "walkthrough",
+      liveUrl?: string,
+    ) => {
       setError(null);
       dirtyRef.current = false;
       setSaveState("saved");
       try {
         setPipeline(
-          mode === "product"
-            ? "Inspecting repo screenshots & generating product demo…"
-            : "Inspecting repo & generating code tour…",
+          mode === "walkthrough"
+            ? "Launching headless browser, recording live walkthrough & narrating…"
+            : mode === "product"
+              ? "Inspecting repo screenshots & generating product demo…"
+              : "Inspecting repo & generating code tour…",
         );
         const edl = await generateRepoDemo(
           repoUrl,
@@ -621,6 +627,7 @@ export default function App() {
           undefined,
           useElevenLabs,
           elevenlabsVoiceId || undefined,
+          liveUrl,
         );
         if (edl.status === "error") {
           throw new Error(edl.errorMessage || "Repo demo generation failed");
@@ -825,8 +832,8 @@ export default function App() {
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}
-          onGenerateRepo={(repoUrl, mode) =>
-            void handleGenerateRepo(repoUrl, mode)
+          onGenerateRepo={(repoUrl, mode, liveUrl) =>
+            void handleGenerateRepo(repoUrl, mode, liveUrl)
           }
           onOpenProject={(projectId) => void handleOpenProject(projectId)}
           onError={setError}

@@ -147,11 +147,12 @@ export function loadSampleProject(): Promise<ProjectEDL> {
 
 export function generateRepoDemo(
   repoUrl: string,
-  mode: RepoDemoMode = "product",
+  mode: RepoDemoMode = "walkthrough",
   useFireworks?: boolean,
   backdrop?: string,
   useElevenLabs?: boolean,
   elevenlabsVoiceId?: string,
+  liveUrl?: string,
 ): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/from-repo", {
     method: "POST",
@@ -159,6 +160,7 @@ export function generateRepoDemo(
     body: JSON.stringify({
       repoUrl,
       mode,
+      ...(liveUrl ? { liveUrl } : {}),
       ...(useFireworks !== undefined ? { useFireworks } : {}),
       ...(backdrop ? { backdrop } : {}),
       ...(useElevenLabs !== undefined ? { useElevenLabs } : {}),
