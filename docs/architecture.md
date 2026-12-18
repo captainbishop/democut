@@ -1,50 +1,98 @@
-# DemoCut technical architecture
+# DemoCut Technical Architecture
 
-DemoCut splits screen-recording editing, repo-to-demo generation, and voiceover production into deterministic stages connected by a single shared Edit Decision List (`edl.json`).
+DemoCut combines screen-recording capture, GitHub repo-to-demo generation, transcript-based editing, natural-language AI directing, voiceover recording with ElevenLabs Instant Voice Cloning, and multi-user hosted persistence around a single deterministic Edit Decision List (`edl.json`).
 
-## 1. Ingest, repo generation, and normalization (`ffmpeg_utils.py`, `repo_demo.py`, `product_demo.py`)
+## 1. Ingest, Repo-to-Demo Generation, and Normalization
 
-Uploaded recordings (`.mp4`, `.mov`, `.webm`, `.mkv`, `.m4v`) and browser recordings often use variable frame rates or odd pixel dimensions that cause A/V drift during seeking and rendering. On ingest, DemoCut:
+Files: `backend/app/services/ffmpeg_utils.py`, `backend/app/services/repo_demo.py`, `backend/app/services/product_demo.py`, `backend/app/services/sample_demo.py`
 
-- Resolves `ffmpeg` on `PATH` and falls back automatically to the static binary bundled by `imageio-ffmpeg`.
-- Normalizes video to constant 30fps H.264 (`yuv420p`, `+faststart`, even dimensions capped at 1920px wide) and 48kHz stereo AAC audio.
-- Extracts a 16kHz mono PCM WAV for transcription and computes 20 buckets/sec normalized peak amplitudes for the timeline waveform.
-- In Repo-to-Demo mode (`POST /api/projects/from-repo`), builds either a 5-beat **Product Demo** (extracting real README/docs UI screenshots, proof metrics, and capabilities) or a 4-scene **Code Tour**, scripted via Fireworks Nexus Auto (`model: auto`, open-weight providers) or the local deterministic scriptwriter, and narrated locally or via ElevenLabs (including any user-cloned voice).
+Uploaded screen recordings (`.mp4`, `.mov`, `.webm`, `.mkv`, `.m4v`) and browser captures frequently contain variable frame rates or odd dimensions that cause A/V drift during seeking and compositing.
 
-## 2. Speech transcription and cut analysis (`transcribe.py`, `analyzer.py`)
+- **FFmpeg resolution:** Uses system `ffmpeg` / `ffprobe` on `PATH` and falls back automatically to the static binary bundled by `imageio-ffmpeg`.
+- **CFR normalization:** Transcodes uploads to constant 30fps H.264 (`yuv420p`, `+faststart`, even dimensions capped at 1920px wide) with 48kHz stereo AAC audio, extracts a 16kHz mono PCM WAV for speech processing, and computes 20 buckets/sec normalized waveform peaks.
+- **GitHub Repo-to-Demo (`POST /api/projects/from-repo`):** Inspects a public GitHub repository (`owner/repo` or URL; local paths are allowed in local dev and disabled automatically when `DEMOCUT_REQUIRE_AUTH=true`):
+  - **Product Demo mode (default):** Extracts real README/docs UI screenshots, proof metrics, and capabilities; scripts a 5-beat launch narration via Fireworks Nexus Auto (`model: auto`, `providers: fireworks`) with deterministic local fallback; renders Ken Burns UI slides with aligned chapters and auto-zoom keyframes.
+  - **Code Tour mode:** Builds a 4-scene source, architecture, and terminal walkthrough.
+  - **Narration:** Uses local TTS by default, or ElevenLabs TTS (including any user-cloned voice selected in settings or saved as the user's `defaultVoiceId`) when enabled.
 
-- Local mode runs `faster-whisper` (`base.en`, CPU `int8`) with `word_timestamps=True` and `vad_filter=True`, cached thread-safely per model size.
-- Optional Fireworks mode posts the WAV to `https://api.fireworks.ai/inference/v1/audio/transcriptions` (`whisper-v3-turbo`) when `FIREWORKS_API_KEY` is configured, falling back transparently to local `faster-whisper` on any error or plan restriction.
-- `analyze_transcript()` flags single-word fillers (`um`, `uh`, `uhm`, `erm`, `hmm`, `ah`), isolated discourse bigrams (`you know`, `i mean`), silences longer than the threshold while preserving 80ms breath padding at speech boundaries, and false-start retakes (repeated 2+ word opening phrases within 2.5s or correction cues such as `wait`, `sorry`, `actually`, `let me redo`).
-- `compute_playback_spans()` / `compute_kept_ranges()` merges overlapping enabled cuts, supports both hard-cut and fast-forward (`2x`–`3x`) silence spans, clamps bounds to `[0, duration]`, and drops micro-fragments under 50ms.
+## 2. Speech Transcription and Deterministic Cut Analysis
 
-## 3. Computer-vision auto-zoom and click-marker priority (`autozoom.py`)
+Files: `backend/app/services/transcribe.py`, `backend/app/services/analyzer.py`
 
-- `detect_auto_zoom()` samples frames sequentially via OpenCV `grab()` / `retrieve()`, downscales to 320px grayscale, computes `cv2.absdiff`, and ignores static frames (< 0.15% changed) and full-screen switches (> 45% changed).
-- Dilated connected components yield a diff-weighted centroid and normalized bounding box per detection. Consecutive detections within 0.18 normalized distance group into activity windows filtered by minimum dwell duration (`1.4s`) and merged across brief pauses (`1.2s`).
-- `merge_click_markers()` converts click coordinates captured by the browser recorder into manual keyframes and drops overlapping automatic detections so explicit focus cues always win.
-- `evaluate_camera(t, keyframes)` evaluates cubic smoothstep easing (`3u^2 - 2u^3`) across `easeIn`, hold, and `easeOut`, clamping centers to `[0.5 / scale, 1 - 0.5 / scale]` so zoomed crops never leave the frame.
+- **Local transcription:** Runs `faster-whisper` (`base.en`, CPU `int8`, `word_timestamps=True`, `vad_filter=True`), thread-safely cached per model size (weights persisted under `HF_HOME`).
+- **Optional cloud transcription:** When `useFireworks` is enabled and `FIREWORKS_API_KEY` is present, attempts Fireworks `whisper-v3-turbo` and falls back transparently to local `faster-whisper` on any error or plan restriction.
+- **Cut detection (`analyze_transcript()`):** Flags single-word fillers (`um`, `uh`, `uhm`, `erm`, `hmm`, `ah`), isolated discourse bigrams (`you know`, `i mean`), silences longer than `silenceThreshold` while keeping 80ms breath padding around speech, and repeated false-start retakes (repeated 2+ word opening phrases within 2.5s or correction cues like `wait`, `sorry`, `actually`, `let me redo`).
+- **Playback span math (`compute_playback_spans()` / `compute_kept_ranges()`):** Merges overlapping enabled cuts, supports both hard-cut (`cut`) and muted fast-forward (`speedup` at `1.5x`–`4.0x`) silence handling, clamps bounds to `[0, duration]`, and drops micro-fragments under 50ms.
 
-## 4. Text-Edit Director & Voiceover Studio (`director_agent.py`, `director_tools.py`, `voiceover.py`)
+## 3. Computer-Vision Auto-Zoom and Click-Marker Priority
 
-- **18-Tool Director (`POST /api/projects/{id}/command`):** Executes compound natural-language edits via Fireworks Nexus Auto (`model: auto`, `providers: fireworks`) open-weight tool calling, with a deterministic local parser fallback and live served-model + latency telemetry receipts.
-- **Voiceover Studio (`POST /api/projects/{id}/voiceover/record`, `POST /api/projects/{id}/voiceover/elevenlabs`):** Supports browser mic narration with a chapter-synced teleprompter and smart placement (`auto` aligned to chapters on pauses, `replace` full track, or `at` chapter/playhead with 20ms crossfades), plus ElevenLabs TTS (`eleven_turbo_v2_5`).
-- **Instant Voice Cloning (`POST /api/voiceover/voices/clone`, `DELETE /api/voiceover/voices/{voice_id}`):** Normalizes a recorded or uploaded audio sample (`.webm`/`.wav`/`.mp3`/`.m4a`/`.ogg`) to 16kHz mono PCM WAV, creates a custom ElevenLabs voice via `POST /v1/voices/add`, sorts cloned voices to the top of `GET /api/voiceover/voices`, and lets users select or delete cloned voices directly in the UI without persisting session API keys to disk.
+Files: `backend/app/services/autozoom.py`, `frontend/src/engine/camera.ts`
 
-## 5. Shared EDL and 60fps browser studio (`frontend/src/`)
+- **Frame-difference ROI tracking (`detect_auto_zoom()`):** Samples frames sequentially via OpenCV `grab()` / `retrieve()`, downscales to 320px grayscale, computes `cv2.absdiff`, and ignores static frames (< 0.15% changed) and full-screen switches (> 45% changed). Dilated connected components yield diff-weighted centroids grouped into dwell windows (`>= 1.4s`) and merged across brief pauses (`1.2s`).
+- **Click-marker priority (`merge_click_markers()`):** Converts click coordinates captured during browser recording into manual zoom keyframes and drops overlapping automatic detections so explicit focus cues always win.
+- **Camera math (`evaluate_camera()`):** Evaluates cubic smoothstep easing (`3u^2 - 2u^3`) across `easeIn`, hold, and `easeOut`, clamping centers to `[0.5 / scale, 1 - 0.5 / scale]` so zoomed crops never leave the frame. Cross-language parity tests (`test_parity.py` + `engine.test.ts`) verify bit-accurate agreement between Python and TypeScript.
 
-`frontend/src/types/edl.ts` mirrors `backend/app/models.py`, while `camera.ts` and `playback.ts` port `evaluate_camera()` and `compute_playback_spans()` 1:1.
+## 4. 18-Tool Text-Edit Director & Voiceover Studio
 
-- `useEdlHistory.ts` maintains a 50-step Undo/Redo stack (`Ctrl+Z` / `Ctrl+Shift+Z`) with live preview coalescing so dragging timeline zoom handles commits as a single undo step.
-- `PreviewStage.tsx` updates CSS transforms on `requestAnimationFrame`, skips cut ranges and speeds up fast-forward spans during playback, renders chapter cards and word-highlighted captions, and maps clicks on the zoomed frame back to source coordinates for Click-to-Zoom.
-- `RecordModal.tsx` captures screen video via `getDisplayMedia`, mixes microphone audio through Web Audio `AudioContext` + `AnalyserNode`, and records normalized click coordinates on the live preview.
-- `VoiceoverModal.tsx` pairs a chapter-synced teleprompter and mic recorder with ElevenLabs TTS, inline Instant Voice Cloning (mic sample, file upload, or promote-from-take), and cloned voice management.
+Files: `backend/app/services/director_agent.py`, `backend/app/services/director_tools.py`, `backend/app/services/voiceover.py`
 
-## 6. Sub-pixel compositor, subtitles, and multi-preset exporter (`renderer.py`, `subtitles.py`)
+- **18-Tool Natural-Language Director (`POST /api/projects/{id}/command`):** Accepts compound plain-English instructions (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, semantic auto-chapters, one-click demo polish, fit-to-duration). Routes through Fireworks Nexus Auto (`model: auto`, open-weight `fireworks` providers) with live served-model and latency telemetry receipts, falling back to a deterministic local parser when offline or disabled.
+- **Human Voiceover Placement (`POST /api/projects/{id}/voiceover/record`):** Normalizes uploaded browser recordings (`.webm`/`.wav`/`.mp3`/`.m4a`/`.ogg`) to 16kHz mono PCM WAV with conservative dead-air trimming, supports three placement modes (`auto` splitting on natural pauses onto chapter beats, `replace` full track, or `at` chapter/playhead with 20ms linear crossfades), remuxes 48kHz stereo AAC (`tpad` frame-cloning if audio extends video), recomputes waveform peaks, and rebuilds transcript/cuts.
+- **ElevenLabs TTS & Instant Voice Cloning (`GET /api/voiceover/voices`, `POST /api/voiceover/voices/clone`, `DELETE /api/voiceover/voices/{voice_id}`, `POST /api/projects/{id}/voiceover/elevenlabs`):**
+  - Lists live voices (with curated fallback when unconfigured) and sorts custom cloned voices (`category: "cloned"`) to the top.
+  - Clones a user's voice from a recorded mic sample, uploaded audio clip, or recorded voiceover take via ElevenLabs `POST /v1/voices/add` (normalized to 16kHz mono WAV first), and supports inline deletion of cloned voices.
+  - Supports either the server `.env` `ELEVENLABS_API_KEY` or an ephemeral per-request `X-ElevenLabs-Api-Key` header (never persisted to disk or echoed in responses).
 
-To avoid integer-pixel jitter from FFmpeg `zoompan` expressions, DemoCut composites frames directly in Python and pipes raw BGR24 frames into FFmpeg:
+## 5. Multi-User Authentication, Ownership Isolation, and Persistence
 
-- Pre-renders the backdrop canvas, Gaussian-blurred drop shadow, and 2x-supersampled anti-aliased rounded-corner alpha mask once per export job.
-- Evaluates `evaluate_camera()` per kept frame and applies floating-point sub-pixel crops via `cv2.warpAffine`.
-- Draws lower-third chapter title cards and word-highlighted caption pills via Pillow, scaled proportionally for 1080p, 720p, and 540p presets.
-- Splices kept audio ranges with 15ms `acrossfade` transitions and `loudnorm=I=-16:TP=-1.5:LRA=11` for MP4 presets (`studio-1080p`, `social-720p`), pipes 12fps frames through a two-pass FFmpeg palette filter (`palettegen` / `paletteuse`) for `preview-gif`, and exports time-remapped `.SRT` and `.VTT` subtitles (`GET /api/projects/{id}/subtitles`).
+Files: `backend/app/services/auth.py`, `backend/app/main.py`
+
+DemoCut runs smoothly in both frictionless local mode (`DEMOCUT_REQUIRE_AUTH=false`) and hosted multi-user mode (`DEMOCUT_REQUIRE_AUTH=true`):
+
+- **SQLite metadata store (`<DEMOCUT_DATA_DIR>/democut.db`):** Thread-safe schema with four tables:
+  - `users`: `id`, normalized unique `email`, display `name`, PBKDF2-SHA256 password hash (200,000 iterations + 16-byte salt), and persisted `default_voice_id`.
+  - `sessions`: HMAC/SHA-256 hashed 32-byte URL-safe tokens with 30-day TTL, delivered via `HttpOnly`, `SameSite=Lax`, optionally `Secure` cookies (`democut_session`).
+  - `project_owners`: Maps each `project_id` to its owning `user_id`.
+  - `user_cloned_voices`: Maps each ElevenLabs cloned `voice_id` to its owning `user_id`.
+- **Strict per-owner isolation:**
+  - `GET /api/projects` returns only projects owned by the authenticated user (and hides owned projects from guests).
+  - Every project route (`/edl`, `/analyze`, `/command`, `/voiceover/*`, `/export`, `/subtitles`, `DELETE`) and an HTTP middleware guarding `/media/{project_id}/*` verify project ownership (`403` across users, `401` for guests when `DEMOCUT_REQUIRE_AUTH=true`).
+  - When sharing a server `ELEVENLABS_API_KEY`, `GET /api/voiceover/voices` returns premade voices plus only the signed-in user's own cloned voices. Creating a clone records ownership and saves it as the user's `defaultVoiceId`; using or deleting another user's cloned voice returns `403`.
+- **Hosted safety guards:** When `DEMOCUT_REQUIRE_AUTH=true`, local filesystem paths are rejected on `/api/projects/from-repo` unless explicitly opted in via `DEMOCUT_ALLOW_LOCAL_REPOS=true`.
+
+## 6. Shared EDL, Dark Studio Theme, and 60fps Browser Studio
+
+Files: `frontend/src/`
+
+- **Design system (`frontend/src/index.css`, `frontend/index.html`):** Tailwind CSS v4 `@theme inline` OKLCH design tokens (`#0a0a0a` matte dark canvas, `#171717` elevated cards, crisp hairline borders, solid off-white primary actions, custom dark selects and tooltips, and `Inter` + `JetBrains Mono` typography).
+- **Contract & engines:** `frontend/src/types/edl.ts` mirrors `backend/app/models.py`; `camera.ts` and `playback.ts` port `evaluate_camera()` and `compute_playback_spans()` 1:1; `useEdlHistory.ts` provides a 50-step Undo/Redo stack (`Ctrl+Z` / `Ctrl+Shift+Z`) with live drag coalescing.
+- **Studio workspaces:**
+  - `HomeView.tsx` & `AuthModal.tsx`: Account sign-in/registration, private recent projects shelf, file dropzone, screen recorder launcher, Repo-to-Demo generator, and Settings popover (Fireworks Nexus Auto + ElevenLabs Repo Narration voice selector persisted to user preferences).
+  - `PreviewStage.tsx`, `TranscriptEditor.tsx`, `DirectorPanel.tsx`, `CommandBar.tsx`, `TimelineBar.tsx`: 60fps `requestAnimationFrame` virtual-camera preview, Click-to-Zoom coordinate inversion, transcript-as-editor, draggable zoom handles, chapters, and 18-tool Command Bar with live Nexus Auto receipts.
+  - `RecordModal.tsx`, `VoiceoverModal.tsx`, `ExportModal.tsx`: Browser `getDisplayMedia` + mic mixer with click-pinning, chapter-synced teleprompter + Instant Voice Cloning studio, and live multi-preset exporter.
+
+## 7. Sub-Pixel Compositor, Subtitles, and Production Deployment
+
+Files: `backend/app/services/renderer.py`, `backend/app/services/subtitles.py`, `Dockerfile`, `railway.toml`, `docker-compose.yml`
+
+- **Deterministic sub-pixel renderer (`renderer.py`):** Pre-renders the backdrop canvas, Gaussian-blurred drop shadow, and 2x-supersampled rounded-corner alpha mask once per export job; evaluates `evaluate_camera()` per kept frame; applies floating-point sub-pixel crops via `cv2.warpAffine`; draws chapter cards and word-highlighted caption pills via Pillow; pipes raw BGR24 frames into FFmpeg.
+- **Audio & formats:** Splices kept audio segments with 15ms `acrossfade` transitions and EBU R128 `loudnorm` (`I=-16:TP=-1.5:LRA=11`) for `studio-1080p` and `social-720p` MP4s; renders 12fps two-pass palette (`palettegen` / `paletteuse`) for `preview-gif`; exports time-remapped `.SRT` and `.VTT` subtitles via `subtitles.py`.
+- **Single-container hosted deployment (`Dockerfile`, `railway.toml`, `docker-compose.yml`):**
+  - Multi-stage Docker image builds `frontend/dist` in `node:20-slim` and copies it into `python:3.12-slim` with `ffmpeg`, `git`, `espeak-ng`, `fonts-dejavu-core`, OpenCV, and `faster-whisper`.
+  - FastAPI serves `/assets/*` and the React SPA fallback on the same origin as `/api/*` and `/media/*`, keeping HttpOnly session cookies strictly same-origin.
+  - A single persistent volume mounted at `/data` (`DEMOCUT_DATA_DIR=/data`, `HF_HOME=/data/.cache/huggingface`) preserves `democut.db`, user projects/media, and cached Whisper model weights across redeploys.
+
+## API Overview
+
+| Method & Path | Purpose |
+| --- | --- |
+| `GET /api/health` | Runtime health (`ffmpeg`, `fireworksConfigured`, `elevenlabsConfigured`, `nexusModel`, `authRequired`) |
+| `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout` | Cookie-backed multi-user account creation, sign-in, and sign-out |
+| `GET /api/auth/me`, `PUT /api/auth/preferences` | Current user profile and persisted `defaultVoiceId` preference |
+| `GET /api/projects`, `POST /api/projects/upload`, `POST /api/projects/sample`, `POST /api/projects/from-repo` | Owner-scoped project listing, upload ingest, sample generation, and Repo-to-Demo creation |
+| `GET /api/projects/{id}/edl`, `PUT /api/projects/{id}/edl`, `DELETE /api/projects/{id}` | Read, save, or delete a project |
+| `POST /api/projects/{id}/analyze`, `POST /api/projects/{id}/reanalyze-silences` | Transcription, cut analysis, CV auto-zoom, click-marker merge, and live silence threshold updates |
+| `POST /api/projects/{id}/command` | 18-tool Text-Edit Director (Fireworks Nexus Auto or local fallback) |
+| `GET /api/voiceover/voices`, `POST /api/voiceover/voices/clone`, `DELETE /api/voiceover/voices/{voice_id}` | Owner-scoped ElevenLabs voice listing, Instant Voice Cloning, and clone deletion |
+| `POST /api/projects/{id}/voiceover/record`, `POST /api/projects/{id}/voiceover/elevenlabs` | Human mic recording or ElevenLabs TTS placement (`auto`, `replace`, `at`) |
+| `POST /api/projects/{id}/export`, `GET /api/exports/{job_id}`, `GET /api/projects/{id}/subtitles` | Async MP4/GIF export jobs, progress polling, and time-remapped `.SRT`/`.VTT` downloads |
