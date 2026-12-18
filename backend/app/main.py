@@ -79,6 +79,7 @@ from .services.ffmpeg_utils import (
     resolve_ffmpeg,
     resolve_ffprobe,
 )
+from .services.rate_limit import enforce_rate_limit, rate_limiter
 from .services.renderer import render_project
 from .services.repo_demo import create_repo_demo_project
 from .services.sample_demo import create_sample_project
@@ -110,6 +111,60 @@ FRONTEND_DIST = Path(
 
 ALLOWED_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
 MAX_VOICEOVER_BYTES = 150 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+
+
+def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
+
+
+def _max_upload_bytes() -> int:
+    return _env_int("DEMOCUT_MAX_UPLOAD_MB", 250, minimum=1) * 1024 * 1024
+
+
+def _max_projects_per_user() -> int:
+    return _env_int("DEMOCUT_MAX_PROJECTS_PER_USER", 25, minimum=1)
+
+
+def _stream_upload_with_limit(
+    upload: UploadFile, target: Path, max_bytes: int, label: str = "Upload"
+) -> int:
+    written = 0
+    with target.open("wb") as buffer:
+        while True:
+            chunk = upload.file.read(UPLOAD_CHUNK_BYTES)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > max_bytes:
+                limit_mb = max(1, max_bytes // (1024 * 1024))
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"{label} exceeds the {limit_mb}MB upload limit",
+                )
+            buffer.write(chunk)
+    return written
+
+
+def _enforce_project_quota(user: AuthUser | None) -> None:
+    if user is None:
+        return
+    limit = _max_projects_per_user()
+    existing = auth_store.list_user_project_ids(user.id)
+    if len(existing) >= limit:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Workspace limit reached ({limit} saved projects). "
+                "Delete an older project before creating a new one."
+            ),
+        )
 
 app = FastAPI(
     title="DemoCut API",
@@ -239,7 +294,16 @@ def health() -> dict:
 
 
 @app.post("/api/auth/register")
-def auth_register(request: RegisterRequest, response: Response) -> dict:
+def auth_register(
+    request: RegisterRequest, http_request: Request, response: Response
+) -> dict:
+    enforce_rate_limit(
+        http_request,
+        "auth",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_AUTH", 15),
+        window_sec=60.0,
+        detail="Too many authentication attempts. Please wait a minute and try again.",
+    )
     try:
         user, token = auth_store.register(
             email=request.email,
@@ -253,7 +317,16 @@ def auth_register(request: RegisterRequest, response: Response) -> dict:
 
 
 @app.post("/api/auth/login")
-def auth_login(request: LoginRequest, response: Response) -> dict:
+def auth_login(
+    request: LoginRequest, http_request: Request, response: Response
+) -> dict:
+    enforce_rate_limit(
+        http_request,
+        "auth",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_AUTH", 15),
+        window_sec=60.0,
+        detail="Too many login attempts. Please wait a minute and try again.",
+    )
     try:
         user, token = auth_store.login(email=request.email, password=request.password)
     except ValueError as exc:
@@ -299,6 +372,7 @@ async def upload_project(
     file: UploadFile = File(...),
     user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
+    _enforce_project_quota(user)
     filename = file.filename or "recording.mp4"
     ext = Path(filename).suffix.lower() or ".mp4"
     if ext not in ALLOWED_EXTENSIONS:
@@ -316,8 +390,9 @@ async def upload_project(
     wav_path = proj_dir / "audio.wav"
 
     try:
-        with raw_path.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        _stream_upload_with_limit(
+            file, raw_path, _max_upload_bytes(), label="Recording"
+        )
 
         probe = normalize_to_cfr(raw_path, normalized_path, target_fps=30)
         peaks: list[float] = []
@@ -343,6 +418,7 @@ async def upload_project(
             auth_store.assign_project_owner(project_id, user.id)
         return edl
     except HTTPException:
+        shutil.rmtree(proj_dir, ignore_errors=True)
         raise
     except Exception as exc:
         shutil.rmtree(proj_dir, ignore_errors=True)
@@ -438,8 +514,17 @@ def reanalyze_silences(
 def run_command(
     project_id: str,
     request: CommandRequest,
+    http_request: Request,
     user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> CommandResponse:
+    enforce_rate_limit(
+        http_request,
+        "ai_command",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_COMMAND", 30),
+        window_sec=60.0,
+        user=user,
+        detail="Director command rate limit reached. Please wait a moment and try again.",
+    )
     proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
     result = run_director_command(
@@ -587,6 +672,7 @@ def get_subtitles(
 def create_sample(
     user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
+    _enforce_project_quota(user)
     try:
         edl = create_sample_project(DATA_DIR)
         if user is not None:
@@ -601,8 +687,18 @@ def create_sample(
 @app.post("/api/projects/from-repo", response_model=ProjectEDL)
 def create_from_repo(
     request: RepoDemoRequest,
+    http_request: Request,
     user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
+    _enforce_project_quota(user)
+    enforce_rate_limit(
+        http_request,
+        "repo_demo",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_REPO_DEMO", 12),
+        window_sec=300.0,
+        user=user,
+        detail="Demo generation rate limit reached. Please wait a few minutes before generating another.",
+    )
     voice_id = request.elevenlabsVoiceId
     if not voice_id and user is not None and user.defaultVoiceId:
         voice_id = user.defaultVoiceId
@@ -673,6 +769,7 @@ def get_voiceover_voices(
 
 @app.post("/api/voiceover/voices/clone")
 async def clone_voiceover_voice(
+    http_request: Request,
     file: UploadFile = File(...),
     name: str = Form(...),
     description: str = Form(""),
@@ -680,6 +777,14 @@ async def clone_voiceover_voice(
     x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
     user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> dict:
+    enforce_rate_limit(
+        http_request,
+        "ai_voice",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_VOICE", 12),
+        window_sec=60.0,
+        user=user,
+        detail="Voiceover AI rate limit reached. Please wait a minute and try again.",
+    )
     api_key = (x_elevenlabs_api_key or os.environ.get("ELEVENLABS_API_KEY") or "").strip()
     if not api_key:
         raise HTTPException(
@@ -702,13 +807,9 @@ async def clone_voiceover_voice(
 
     tmp_path = DATA_DIR / f".clone_sample_{uuid.uuid4().hex[:10]}{ext}"
     try:
-        with tmp_path.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        if tmp_path.stat().st_size > MAX_VOICEOVER_BYTES:
-            raise HTTPException(
-                status_code=400,
-                detail="Voice sample exceeds the 150MB upload limit",
-            )
+        _stream_upload_with_limit(
+            file, tmp_path, MAX_VOICEOVER_BYTES, label="Voice sample"
+        )
         voice = clone_elevenlabs_voice(
             name=name,
             sample_audio=tmp_path,
@@ -789,13 +890,9 @@ async def record_voiceover(
     raw_path = proj_dir / f"voiceover_raw{ext}"
     vo_wav = proj_dir / "voiceover.wav"
     try:
-        with raw_path.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        if raw_path.stat().st_size > MAX_VOICEOVER_BYTES:
-            raise HTTPException(
-                status_code=400,
-                detail="Voiceover recording exceeds the 150MB upload limit",
-            )
+        _stream_upload_with_limit(
+            file, raw_path, MAX_VOICEOVER_BYTES, label="Voiceover recording"
+        )
 
         normalize_uploaded_audio(raw_path, vo_wav)
         return place_voiceover_on_project(
@@ -824,9 +921,18 @@ async def record_voiceover(
 def generate_elevenlabs_voiceover(
     project_id: str,
     request: ElevenLabsVoiceoverRequest,
+    http_request: Request,
     x_elevenlabs_api_key: str | None = Header(default=None, alias="X-ElevenLabs-Api-Key"),
     user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
+    enforce_rate_limit(
+        http_request,
+        "ai_voice",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_VOICE", 12),
+        window_sec=60.0,
+        user=user,
+        detail="Voiceover AI rate limit reached. Please wait a minute and try again.",
+    )
     proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
 
