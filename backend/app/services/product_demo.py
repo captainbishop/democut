@@ -263,6 +263,10 @@ def _extract_problem_hook(readme_text: str, snapshot: RepoSnapshot, display_name
             continue
         if not re.search(r"[A-Za-z]{3}", cleaned):
             continue
+        # "Live app: https://..." is a pointer, not a description of the product.
+        prose = re.sub(r"https?://\S+", "", cleaned).strip(" :-")
+        if len(prose.split()) < 4:
+            continue
         hook = _truncate_hook(cleaned)
         if hook and not _looks_robotic_hook(hook):
             return hook
