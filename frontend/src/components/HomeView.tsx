@@ -33,6 +33,8 @@ import ToggleSwitch from "./ToggleSwitch";
 import ThemeToggle from "./ThemeToggle";
 import type { Theme } from "../lib/theme";
 import VoiceSelect from "./VoiceSelect";
+import { errorText } from "../lib/errors";
+import ErrorText from "./ErrorText";
 
 interface HomeViewProps {
   health: HealthStatus | null;
@@ -181,7 +183,7 @@ export default function HomeView({
         );
       } catch (err) {
         onError(
-          err instanceof Error ? err.message : "Failed to delete project",
+          errorText(err, "That project couldn't be deleted.\nRefresh the page and try again."),
         );
       }
     },
@@ -192,7 +194,7 @@ export default function HomeView({
   const statusText = healthy
     ? "Engine ready"
     : health
-      ? "Backend offline (start uvicorn :8000)"
+      ? "Engine offline. Reconnecting…"
       : "Checking engine…";
 
   return (
@@ -578,7 +580,7 @@ export default function HomeView({
             {error && (
               <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/35 px-3.5 py-3 text-xs text-rose-200">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                <span className="leading-relaxed break-words">{error}</span>
+                <ErrorText text={error} />
               </div>
             )}
           </div>

@@ -13,6 +13,7 @@ import {
   type VoiceoverMode,
   type VoicesResponse,
 } from "../types/edl";
+import { ApiError, NETWORK_ERROR } from "../lib/errors";
 
 export type {
   AuthMeResponse,
@@ -43,23 +44,44 @@ export interface AnalyzeOptions {
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    credentials: "include",
-    ...init,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      credentials: "include",
+      ...init,
+    });
+  } catch {
+    throw NETWORK_ERROR;
+  }
   if (!response.ok) {
     let detail = "";
+    let hint = "";
+    let code = "error";
     try {
-      const body = (await response.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") {
-        detail = body.detail;
-      } else if (body.detail !== undefined) {
-        detail = JSON.stringify(body.detail);
-      }
+      const body = (await response.json()) as {
+        detail?: unknown;
+        hint?: unknown;
+        code?: unknown;
+      };
+      if (typeof body.detail === "string") detail = body.detail;
+      if (typeof body.hint === "string") hint = body.hint;
+      if (typeof body.code === "string") code = body.code;
     } catch {
-      // Non-JSON error body; fall through to status text.
+      // Non-JSON error body (proxy or gateway page).
     }
-    throw new Error(detail || `Request failed (${response.status})`);
+    if (!detail) {
+      if (response.status >= 500 || response.status === 0) {
+        detail = "DemoCut is having trouble right now.";
+        hint = "Wait a moment and try again. If it keeps happening, refresh the page.";
+      } else if (response.status === 401) {
+        detail = "Please sign in to continue.";
+        hint = "Sign in or create a free account, then try again.";
+      } else {
+        detail = "That didn't work.";
+        hint = "Check the details and try again.";
+      }
+    }
+    throw new ApiError(detail, hint, code, response.status);
   }
   return (await response.json()) as T;
 }

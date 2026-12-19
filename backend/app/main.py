@@ -9,8 +9,10 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -79,6 +81,7 @@ from .services.ffmpeg_utils import (
     resolve_ffmpeg,
     resolve_ffprobe,
 )
+from .errors import describe_error, describe_validation_error, friendly_job_error, logger as error_logger
 from .services.rate_limit import enforce_rate_limit, rate_limiter
 from .services.renderer import render_project
 from .services.repo_demo import create_repo_demo_project
@@ -190,6 +193,31 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(StarletteHTTPException)
+async def _friendly_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    if exc.status_code >= 500:
+        error_logger.error("%s %s failed: %s", request.method, request.url.path, exc.detail)
+    friendly = describe_error(exc.status_code, exc.detail, request.url.path)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=friendly.as_dict(),
+        headers=getattr(exc, "headers", None),
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def _friendly_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    friendly = describe_validation_error(list(exc.errors()))
+    return JSONResponse(status_code=422, content=friendly.as_dict())
+
+
+@app.exception_handler(Exception)
+async def _friendly_unhandled_error(request: Request, exc: Exception) -> JSONResponse:
+    error_logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    friendly = describe_error(500, None, request.url.path)
+    return JSONResponse(status_code=500, content=friendly.as_dict())
+
+
 @app.middleware("http")
 async def _guard_owned_media(request: Request, call_next):
     path = request.url.path
@@ -199,16 +227,14 @@ async def _guard_owned_media(request: Request, call_next):
             project_id = parts[2]
             user = _get_optional_user(request)
             if is_multiuser_required() and user is None:
-                return Response(
-                    content='{"detail":"Please sign in to access media."}',
+                return JSONResponse(
                     status_code=401,
-                    media_type="application/json",
+                    content=describe_error(401, "Please sign in to see this video.", path).as_dict(),
                 )
             if not auth_store.can_access_project(project_id, user):
-                return Response(
-                    content='{"detail":"You do not have access to this project media."}',
+                return JSONResponse(
                     status_code=403,
-                    media_type="application/json",
+                    content=describe_error(403, "This video belongs to another account.", path).as_dict(),
                 )
     return await call_next(request)
 
@@ -473,7 +499,7 @@ def analyze_project(
         return edl
     except Exception as exc:
         edl.status = "error"
-        edl.errorMessage = str(exc)
+        edl.errorMessage = friendly_job_error(str(exc), "analyze")
         try:
             _save_edl(proj_dir, edl)
         except Exception:
@@ -1036,11 +1062,12 @@ def _export_worker(
             fileSizeBytes=file_size,
         )
     except Exception as exc:
+        friendly = friendly_job_error(str(exc), "export")
         _update_export_job(
             job_id,
             status="failed",
-            message=str(exc),
-            error=str(exc),
+            message=friendly,
+            error=friendly,
         )
 
 

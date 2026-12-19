@@ -7,6 +7,7 @@ import {
 } from "react";
 import { Check, Loader2, Sparkles, X } from "lucide-react";
 import type { CommandResponse } from "../types/edl";
+import { errorText } from "../lib/errors";
 
 interface CommandBarProps {
   onRun: (instruction: string) => Promise<CommandResponse | null>;
@@ -113,7 +114,7 @@ export default function CommandBar({
       setReceipt({
         actions: [],
         engine: "local",
-        message: err instanceof Error ? err.message : "Command failed",
+        message: errorText(err, "That edit command couldn't be applied.\nTry simpler wording, like \"remove all pauses\"."),
         error: true,
       });
     } finally {
@@ -171,7 +172,7 @@ export default function CommandBar({
           {receipt.actions.length === 0 && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300/90">
               <Check className="h-3 w-3 shrink-0 opacity-60" />
-              {receipt.message}
+              {receipt.message.replace("\n", " ")}
             </span>
           )}
           {receipt.actions.length > 0 && (

@@ -25,6 +25,8 @@ import {
 import { formatPrecise } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
 import VoiceSelect from "./VoiceSelect";
+import { errorText } from "../lib/errors";
+import ErrorText from "./ErrorText";
 
 interface VoiceoverModalProps {
   open: boolean;
@@ -274,7 +276,7 @@ export default function VoiceoverModal({
       });
     } catch (err) {
       setTtsError(
-        err instanceof Error ? err.message : "Failed to load ElevenLabs voices",
+        errorText(err, "Your ElevenLabs voices couldn't be loaded.\nCheck your ElevenLabs key, or use Record Voice instead."),
       );
     } finally {
       setVoicesLoading(false);
@@ -415,8 +417,8 @@ export default function VoiceoverModal({
           (err.name === "NotAllowedError" || err.name === "AbortError");
         setErr(
           denied
-            ? "Microphone access was denied. Allow mic access in the browser, then try again."
-            : "Could not access the microphone. Please try again.",
+            ? "Microphone access is blocked.\nClick the lock icon next to the address bar, allow the microphone, then try again."
+            : "Your microphone couldn't be opened.\nCheck it's plugged in and not in use by another app, then try again.",
         );
         return;
       }
@@ -469,7 +471,7 @@ export default function VoiceoverModal({
           setElapsed(0);
           if (chunks.length === 0) {
             (dest === "clone" ? setCloneError : setRecorderError)(
-              "No audio was captured. Please try again.",
+              "No audio was captured.\nCheck the level meter moves when you speak, then record again.",
             );
             return;
           }
@@ -559,7 +561,7 @@ export default function VoiceoverModal({
       onPlaced(edl);
     } catch (err) {
       setRecorderError(
-        err instanceof Error ? err.message : "Failed to place voiceover",
+        errorText(err, "The voiceover couldn't be placed.\nTry recording again."),
       );
       setSubmitting(false);
     }
@@ -587,7 +589,7 @@ export default function VoiceoverModal({
       onPlaced(edl);
     } catch (err) {
       setTtsError(
-        err instanceof Error ? err.message : "Failed to generate voiceover",
+        errorText(err, "The AI voiceover couldn't be generated.\nCheck your ElevenLabs key and script, then try again."),
       );
       setSubmitting(false);
     }
@@ -639,7 +641,7 @@ export default function VoiceoverModal({
       setCloneSuccess(`Cloned "${voice.name}" — saved to your account and ready to narrate.`);
     } catch (err) {
       setCloneError(
-        err instanceof Error ? err.message : "Failed to clone voice",
+        errorText(err, "Your voice couldn't be cloned.\nRecord at least 30 seconds of clear speech in a quiet room, then try again."),
       );
     } finally {
       setCloning(false);
@@ -669,7 +671,7 @@ export default function VoiceoverModal({
       await loadVoices(sessionKey || undefined);
     } catch (err) {
       setTtsError(
-        err instanceof Error ? err.message : "Failed to delete cloned voice",
+        errorText(err, "That cloned voice couldn't be deleted.\nTry again in a moment."),
       );
     } finally {
       setDeletingVoice(false);
@@ -1061,9 +1063,7 @@ export default function VoiceoverModal({
               {recorderError && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-3 text-xs text-rose-200">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                  <span className="leading-relaxed break-words">
-                    {recorderError}
-                  </span>
+                  <ErrorText text={recorderError} />
                 </div>
               )}
             </div>
@@ -1334,9 +1334,7 @@ export default function VoiceoverModal({
                     {cloneError && (
                       <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-[11.5px] text-rose-200">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
-                        <span className="leading-relaxed break-words">
-                          {cloneError}
-                        </span>
+                        <ErrorText text={cloneError} />
                       </div>
                     )}
                   </div>
@@ -1412,7 +1410,7 @@ export default function VoiceoverModal({
               {ttsError && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-3 text-xs text-rose-200">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                  <span className="leading-relaxed break-words">{ttsError}</span>
+                  <ErrorText text={ttsError} />
                 </div>
               )}
             </div>

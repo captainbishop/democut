@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Loader2, Lock, Mail, User, X } from "lucide-react";
 import { loginUser, registerUser, type AuthUser } from "../api/client";
+import { errorText } from "../lib/errors";
+import ErrorText from "./ErrorText";
 
 interface AuthModalProps {
   open: boolean;
@@ -63,7 +65,7 @@ export default function AuthModal({
       onAuthenticated(response.user);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Authentication failed",
+        errorText(err, "We couldn't sign you in.\nCheck your email and password and try again."),
       );
       setSubmitting(false);
     }
@@ -205,7 +207,7 @@ export default function AuthModal({
           {error && (
             <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2.5 text-xs text-rose-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span className="leading-relaxed break-words">{error}</span>
+              <ErrorText text={error} />
             </div>
           )}
 

@@ -47,6 +47,8 @@ import VoiceoverModal from "./components/VoiceoverModal";
 import AuthModal from "./components/AuthModal";
 import StudioTooltip from "./components/StudioTooltip";
 import { useTheme } from "./lib/theme";
+import { ApiError, errorText } from "./lib/errors";
+import ErrorText from "./components/ErrorText";
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -130,6 +132,17 @@ export default function App() {
       .catch(() => {})
       .finally(() => setAuthLoaded(true));
   }, []);
+
+  // Keep checking while the engine is unreachable so the badge recovers on its own.
+  useEffect(() => {
+    if (health === null || health.status === "ok") return;
+    const handle = window.setInterval(() => {
+      checkHealth()
+        .then((result) => setHealth(result))
+        .catch(() => {});
+    }, 8000);
+    return () => window.clearInterval(handle);
+  }, [health]);
 
   const handleToggleFireworks = useCallback((enabled: boolean) => {
     fireworksTouchedRef.current = true;
@@ -561,7 +574,7 @@ export default function App() {
         setDirectorTab("frame");
         resetHistory(analyzed);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Processing failed");
+        setError(errorText(err, "We couldn't process that recording.\nCheck that the file plays in a normal video player, then try again."));
       } finally {
         setPipeline(null);
       }
@@ -599,7 +612,7 @@ export default function App() {
       setDirectorTab("frame");
       resetHistory(edl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load sample");
+      setError(errorText(err, "The sample demo couldn't be loaded.\nTry again in a moment."));
     } finally {
       setPipeline(null);
     }
@@ -642,7 +655,7 @@ export default function App() {
         resetHistory(edl);
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Failed to generate repo demo",
+          errorText(err, "We couldn't build a demo from that link.\nMake sure the repo is public or the site opens in a normal browser, then try again."),
         );
       } finally {
         setPipeline(null);
@@ -687,7 +700,7 @@ export default function App() {
         setDirectorTab("frame");
         resetHistory(edl);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to open project");
+        setError(errorText(err, "That project couldn't be opened.\nGo back to the home screen and try opening it again."));
       } finally {
         setPipeline(null);
       }
@@ -734,10 +747,11 @@ export default function App() {
         dirtyRef.current = false;
         setSaveState("saved");
       } catch (err) {
-        throw new Error(
-          err instanceof Error
-            ? `Failed to save project before export: ${err.message}`
-            : "Failed to save project before export",
+        throw new ApiError(
+          "Your latest edits couldn't be saved, so the export didn't start.",
+          err instanceof ApiError && err.hint
+            ? err.hint
+            : "Check your connection, wait for \"Saved\" in the top bar, then export again.",
         );
       }
       return startExport(proj.projectId, preset);
@@ -786,7 +800,7 @@ export default function App() {
         } catch (err) {
           silenceBeforeRef.current = null;
           setError(
-            err instanceof Error ? err.message : "Silence reanalysis failed",
+            errorText(err, "Pause detection couldn't update.\nMove the slider again to retry."),
           );
         }
       }, 250);
@@ -888,9 +902,9 @@ export default function App() {
 
       {error && (
         <div className="flex items-center justify-between gap-2 border-b border-rose-500/20 bg-rose-950/30 px-4 py-1.5 text-xs text-rose-200">
-          <span className="flex min-w-0 items-center gap-2">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{error}</span>
+          <span className="flex min-w-0 items-start gap-2">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <ErrorText text={error} className="[&>span:first-child]:inline [&>span:last-child]:inline [&>span:last-child]:ml-1.5" />
           </span>
           <button
             type="button"

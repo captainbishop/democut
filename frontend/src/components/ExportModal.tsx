@@ -17,6 +17,8 @@ import type {
 } from "../types/edl";
 import { getExportStatus } from "../api/client";
 import { formatClock } from "../lib/format";
+import { errorText } from "../lib/errors";
+import ErrorText from "./ErrorText";
 
 interface ExportModalProps {
   open: boolean;
@@ -127,14 +129,14 @@ export default function ExportModal({
             return;
           }
           if (status.status === "failed") {
-            setError(status.error || status.message || "Export failed");
+            setError(status.error || status.message || "The export didn't finish.\nTry again, or pick a smaller preset like 720p.");
             setPhase("error");
             return;
           }
           poll();
         } catch (err) {
           if (!cancelled) {
-            setError(err instanceof Error ? err.message : "Export failed");
+            setError(errorText(err, "The export didn't finish.\nTry again, or pick a smaller preset like 720p."));
             setPhase("error");
           }
         }
@@ -169,7 +171,7 @@ export default function ExportModal({
       setJob(started);
       setStarting(false);
       if (started.status === "failed") {
-        setError(started.error || started.message || "Export failed");
+        setError(started.error || started.message || "The export didn't finish.\nTry again, or pick a smaller preset like 720p.");
         setPhase("error");
         return;
       }
@@ -180,7 +182,7 @@ export default function ExportModal({
       // Polling effect picks up the job id once state commits.
     } catch (err) {
       setStarting(false);
-      setError(err instanceof Error ? err.message : "Export failed");
+      setError(errorText(err, "The export didn't finish.\nTry again, or pick a smaller preset like 720p."));
       setPhase("error");
     }
   };
@@ -320,12 +322,7 @@ export default function ExportModal({
             <div className="space-y-3">
               <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-3 text-xs text-rose-200">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
-                <div className="space-y-1">
-                  <div className="font-medium">Export failed</div>
-                  <div className="text-rose-300/80 leading-relaxed break-words">
-                    {error}
-                  </div>
-                </div>
+                <ErrorText text={error ?? ""} />
               </div>
               <div className="flex items-center justify-end gap-2">
                 <button

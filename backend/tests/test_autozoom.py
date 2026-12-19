@@ -490,8 +490,13 @@ def test_analyze_endpoint_records_error_status(
             json={"skipTranscription": True},
         )
         assert resp.status_code == 500
+        body = resp.json()
+        assert body["code"] == "server_error"
+        assert body["hint"]
+        assert "exploded" not in body["detail"]
         saved = json.loads((proj_dir / "edl.json").read_text(encoding="utf-8"))
         assert saved["status"] == "error"
-        assert "zoom detector exploded" in saved["errorMessage"]
+        assert saved["errorMessage"]
+        assert "exploded" not in saved["errorMessage"]
     finally:
         shutil.rmtree(proj_dir, ignore_errors=True)

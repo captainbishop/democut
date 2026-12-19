@@ -19,6 +19,7 @@ import {
 import type { ClickMarker } from "../types/edl";
 import { formatClock } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
+import ErrorText from "./ErrorText";
 
 interface RecordModalProps {
   open: boolean;
@@ -113,7 +114,9 @@ export default function RecordModal({
     setRecording(false);
     setElapsed(0);
     if (chunks.length === 0) {
-      setError("No recording data was captured. Please try again.");
+      setError(
+        "Nothing was recorded.\nRecord for at least a couple of seconds before you stop.",
+      );
       return;
     }
     const blob = new Blob(chunks, { type: mimeType });
@@ -213,13 +216,15 @@ export default function RecordModal({
     if (starting) return;
     if (!isScreenCaptureSupported()) {
       setError(
-        "Screen capture is not supported in this browser. Try Chrome or Edge.",
+        "Screen recording isn't available in this browser.\nOpen DemoCut in Chrome or Edge on a computer, or upload a recording instead.",
       );
       return;
     }
     const mimeType = pickMimeType();
     if (!mimeType) {
-      setError("This browser cannot record WebM video (MediaRecorder).");
+      setError(
+        "This browser can't record video.\nOpen DemoCut in Chrome or Edge, or upload a recording instead.",
+      );
       return;
     }
     setError(null);
@@ -238,8 +243,8 @@ export default function RecordModal({
         (err.name === "NotAllowedError" || err.name === "AbortError");
       setError(
         denied
-          ? "Screen share was canceled or denied. Choose a screen or window, then try again."
-          : "Could not start screen capture. Please try again.",
+          ? "Screen sharing was canceled.\nClick Start again and pick a screen, window or tab to share."
+          : "Screen capture couldn't start.\nClose other apps that are sharing your screen, then try again.",
       );
       return;
     }
@@ -322,7 +327,9 @@ export default function RecordModal({
     } catch {
       teardownMedia();
       setStarting(false);
-      setError("Failed to start the recorder in this browser.");
+      setError(
+        "Recording couldn't start in this browser.\nTry Chrome or Edge, or upload a recording instead.",
+      );
       return;
     }
 
@@ -551,7 +558,7 @@ export default function RecordModal({
           {error && (
             <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-3 text-xs text-rose-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span className="leading-relaxed break-words">{error}</span>
+              <ErrorText text={error} />
             </div>
           )}
         </div>
