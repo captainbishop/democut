@@ -50,6 +50,9 @@ interface HomeViewProps {
   onToggleElevenLabs: (enabled: boolean) => void;
   elevenlabsVoiceId: string;
   onChangeElevenLabsVoice: (voiceId: string) => void;
+  /** True while a hosted instance waits for this visitor to sign in. */
+  guest: boolean;
+  requireAccount: (reason: string, action?: () => void) => boolean;
   onOpenAuth: (mode: "login" | "register") => void;
   onLogout: () => void;
   onFileSelect: (file: File) => void;
@@ -109,6 +112,8 @@ export default function HomeView({
   onToggleElevenLabs,
   elevenlabsVoiceId,
   onChangeElevenLabsVoice,
+  guest,
+  requireAccount,
   onOpenAuth,
   onLogout,
   onFileSelect,
@@ -128,7 +133,7 @@ export default function HomeView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!health?.elevenlabsConfigured) return;
+    if (!health?.elevenlabsConfigured || guest) return;
     let cancelled = false;
     listElevenLabsVoices()
       .then((res) => {
@@ -148,15 +153,19 @@ export default function HomeView({
     return () => {
       cancelled = true;
     };
-  }, [health?.elevenlabsConfigured, settingsOpen, user?.id, elevenlabsVoiceId, onChangeElevenLabsVoice]);
+  }, [health?.elevenlabsConfigured, guest, settingsOpen, user?.id, elevenlabsVoiceId, onChangeElevenLabsVoice]);
 
   const refreshProjects = useCallback(async () => {
+    if (guest) {
+      setProjects([]);
+      return;
+    }
     try {
       setProjects(await listProjects());
     } catch {
       setProjects([]);
     }
-  }, []);
+  }, [guest]);
 
   // Refresh the shelf whenever the app returns to idle or the signed-in user changes.
   useEffect(() => {
@@ -401,7 +410,9 @@ export default function HomeView({
                 setDragActive(false);
                 if (busy) return;
                 const file = event.dataTransfer.files?.[0];
-                if (file) onFileSelect(file);
+                if (file) {
+                  requireAccount("edit this recording", () => onFileSelect(file));
+                }
               }}
               className={`rounded-xl border border-dashed px-6 py-7 text-center transition-colors duration-150 ${
                 dragActive
@@ -424,7 +435,11 @@ export default function HomeView({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (requireAccount("upload a recording")) {
+                    fileInputRef.current?.click();
+                  }
+                }}
                 className={`w-full ${
                   busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"
                 }`}
@@ -443,7 +458,7 @@ export default function HomeView({
               <button
                 type="button"
                 disabled={busy}
-                onClick={onOpenRecorder}
+                onClick={() => requireAccount("record your screen", onOpenRecorder)}
                 className="studio-btn studio-primary-btn flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
@@ -452,7 +467,7 @@ export default function HomeView({
               <button
                 type="button"
                 disabled={busy}
-                onClick={onLoadSample}
+                onClick={() => requireAccount("open the sample demo", onLoadSample)}
                 className="studio-btn flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary/75 px-4 py-2.5 text-sm font-medium text-foreground hover:border-primary/40 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Load Sample Demo
@@ -469,10 +484,12 @@ export default function HomeView({
                   const trimmed = repoUrl.trim();
                   if (!trimmed || busy) return;
                   const cleanLive = liveUrl.trim();
-                  onGenerateRepo(
-                    trimmed,
-                    repoMode,
-                    cleanLive ? cleanLive : undefined,
+                  requireAccount("generate a demo", () =>
+                    onGenerateRepo(
+                      trimmed,
+                      repoMode,
+                      cleanLive ? cleanLive : undefined,
+                    ),
                   );
                 }}
                 className="space-y-2"

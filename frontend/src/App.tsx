@@ -45,9 +45,10 @@ import RecordModal from "./components/RecordModal";
 import ShortcutsModal from "./components/ShortcutsModal";
 import VoiceoverModal from "./components/VoiceoverModal";
 import AuthModal from "./components/AuthModal";
+import AuthGate from "./components/AuthGate";
 import StudioTooltip from "./components/StudioTooltip";
 import { useTheme } from "./lib/theme";
-import { ApiError, errorText } from "./lib/errors";
+import { ApiError, errorText, isSignInError } from "./lib/errors";
 import ErrorText from "./components/ErrorText";
 
 export default function App() {
@@ -74,6 +75,8 @@ export default function App() {
   const [authLoaded, setAuthLoaded] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<"login" | "register">("login");
+  const [gateReason, setGateReason] = useState<string | null>(null);
+  const pendingActionRef = useRef<(() => void) | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -166,15 +169,62 @@ export default function App() {
     [user],
   );
 
+  const needsAccount = authLoaded && authRequired && !user;
+
+  /**
+   * Run `action` now if the visitor may, otherwise ask them to create an
+   * account first and resume the action once they're signed in.
+   */
+  const requireAccount = useCallback(
+    (reason: string, action?: () => void): boolean => {
+      if (needsAccount) {
+        pendingActionRef.current = action ?? null;
+        setGateReason(reason);
+        return false;
+      }
+      action?.();
+      return true;
+    },
+    [needsAccount],
+  );
+
+  const openAuthFromGate = useCallback((mode: "login" | "register") => {
+    setGateReason(null);
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const closeGate = useCallback(() => {
+    pendingActionRef.current = null;
+    setGateReason(null);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    pendingActionRef.current = null;
+    setAuthModalOpen(false);
+  }, []);
+
+  const promptSignIn = useCallback(() => {
+    setUser(null);
+    setAuthRequired(true);
+    setError(null);
+    pendingActionRef.current = null;
+    setGateReason("continue");
+  }, []);
+
   const handleAuthenticated = useCallback(
     (authedUser: AuthUser) => {
       setUser(authedUser);
       setAuthModalOpen(false);
+      setGateReason(null);
       setError(null);
       if (authedUser.defaultVoiceId) {
         setElevenlabsVoiceId(authedUser.defaultVoiceId);
       }
       resetHistory(null);
+      const pending = pendingActionRef.current;
+      pendingActionRef.current = null;
+      if (pending) window.setTimeout(pending, 0);
     },
     [resetHistory],
   );
@@ -574,12 +624,16 @@ export default function App() {
         setDirectorTab("frame");
         resetHistory(analyzed);
       } catch (err) {
+        if (isSignInError(err)) {
+          promptSignIn();
+          return;
+        }
         setError(errorText(err, "We couldn't process that recording.\nCheck that the file plays in a normal video player, then try again."));
       } finally {
         setPipeline(null);
       }
     },
-    [resetHistory, useFireworks],
+    [promptSignIn, resetHistory, useFireworks],
   );
 
   const handleRecorded = useCallback(
@@ -612,11 +666,15 @@ export default function App() {
       setDirectorTab("frame");
       resetHistory(edl);
     } catch (err) {
+      if (isSignInError(err)) {
+        promptSignIn();
+        return;
+      }
       setError(errorText(err, "The sample demo couldn't be loaded.\nTry again in a moment."));
     } finally {
       setPipeline(null);
     }
-  }, [resetHistory, useFireworks]);
+  }, [promptSignIn, resetHistory, useFireworks]);
 
   const handleGenerateRepo = useCallback(
     async (
@@ -654,6 +712,10 @@ export default function App() {
         setDirectorTab("frame");
         resetHistory(edl);
       } catch (err) {
+        if (isSignInError(err)) {
+          promptSignIn();
+          return;
+        }
         setError(
           errorText(err, "We couldn't build a demo from that link.\nMake sure the repo is public or the site opens in a normal browser, then try again."),
         );
@@ -661,7 +723,7 @@ export default function App() {
         setPipeline(null);
       }
     },
-    [elevenlabsVoiceId, resetHistory, useElevenLabs, useFireworks],
+    [elevenlabsVoiceId, promptSignIn, resetHistory, useElevenLabs, useFireworks],
   );
 
   const handleRunCommand = useCallback(
@@ -700,12 +762,16 @@ export default function App() {
         setDirectorTab("frame");
         resetHistory(edl);
       } catch (err) {
+        if (isSignInError(err)) {
+          promptSignIn();
+          return;
+        }
         setError(errorText(err, "That project couldn't be opened.\nGo back to the home screen and try opening it again."));
       } finally {
         setPipeline(null);
       }
     },
-    [resetHistory],
+    [promptSignIn, resetHistory],
   );
 
   const handleNewProject = useCallback(() => {
@@ -822,8 +888,8 @@ export default function App() {
   );
 
   const busy = pipeline !== null;
-  const mustSignIn = authLoaded && authRequired && !user;
-  const anyModalOpen = exportOpen || shortcutsOpen || voiceoverOpen || authModalOpen || mustSignIn;
+  const anyModalOpen =
+    exportOpen || shortcutsOpen || voiceoverOpen || authModalOpen || gateReason !== null;
 
   if (!project) {
     return (
@@ -842,7 +908,10 @@ export default function App() {
           onToggleElevenLabs={handleToggleElevenLabs}
           elevenlabsVoiceId={elevenlabsVoiceId}
           onChangeElevenLabsVoice={handleChangeElevenLabsVoice}
+          guest={!authLoaded || needsAccount}
+          requireAccount={requireAccount}
           onOpenAuth={(mode) => {
+            pendingActionRef.current = null;
             setAuthModalMode(mode);
             setAuthModalOpen(true);
           }}
@@ -863,11 +932,18 @@ export default function App() {
           onRecorded={handleRecorded}
         />
 
+        <AuthGate
+          open={gateReason !== null}
+          reason={gateReason ?? ""}
+          onCreateAccount={() => openAuthFromGate("register")}
+          onSignIn={() => openAuthFromGate("login")}
+          onClose={closeGate}
+        />
+
         <AuthModal
-          open={authModalOpen || mustSignIn}
-          required={mustSignIn}
+          open={authModalOpen}
           initialMode={authModalMode}
-          onClose={() => setAuthModalOpen(false)}
+          onClose={closeAuthModal}
           onAuthenticated={handleAuthenticated}
         />
 
@@ -999,11 +1075,18 @@ export default function App() {
         onPlaced={handleVoiceoverPlaced}
       />
 
+      <AuthGate
+        open={gateReason !== null}
+        reason={gateReason ?? ""}
+        onCreateAccount={() => openAuthFromGate("register")}
+        onSignIn={() => openAuthFromGate("login")}
+        onClose={closeGate}
+      />
+
       <AuthModal
         open={authModalOpen}
-        required={false}
         initialMode={authModalMode}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={closeAuthModal}
         onAuthenticated={handleAuthenticated}
       />
 
