@@ -1891,7 +1891,7 @@ def build_product_demo_project(
             for index, (token, start, end) in enumerate(raw_words)
         ]
         analyzed_words, cuts = analyze_transcript(
-            words, video_duration, silence_threshold=0.6
+            words, video_duration, silence_threshold=0.6, scripted=True
         )
 
         chapters = [
