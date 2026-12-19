@@ -389,3 +389,22 @@ export function generateElevenLabsVoiceover(
     },
   ).then(normalizeProjectEdl);
 }
+
+export function uploadBackdropImage(
+  projectId: string,
+  image: File,
+): Promise<ProjectEDL> {
+  const form = new FormData();
+  form.append("file", image);
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/backdrop-image`,
+    { method: "POST", body: form },
+  ).then(normalizeProjectEdl);
+}
+
+export function removeBackdropImage(projectId: string): Promise<ProjectEDL> {
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/backdrop-image`,
+    { method: "DELETE" },
+  ).then(normalizeProjectEdl);
+}

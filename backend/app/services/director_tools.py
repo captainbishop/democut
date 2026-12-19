@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
 from ..models import ChapterMarker, CutSegment, ProjectEDL, TranscriptWord, ZoomKeyframe
+from .backdrops import PRESET_IDS
 from .analyzer import compute_playback_spans, rebuild_silence_cuts
 
-BACKDROPS = ("midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark")
+BACKDROPS = PRESET_IDS
 ASPECT_RATIOS = ("16:9", "16:10", "4:3")
 CAPTION_POSITIONS = ("bottom", "top")
 PAUSE_MODES = ("cut", "speedup")
@@ -265,7 +266,7 @@ def set_silence_threshold(
 
 def set_backdrop(
     edl: ProjectEDL,
-    backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"],
+    backdrop: str,
 ) -> tuple[ProjectEDL, ToolActionResult]:
     if backdrop not in BACKDROPS:
         raise ValueError(f"Unsupported backdrop '{backdrop}'")
@@ -276,6 +277,44 @@ def set_backdrop(
         summary=f"Backdrop set to {backdrop}.",
         args={"backdrop": backdrop},
     )
+
+
+_HEX_RE = re.compile(r"^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$")
+
+
+def _normalize_hex(value: str) -> str:
+    match = _HEX_RE.match((value or "").strip())
+    if not match:
+        raise ValueError(f"'{value}' is not a hex color like #1f2937")
+    digits = match.group(1)
+    if len(digits) == 3:
+        digits = "".join(ch * 2 for ch in digits)
+    return f"#{digits.lower()}"
+
+
+def set_backdrop_color(
+    edl: ProjectEDL,
+    color: str,
+    color2: str | None = None,
+    angle: int | None = None,
+) -> tuple[ProjectEDL, ToolActionResult]:
+    first = _normalize_hex(color)
+    new_edl = edl.model_copy(deep=True)
+    style = new_edl.style
+    style.backdropColor = first
+    if color2:
+        second = _normalize_hex(color2)
+        style.backdropColor2 = second
+        if angle is not None:
+            style.backdropAngle = int(_clamp(int(angle), 0, 360))
+        style.backdrop = "custom-gradient"
+        summary = f"Backdrop set to a {first} to {second} gradient."
+        args: dict[str, Any] = {"color": first, "color2": second, "angle": style.backdropAngle}
+    else:
+        style.backdrop = "custom-color"
+        summary = f"Backdrop set to solid {first}."
+        args = {"color": first}
+    return new_edl, ToolActionResult(tool="set_backdrop_color", summary=summary, args=args)
 
 
 def set_aspect_ratio(
@@ -796,6 +835,7 @@ TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
     "set_pauses_mode": set_pauses_mode,
     "set_silence_threshold": set_silence_threshold,
     "set_backdrop": set_backdrop,
+    "set_backdrop_color": set_backdrop_color,
     "set_aspect_ratio": set_aspect_ratio,
     "set_framing": set_framing,
     "set_captions": set_captions,
@@ -860,9 +900,19 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     ),
     _schema(
         "set_backdrop",
-        "Set the studio backdrop theme.",
+        "Set the studio backdrop to a named gradient or solid preset.",
         {"backdrop": {"type": "string", "enum": list(BACKDROPS)}},
         ["backdrop"],
+    ),
+    _schema(
+        "set_backdrop_color",
+        "Set a custom backdrop: one hex color for a solid fill, or two for a linear gradient.",
+        {
+            "color": {"type": "string", "description": "Hex color, e.g. #0f172a."},
+            "color2": {"type": "string", "description": "Optional second hex color for a gradient."},
+            "angle": {"type": "integer", "description": "Gradient angle in degrees (0-360)."},
+        },
+        ["color"],
     ),
     _schema(
         "set_aspect_ratio",

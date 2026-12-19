@@ -96,7 +96,8 @@ Files: `backend/app/services/renderer.py`, `backend/app/services/subtitles.py`, 
 | `GET /api/projects`, `POST /api/projects/upload`, `POST /api/projects/sample`, `POST /api/projects/from-repo` | Owner-scoped project listing, upload ingest, sample generation, and Repo-to-Demo creation |
 | `GET /api/projects/{id}/edl`, `PUT /api/projects/{id}/edl`, `DELETE /api/projects/{id}` | Read, save, or delete a project |
 | `POST /api/projects/{id}/analyze`, `POST /api/projects/{id}/reanalyze-silences` | Transcription, cut analysis, CV auto-zoom, click-marker merge, and live silence threshold updates |
-| `POST /api/projects/{id}/command` | 18-tool Text-Edit Director (Fireworks Nexus Auto or local fallback) |
+| `POST /api/projects/{id}/command` | 19-tool Text-Edit Director (Fireworks Nexus Auto or local fallback) |
+| `POST /api/projects/{id}/backdrop-image`, `DELETE /api/projects/{id}/backdrop-image` | Upload (re-encoded to JPEG, max 2560px) or remove a custom frame backdrop image |
 | `GET /api/voiceover/voices`, `POST /api/voiceover/voices/clone`, `DELETE /api/voiceover/voices/{voice_id}` | Owner-scoped ElevenLabs voice listing, Instant Voice Cloning, and clone deletion |
 | `POST /api/projects/{id}/voiceover/record`, `POST /api/projects/{id}/voiceover/elevenlabs` | Human mic recording or ElevenLabs TTS placement (`auto`, `replace`, `at`) |
 | `POST /api/projects/{id}/export`, `GET /api/exports/{job_id}`, `GET /api/projects/{id}/subtitles` | Async MP4/GIF export jobs, progress polling, and time-remapped `.SRT`/`.VTT` downloads |

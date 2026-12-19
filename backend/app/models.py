@@ -3,6 +3,34 @@ from __future__ import annotations
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
+BackdropPreset = Literal[
+    "midnight-indigo",
+    "ember-slate",
+    "emerald-dusk",
+    "aurora",
+    "orchid",
+    "sunset",
+    "ocean",
+    "lagoon",
+    "peach",
+    "mist",
+    "clean-dark",
+    "steel",
+    "solid-black",
+    "solid-charcoal",
+    "solid-navy",
+    "solid-forest",
+    "solid-sand",
+    "solid-white",
+]
+Backdrop = Literal[
+    BackdropPreset,
+    "custom-color",
+    "custom-gradient",
+    "custom-image",
+]
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+
 
 class SourceMedia(BaseModel):
     filename: str
@@ -67,7 +95,12 @@ class VideoStyle(BaseModel):
     padding: int = Field(ge=0, le=160, default=48)
     cornerRadius: int = Field(ge=0, le=48, default=18)
     shadow: bool = True
-    backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
+    backdrop: Backdrop = "midnight-indigo"
+    backdropColor: str = Field(default="#1f1f23", pattern=HEX_COLOR_PATTERN)
+    backdropColor2: str = Field(default="#0a0a0a", pattern=HEX_COLOR_PATTERN)
+    backdropAngle: int = Field(ge=0, le=360, default=135)
+    backdropImage: Optional[str] = Field(default=None, pattern=r"^backdrop-[0-9a-f]{8}\.jpg$")
+    backdropBlur: int = Field(ge=0, le=40, default=0)
     captions: CaptionStyle = Field(default_factory=CaptionStyle)
     targetDurationSec: int = Field(ge=15, le=600, default=120)
     silenceMode: Literal["cut", "speedup"] = "cut"
@@ -124,7 +157,7 @@ class ExportRequest(BaseModel):
 class RepoDemoRequest(BaseModel):
     repoUrl: str
     title: Optional[str] = None
-    backdrop: Literal["midnight-indigo", "ember-slate", "emerald-dusk", "clean-dark"] = "midnight-indigo"
+    backdrop: BackdropPreset = "midnight-indigo"
     mode: Literal["walkthrough", "product", "technical"] = "product"
     liveUrl: Optional[str] = None
     useFireworks: bool = True

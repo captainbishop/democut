@@ -19,7 +19,8 @@ import {
   ZoomIn,
 } from "lucide-react";
 import type { ProjectEDL } from "../types/edl";
-import { BACKDROP_GRADIENTS, evaluateCamera } from "../engine/camera";
+import { evaluateCamera } from "../engine/camera";
+import { backdropCss, backdropImageUrl } from "../engine/backdrops";
 import {
   computePlaybackSpans,
   findActiveSpan,
@@ -294,6 +295,10 @@ export default function PreviewStage({
   const referenceWidth = hasSize ? frameW : 640;
   const previewPadding = Math.max(0, (style.padding / 1000) * referenceWidth);
   const previewRadius = Math.max(0, (style.cornerRadius / 1000) * referenceWidth);
+  const backdropImage = backdropImageUrl(style, project.projectId);
+  // Blur is authored against the 1080p export, like the renderer's visual scale.
+  const backdropBlurPx =
+    (style.backdropBlur ?? 0) * ((hasSize ? frameH : 360) / 1080);
 
   // Chapter card metrics scaled from the 1080p reference (renderer.py parity).
   const effectiveFrameH = hasSize ? frameH : 360;
@@ -377,10 +382,23 @@ export default function PreviewStage({
         <div
           className="keep-dark relative flex w-full h-full overflow-hidden shadow-2xl shadow-black/60"
           style={{
-            background: BACKDROP_GRADIENTS[style.backdrop],
+            background: backdropCss(style),
             padding: previewPadding,
           }}
         >
+          {backdropImage && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute"
+              style={{
+                inset: backdropBlurPx > 0 ? -backdropBlurPx * 2 : 0,
+                backgroundImage: `url("${backdropImage}")`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+                filter: backdropBlurPx > 0 ? `blur(${backdropBlurPx}px)` : undefined,
+              }}
+            />
+          )}
           <div
             ref={innerRef}
             onClick={handlePreviewClick}

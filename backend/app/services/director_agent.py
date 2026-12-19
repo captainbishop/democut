@@ -41,8 +41,28 @@ _BACKDROP_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bmidnight[\s-]*indigo\b|\bmidnight\b|\bindigo\b", re.I), "midnight-indigo"),
     (re.compile(r"\bember[\s-]*slate\b|\bember\b|\bslate\b", re.I), "ember-slate"),
     (re.compile(r"\bemerald[\s-]*dusk\b|\bemerald\b|\bdusk\b", re.I), "emerald-dusk"),
-    (re.compile(r"\bclean[\s-]*dark\b", re.I), "clean-dark"),
+    (re.compile(r"\bclean[\s-]*dark\b|\bgraphite\b", re.I), "clean-dark"),
+    (re.compile(r"\baurora\b", re.I), "aurora"),
+    (re.compile(r"\borchid\b", re.I), "orchid"),
+    (re.compile(r"\bsunset\b", re.I), "sunset"),
+    (re.compile(r"\bocean\b", re.I), "ocean"),
+    (re.compile(r"\blagoon\b", re.I), "lagoon"),
+    (re.compile(r"\bpeach\b", re.I), "peach"),
+    (re.compile(r"\bmist\b", re.I), "mist"),
+    (re.compile(r"\bsteel\b", re.I), "steel"),
 )
+
+# Solid presets only match when the clause is clearly about the backdrop.
+_BACKDROP_WORD = re.compile(r"\b(?:backdrop|background|bg|solid)\b", re.I)
+_SOLID_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bblack\b", re.I), "solid-black"),
+    (re.compile(r"\bcharcoal\b", re.I), "solid-charcoal"),
+    (re.compile(r"\bnavy\b", re.I), "solid-navy"),
+    (re.compile(r"\bforest\b|\bgreen\b", re.I), "solid-forest"),
+    (re.compile(r"\bsand\b|\bbeige\b", re.I), "solid-sand"),
+    (re.compile(r"\bwhite\b", re.I), "solid-white"),
+)
+_HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 
 _CHAPTER_ADD_TIME_FIRST = re.compile(
     r"\b(?:add|create|insert|put)\s+(?:a\s+)?chapter\s+(?:at\s+|from\s+)?"
@@ -527,9 +547,20 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
         return {"name": "set_aspect_ratio", "arguments": {"ratio": ratio}}
 
     # --- Backdrop ---------------------------------------------------------
+    if _BACKDROP_WORD.search(clause):
+        colors = _HEX_COLOR.findall(clause)
+        if colors:
+            arguments: dict[str, Any] = {"color": colors[0]}
+            if len(colors) > 1:
+                arguments["color2"] = colors[1]
+            return {"name": "set_backdrop_color", "arguments": arguments}
     for pattern, backdrop in _BACKDROP_ALIASES:
         if pattern.search(scrubbed):
             return {"name": "set_backdrop", "arguments": {"backdrop": backdrop}}
+    if _BACKDROP_WORD.search(scrubbed):
+        for pattern, backdrop in _SOLID_ALIASES:
+            if pattern.search(scrubbed):
+                return {"name": "set_backdrop", "arguments": {"backdrop": backdrop}}
 
     return None
 

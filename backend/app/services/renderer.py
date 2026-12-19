@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from ..models import ChapterMarker, ExportPreset, ProjectEDL, TranscriptWord
 from .analyzer import PlaybackSpan, compute_playback_spans
 from .autozoom import evaluate_camera
+from .backdrops import build_backdrop
 from .ffmpeg_utils import resolve_ffmpeg
 
 TARGET_FPS = 30
@@ -67,19 +68,6 @@ _PRESET_SPECS: dict[str, _PresetSpec] = {
     "preview-gif": _PresetSpec(fps=12, is_gif=True),
 }
 
-# Mirrors frontend/src/engine/camera.ts::BACKDROP_GRADIENTS.
-_BACKDROP_RADIAL: dict[str, tuple[tuple[float, float], list[tuple[float, str]]]] = {
-    "midnight-indigo": ((0.18, 0.08), [(0.0, "#3730a3"), (0.40, "#1e1b4b"), (1.0, "#09090f")]),
-    "ember-slate": ((0.82, 0.12), [(0.0, "#c2410c"), (0.42, "#3b2320"), (1.0, "#0b0d12")]),
-    "emerald-dusk": ((0.20, 0.85), [(0.0, "#059669"), (0.38, "#134e4a"), (1.0, "#141126")]),
-}
-_CLEAN_DARK_STOPS: list[tuple[float, str]] = [
-    (0.0, "#27272a"),
-    (0.45, "#18181b"),
-    (1.0, "#09090b"),
-]
-_CLEAN_DARK_ANGLE_DEG = 160.0
-
 _FONT_CANDIDATES = (
     "C:/Windows/Fonts/segoeuib.ttf",
     "C:/Windows/Fonts/arialbd.ttf",
@@ -100,47 +88,6 @@ _MONO_FONT_CANDIDATES = (
 )
 
 _CHAPTER_FADE_SEC = 0.25
-
-
-def _hex_to_bgr(color: str) -> tuple[int, int, int]:
-    h = color.lstrip("#")
-    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-    return (b, g, r)
-
-
-def _interpolate_stops(
-    t: np.ndarray, stops: list[tuple[float, tuple[int, int, int]]]
-) -> np.ndarray:
-    """Piecewise-linear color lookup; returns float32 (H, W, 3) BGR."""
-    out = np.empty(t.shape + (3,), dtype=np.float32)
-    xs = [stop[0] for stop in stops]
-    for channel in range(3):
-        ys = [float(stop[1][channel]) for stop in stops]
-        out[..., channel] = np.interp(t, xs, ys)
-    return out
-
-
-def _build_backdrop(width: int, height: int, name: str) -> np.ndarray:
-    """Pre-render the gradient backdrop canvas as BGR uint8."""
-    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
-    nx = (xx + 0.5) / float(width)
-    ny = (yy + 0.5) / float(height)
-
-    if name in _BACKDROP_RADIAL:
-        (cx, cy), hex_stops = _BACKDROP_RADIAL[name]
-        stops = [(pos, _hex_to_bgr(color)) for pos, color in hex_stops]
-        # CSS: radial-gradient(130% 130% at cx cy, ...)
-        dist = np.sqrt(((nx - cx) / 1.3) ** 2 + ((ny - cy) / 1.3) ** 2)
-        rgb = _interpolate_stops(dist, stops)
-    else:
-        stops = [(pos, _hex_to_bgr(color)) for pos, color in _CLEAN_DARK_STOPS]
-        angle = math.radians(_CLEAN_DARK_ANGLE_DEG)
-        dx, dy = math.sin(angle), -math.cos(angle)
-        line_length = abs(width * dx) + abs(height * dy)
-        projection = ((xx + 0.5 - width / 2.0) * dx + (yy + 0.5 - height / 2.0) * dy) / line_length
-        rgb = _interpolate_stops(projection + 0.5, stops)
-
-    return np.clip(rgb, 0.0, 255.0).round().astype(np.uint8)
 
 
 def _compute_inner_rect(
@@ -714,7 +661,9 @@ def render_project(
     inner_w, inner_h, offset_x, offset_y = _compute_inner_rect(
         width, height, padding, edl.source.width, edl.source.height
     )
-    backdrop = _build_backdrop(width, height, edl.style.backdrop)
+    backdrop = build_backdrop(
+        width, height, edl.style, project_dir=project_dir, visual_scale=visual_scale
+    )
     if edl.style.shadow:
         backdrop = _apply_drop_shadow(
             backdrop, inner_w, inner_h, offset_x, offset_y, corner_radius

@@ -1,0 +1,20 @@
+[
+  { "id": "midnight-indigo", "label": "Midnight", "group": "gradient", "kind": "radial", "at": [0.18, 0.08], "stops": [[0.0, "#3730a3"], [0.4, "#1e1b4b"], [1.0, "#09090f"]] },
+  { "id": "ember-slate", "label": "Ember", "group": "gradient", "kind": "radial", "at": [0.82, 0.12], "stops": [[0.0, "#c2410c"], [0.42, "#3b2320"], [1.0, "#0b0d12"]] },
+  { "id": "emerald-dusk", "label": "Emerald", "group": "gradient", "kind": "radial", "at": [0.2, 0.85], "stops": [[0.0, "#059669"], [0.38, "#134e4a"], [1.0, "#141126"]] },
+  { "id": "aurora", "label": "Aurora", "group": "gradient", "kind": "radial", "at": [0.85, 0.2], "stops": [[0.0, "#0e7490"], [0.45, "#312e81"], [1.0, "#0a0a14"]] },
+  { "id": "orchid", "label": "Orchid", "group": "gradient", "kind": "radial", "at": [0.25, 0.2], "stops": [[0.0, "#a21caf"], [0.45, "#3b0764"], [1.0, "#0c0a12"]] },
+  { "id": "sunset", "label": "Sunset", "group": "gradient", "kind": "linear", "angle": 135, "stops": [[0.0, "#f97316"], [0.5, "#db2777"], [1.0, "#4c1d95"]] },
+  { "id": "ocean", "label": "Ocean", "group": "gradient", "kind": "linear", "angle": 160, "stops": [[0.0, "#38bdf8"], [0.45, "#1d4ed8"], [1.0, "#0b1533"]] },
+  { "id": "lagoon", "label": "Lagoon", "group": "gradient", "kind": "linear", "angle": 135, "stops": [[0.0, "#5eead4"], [0.55, "#0d9488"], [1.0, "#064e3b"]] },
+  { "id": "peach", "label": "Peach", "group": "gradient", "kind": "linear", "angle": 135, "stops": [[0.0, "#fde2c8"], [0.55, "#f9b8b0"], [1.0, "#e7a1c4"]] },
+  { "id": "mist", "label": "Mist", "group": "gradient", "kind": "linear", "angle": 160, "stops": [[0.0, "#f1f5f9"], [0.5, "#dbe4ef"], [1.0, "#b9c6d8"]] },
+  { "id": "clean-dark", "label": "Graphite", "group": "gradient", "kind": "linear", "angle": 160, "stops": [[0.0, "#27272a"], [0.45, "#18181b"], [1.0, "#09090b"]] },
+  { "id": "steel", "label": "Steel", "group": "gradient", "kind": "linear", "angle": 160, "stops": [[0.0, "#71717a"], [0.5, "#3f3f46"], [1.0, "#18181b"]] },
+  { "id": "solid-black", "label": "Black", "group": "solid", "kind": "solid", "color": "#0a0a0a" },
+  { "id": "solid-charcoal", "label": "Charcoal", "group": "solid", "kind": "solid", "color": "#1f1f23" },
+  { "id": "solid-navy", "label": "Navy", "group": "solid", "kind": "solid", "color": "#0f1b33" },
+  { "id": "solid-forest", "label": "Forest", "group": "solid", "kind": "solid", "color": "#10291f" },
+  { "id": "solid-sand", "label": "Sand", "group": "solid", "kind": "solid", "color": "#e8e1d4" },
+  { "id": "solid-white", "label": "White", "group": "solid", "kind": "solid", "color": "#f4f4f5" }
+]

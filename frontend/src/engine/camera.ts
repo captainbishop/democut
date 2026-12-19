@@ -1,4 +1,4 @@
-import type { VideoStyle, ZoomKeyframe } from "../types/edl";
+import type { ZoomKeyframe } from "../types/edl";
 
 export interface CameraState {
   centerX: number;
@@ -59,14 +59,3 @@ export function evaluateCamera(t: number, keyframes: ZoomKeyframe[]): CameraStat
   centerY = Math.max(half, Math.min(1.0 - half, centerY));
   return { centerX, centerY, scale };
 }
-
-export const BACKDROP_GRADIENTS: Record<VideoStyle["backdrop"], string> = {
-  "midnight-indigo":
-    "radial-gradient(130% 130% at 18% 8%, #3730a3 0%, #1e1b4b 40%, #09090f 100%)",
-  "ember-slate":
-    "radial-gradient(130% 130% at 82% 12%, #c2410c 0%, #3b2320 42%, #0b0d12 100%)",
-  "emerald-dusk":
-    "radial-gradient(130% 130% at 20% 85%, #059669 0%, #134e4a 38%, #141126 100%)",
-  "clean-dark":
-    "linear-gradient(160deg, #27272a 0%, #18181b 45%, #09090b 100%)",
-};

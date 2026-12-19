@@ -76,6 +76,11 @@ function makeEdl(overrides: Partial<ProjectEDL> = {}): ProjectEDL {
       cornerRadius: 12,
       shadow: true,
       backdrop: "midnight-indigo",
+      backdropColor: "#1f1f23",
+      backdropColor2: "#0a0a0a",
+      backdropAngle: 135,
+      backdropImage: null,
+      backdropBlur: 0,
       captions: {
         enabled: true,
         position: "bottom",
@@ -255,5 +260,46 @@ describe("EDL editing helpers", () => {
     expect(duration).toBeLessThanOrEqual(5 + 1e-6);
     expect(tightened.cuts.length).toBeGreaterThan(1);
     expect(tightened.words.every((word) => !word.cut)).toBe(true);
+  });
+});
+
+describe("backdrops", () => {
+  it("renders every preset to a CSS background", async () => {
+    const { BACKDROP_PRESETS, presetCss } = await import("../backdrops");
+    expect(BACKDROP_PRESETS).toHaveLength(18);
+    for (const preset of BACKDROP_PRESETS) {
+      const css = presetCss(preset);
+      if (preset.kind === "solid") expect(css).toMatch(/^#[0-9a-f]{6}$/);
+      else expect(css).toMatch(/gradient\(/);
+    }
+  });
+
+  it("builds custom color, blend and image backdrops", async () => {
+    const { backdropCss, backdropImageUrl } = await import("../backdrops");
+    const base = {
+      aspectRatio: "16:9",
+      padding: 0,
+      cornerRadius: 0,
+      shadow: false,
+      backdrop: "custom-gradient",
+      backdropColor: "#111111",
+      backdropColor2: "#222222",
+      backdropAngle: 90,
+      backdropImage: "backdrop-abcdef12.jpg",
+      backdropBlur: 0,
+      captions: { enabled: false, position: "bottom", highlightActiveWord: false },
+      targetDurationSec: 60,
+      silenceMode: "cut",
+      silenceSpeed: 2,
+      silenceThreshold: 0.6,
+    } as const;
+    expect(backdropCss({ ...base })).toBe(
+      "linear-gradient(90deg, #111111 0%, #222222 100%)",
+    );
+    expect(backdropCss({ ...base, backdrop: "custom-color" })).toBe("#111111");
+    expect(backdropImageUrl({ ...base }, "p1")).toBeNull();
+    expect(backdropImageUrl({ ...base, backdrop: "custom-image" }, "p1")).toBe(
+      "/media/p1/backdrop-abcdef12.jpg",
+    );
   });
 });

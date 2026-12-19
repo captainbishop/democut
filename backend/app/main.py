@@ -393,6 +393,81 @@ def auth_update_preferences(
     return {"user": updated}
 
 
+BACKDROP_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+BACKDROP_IMAGE_MAX_BYTES = 8 * 1024 * 1024
+BACKDROP_IMAGE_MAX_SIDE = 2560
+
+
+@app.post("/api/projects/{project_id}/backdrop-image", response_model=ProjectEDL)
+async def upload_backdrop_image(
+    project_id: str,
+    http_request: Request,
+    file: UploadFile = File(...),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    enforce_rate_limit(
+        http_request,
+        "backdrop",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_BACKDROP", 20),
+        window_sec=60.0,
+        user=user,
+    )
+    proj_dir = _project_dir(project_id, user)
+    edl = _load_edl(proj_dir)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in BACKDROP_IMAGE_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported image type '{ext or 'unknown'}'. Use PNG, JPG or WebP.",
+        )
+
+    staging = proj_dir / f"backdrop-upload{ext}"
+    try:
+        _stream_upload_with_limit(file, staging, BACKDROP_IMAGE_MAX_BYTES, label="Backdrop image")
+        from PIL import Image, ImageOps, UnidentifiedImageError
+
+        try:
+            with Image.open(staging) as probe:
+                probe.verify()
+            with Image.open(staging) as opened:
+                image = ImageOps.exif_transpose(opened).convert("RGB")
+        except (UnidentifiedImageError, OSError) as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported image file. Use PNG, JPG or WebP.",
+            ) from exc
+        image.thumbnail((BACKDROP_IMAGE_MAX_SIDE, BACKDROP_IMAGE_MAX_SIDE))
+
+        name = f"backdrop-{uuid.uuid4().hex[:8]}.jpg"
+        image.save(proj_dir / name, format="JPEG", quality=90)
+        for old in proj_dir.glob("backdrop-*.jpg"):
+            if old.name != name:
+                old.unlink(missing_ok=True)
+
+        edl.style.backdrop = "custom-image"
+        edl.style.backdropImage = name
+        _save_edl(proj_dir, edl)
+        return edl
+    finally:
+        staging.unlink(missing_ok=True)
+
+
+@app.delete("/api/projects/{project_id}/backdrop-image", response_model=ProjectEDL)
+def delete_backdrop_image(
+    project_id: str,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    proj_dir = _project_dir(project_id, user)
+    edl = _load_edl(proj_dir)
+    for old in proj_dir.glob("backdrop-*.jpg"):
+        old.unlink(missing_ok=True)
+    edl.style.backdropImage = None
+    if edl.style.backdrop == "custom-image":
+        edl.style.backdrop = "custom-color"
+    _save_edl(proj_dir, edl)
+    return edl
+
+
 @app.post("/api/projects/upload", response_model=ProjectEDL)
 async def upload_project(
     file: UploadFile = File(...),

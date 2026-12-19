@@ -5,7 +5,7 @@ import type {
   ProjectEDL,
   VideoStyle,
 } from "../types/edl";
-import { BACKDROP_GRADIENTS } from "../engine/camera";
+import BackdropPicker from "./BackdropPicker";
 import { clamp, formatPrecise } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
 
@@ -23,16 +23,6 @@ interface DirectorPanelProps {
   onAddZoomAtPlayhead: () => void;
   onAddChapterAtPlayhead: () => void;
 }
-
-const BACKDROPS: Array<{
-  key: VideoStyle["backdrop"];
-  label: string;
-}> = [
-  { key: "midnight-indigo", label: "Midnight" },
-  { key: "ember-slate", label: "Ember" },
-  { key: "emerald-dusk", label: "Emerald" },
-  { key: "clean-dark", label: "Clean" },
-];
 
 const ASPECT_RATIOS: VideoStyle["aspectRatio"][] = ["16:9", "16:10", "4:3"];
 const TARGET_PRESETS = [60, 120, 180];
@@ -206,40 +196,11 @@ export default function DirectorPanel({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <span className="text-[11px] text-zinc-400">Backdrop</span>
-              <div className="grid grid-cols-4 gap-1.5">
-                {BACKDROPS.map((item) => {
-                  const selected = style.backdrop === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      title={item.label}
-                      aria-pressed={selected}
-                      onClick={() => updateStyle({ backdrop: item.key })}
-                      className="studio-btn group flex flex-col items-center gap-1"
-                    >
-                      <span
-                        className={`h-9 w-full rounded-lg border transition ${
-                          selected
-                            ? "border-zinc-300 ring-1 ring-zinc-300/50"
-                            : "border-zinc-800 group-hover:border-zinc-600"
-                        }`}
-                        style={{ background: BACKDROP_GRADIENTS[item.key] }}
-                      />
-                      <span
-                        className={`text-[9px] leading-none ${
-                          selected ? "text-zinc-200" : "text-zinc-500"
-                        }`}
-                      >
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <BackdropPicker
+              projectId={project.projectId}
+              style={style}
+              onChange={updateStyle}
+            />
 
             <label className="block space-y-1.5">
               <span className="flex items-center justify-between text-[11px] text-zinc-400">

@@ -449,11 +449,12 @@ def test_command_endpoint_saves_edl() -> None:
         shutil.rmtree(proj_dir, ignore_errors=True)
 
 
-def test_director_exposes_eighteen_tools() -> None:
+def test_director_exposes_nineteen_tools() -> None:
     from app.services.director_tools import TOOL_FUNCS, TOOL_SCHEMAS
 
     names = [schema["function"]["name"] for schema in TOOL_SCHEMAS]
-    assert len(names) == 18
+    assert len(names) == 19
+    assert "set_backdrop_color" in names
     assert {"auto_chapters", "polish_demo"} <= set(names)
     assert set(names) == set(TOOL_FUNCS)
 
@@ -591,3 +592,37 @@ def test_system_prompt_includes_transcript_excerpt() -> None:
     assert "0.9s:hello" in prompt
     assert "auto_chapters" in prompt
     assert "polish_demo" in prompt
+
+
+def test_local_parser_sets_new_backdrop_presets_and_custom_colors() -> None:
+    from app.services.director_agent import parse_local_commands
+
+    edl = _sample_edl()
+    calls = parse_local_commands(edl, "switch backdrop to sunset")
+    assert calls == [{"name": "set_backdrop", "arguments": {"backdrop": "sunset"}}]
+
+    calls = parse_local_commands(edl, "solid white background")
+    assert calls == [{"name": "set_backdrop", "arguments": {"backdrop": "solid-white"}}]
+
+    calls = parse_local_commands(edl, "background from #0f172a to #7c3aed")
+    assert calls == [
+        {"name": "set_backdrop_color", "arguments": {"color": "#0f172a", "color2": "#7c3aed"}}
+    ]
+
+
+def test_set_backdrop_color_tool_validates_and_applies() -> None:
+    from app.services.director_tools import set_backdrop_color
+
+    edl = _sample_edl()
+    solid, action = set_backdrop_color(edl, "#ABC")
+    assert solid.style.backdrop == "custom-color"
+    assert solid.style.backdropColor == "#aabbcc"
+    assert action.tool == "set_backdrop_color"
+
+    grad, _ = set_backdrop_color(edl, "#111111", "#222222", angle=90)
+    assert grad.style.backdrop == "custom-gradient"
+    assert grad.style.backdropColor2 == "#222222"
+    assert grad.style.backdropAngle == 90
+
+    with pytest.raises(ValueError):
+        set_backdrop_color(edl, "blue-ish")

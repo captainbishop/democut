@@ -1,3 +1,5 @@
+import type { BackdropId } from "../engine/backdrops";
+
 export interface SourceMedia {
   filename: string;
   width: number;
@@ -67,7 +69,12 @@ export interface VideoStyle {
   padding: number;
   cornerRadius: number;
   shadow: boolean;
-  backdrop: "midnight-indigo" | "ember-slate" | "emerald-dusk" | "clean-dark";
+  backdrop: BackdropId;
+  backdropColor: string;
+  backdropColor2: string;
+  backdropAngle: number;
+  backdropImage: string | null;
+  backdropBlur: number;
   captions: CaptionStyle;
   targetDurationSec: number;
   silenceMode: "cut" | "speedup";
@@ -100,6 +107,12 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
         typeof style.silenceThreshold === "number"
           ? style.silenceThreshold
           : DEFAULT_SILENCE_THRESHOLD,
+      backdropColor: style.backdropColor ?? "#1f1f23",
+      backdropColor2: style.backdropColor2 ?? "#0a0a0a",
+      backdropAngle:
+        typeof style.backdropAngle === "number" ? style.backdropAngle : 135,
+      backdropImage: style.backdropImage ?? null,
+      backdropBlur: typeof style.backdropBlur === "number" ? style.backdropBlur : 0,
     },
   };
 }
