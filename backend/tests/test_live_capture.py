@@ -161,3 +161,58 @@ def test_from_repo_static_repo_walkthrough_api(tmp_path: Path) -> None:
         assert (DATA_DIR / pid / "normalized.mp4").is_file()
     finally:
         shutil.rmtree(DATA_DIR / pid, ignore_errors=True)
+
+
+def test_static_preview_server_refuses_symlinks_outside_the_site(tmp_path: Path) -> None:
+    import os
+    import urllib.error
+    import urllib.request
+
+    from app.services.live_capture import _LocalStaticServer
+
+    secret = tmp_path / "secret.txt"
+    secret.write_text("FIREWORKS_API_KEY=fw_should_not_leak", encoding="utf-8")
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
+    try:
+        os.symlink(secret, site / "leak.txt")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unavailable on this platform")
+
+    with _LocalStaticServer(site) as server:
+        ok = urllib.request.urlopen(server.url + "index.html", timeout=5).read()
+        assert b"ok" in ok
+        with pytest.raises(urllib.error.HTTPError) as blocked:
+            urllib.request.urlopen(server.url + "leak.txt", timeout=5)
+        assert blocked.value.code == 404
+
+
+def test_walkthrough_narration_uses_nexus_provider_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import live_capture
+
+    seen: dict = {}
+
+    class _Resp:
+        status_code = 500
+
+    def fake_post(url, headers=None, json=None, timeout=None):  # noqa: A002
+        seen.update(headers or {})
+        return _Resp()
+
+    monkeypatch.setenv("FIREWORKS_API_KEY", "fw_test")
+    monkeypatch.delenv("FIREWORKS_NEXUS_PROVIDERS", raising=False)
+    monkeypatch.delenv("FIREWORKS_PRODUCT_MODEL", raising=False)
+    monkeypatch.delenv("FIREWORKS_DIRECTOR_MODEL", raising=False)
+    monkeypatch.setattr(live_capture.httpx, "post", fake_post)
+    capture = live_capture.LiveCaptureResult(
+        video_path=Path("x.webm"),
+        url="https://example.com",
+        page_title="Example",
+        page_description="",
+        headings=[],
+        beats=[live_capture.WalkthroughBeat("Overview", 0.0, 3.0, 0.5, 0.5, 1.2, "hero")],
+    )
+    lines = live_capture._plan_walkthrough_narration("Example", capture, None)
+    assert lines  # falls back to the local script
+    assert seen.get("x-nexus-providers") == "fireworks"

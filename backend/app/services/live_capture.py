@@ -339,8 +339,18 @@ def find_static_site_dir(repo_root: Path) -> Path | None:
 
 
 class _QuietStaticHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves only real files inside the site folder (no symlinks out of it)."""
+
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         return
+
+    def send_head(self):  # type: ignore[override]
+        root = os.path.realpath(self.directory)
+        target = os.path.realpath(self.translate_path(self.path))
+        if target != root and not target.startswith(root + os.sep):
+            self.send_error(404)
+            return None
+        return super().send_head()
 
 
 class _LocalStaticServer:
@@ -901,7 +911,7 @@ def _plan_walkthrough_narration(
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         providers = _nexus_providers_header(model)
         if providers:
-            headers["X-Fireworks-Providers"] = providers
+            headers["x-nexus-providers"] = providers
 
         beat_specs = [
             {
