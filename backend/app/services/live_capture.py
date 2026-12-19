@@ -17,7 +17,7 @@ import urllib.parse
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 import httpx
 import numpy as np
@@ -26,6 +26,7 @@ from ..models import (
     CaptionStyle,
     ChapterMarker,
     ClickMarker,
+    GenerationReceipt,
     ProjectEDL,
     SourceMedia,
     TranscriptWord,
@@ -41,11 +42,9 @@ from .ffmpeg_utils import (
     resolve_ffmpeg,
 )
 from .product_demo import (
-    FIREWORKS_CHAT_URL,
-    FIREWORKS_TIMEOUT_SEC,
     ProductBrief,
+    _brief_for_prompt,
     _extract_live_url,
-    _nexus_providers_header,
     extract_product_brief,
 )
 from .repo_demo import (
@@ -57,7 +56,27 @@ from .repo_demo import (
     _word_timings,
 )
 
+from .walkthrough_director import (
+    DEFAULT_TARGET_SEC,
+    Action,
+    DemoPlan,
+    DirectorSession,
+    Treatment,
+    _join_names,
+    clamp_target,
+    click_is_safe,
+    field_is_typeable,
+    list_targets,
+    open_session,
+    speech_seconds,
+    steps_for_target,
+    vet_action,
+)
+
 logger = logging.getLogger(__name__)
+
+# stage name, fraction done (0 to 1), message for the person waiting
+ProgressFn = Callable[[str, float, str], None]
 
 VIEWPORT_W = 1280
 VIEWPORT_H = 720
@@ -65,18 +84,6 @@ CAPTURE_TIMEOUT_MS = 22_000
 GITHUB_API_TIMEOUT_SEC = 5.0
 XFADE_SEC = 0.02
 
-_UNSAFE_ACTION_RE = re.compile(
-    r"\b(delete|remove|destroy|logout|log\s*out|sign\s*out|buy|purchase|checkout|"
-    r"pay|billing|subscribe|cancel|close\s*account|reset|submit|send|confirm|deploy|"
-    r"revoke|drop|purge|kill|stop)\b",
-    re.I,
-)
-_SAFE_CLICK_ROLE_RE = re.compile(r"^(tab|switch)$", re.I)
-_SAFE_CLICK_TEXT_RE = re.compile(
-    r"\b(demo|tour|preview|overview|features?|pricing|docs?|examples?|templates?|"
-    r"code\s*tour|product\s*demo|sample|interactive|how\s+it\s+works|dark|light|monthly|yearly)\b",
-    re.I,
-)
 _COOKIE_DISMISS_RE = re.compile(
     r"^(accept(\s+all)?|allow(\s+all)?|got\s*it|i\s+understand|agree|ok|dismiss)$",
     re.I,
@@ -173,6 +180,8 @@ class LiveCaptureResult:
     beats: list[WalkthroughBeat] = field(default_factory=list)
     click_markers: list[ClickMarker] = field(default_factory=list)
     duration: float = 0.0
+    plan: DemoPlan | None = None
+    recorded_steps: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -443,7 +452,7 @@ def _clean_chapter_label(text: str, fallback: str) -> str:
 
 
 def _inspect_dom_targets(page: Any) -> dict[str, Any]:
-    """Extract page metadata, section headings, and safe visible interactive targets."""
+    """Read the current screen: metadata, headings, and the controls and fields a visitor can reach."""
     script = r"""
     () => {
       const vw = window.innerWidth || 1280;
@@ -452,28 +461,49 @@ def _inspect_dom_targets(page: Any) -> dict[str, Any]:
         document.documentElement?.scrollHeight || 0,
         document.body?.scrollHeight || 0
       );
-      const title = (document.title || "").trim();
-      const metaDesc = (
+      const clean = (value) => (value || "").replace(/\s+/g, " ").trim();
+      const title = clean(document.title);
+      const metaDesc = clean(
         document.querySelector('meta[name="description"]')?.getAttribute("content") ||
-        document.querySelector('meta[property="og:description"]')?.getAttribute("content") ||
-        ""
-      ).trim();
+        document.querySelector('meta[property="og:description"]')?.getAttribute("content")
+      );
+      const h1 = clean(document.querySelector("h1")?.innerText);
 
-      const h1El = document.querySelector("h1");
-      const h1 = (h1El?.innerText || "").replace(/\s+/g, " ").trim();
+      const shown = (el, rect) => {
+        const style = getComputedStyle(el);
+        return style.visibility !== "hidden" && style.display !== "none" && parseFloat(style.opacity || "1") >= 0.2;
+      };
+      const inView = (rect) => rect.top >= 8 && rect.bottom <= vh - 8 && rect.left >= 8 && rect.right <= vw - 8;
+      // Skip anything sitting under a dialog or overlay: a visitor could not click it either.
+      const onTop = (el, rect) => {
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return Boolean(hit) && (hit === el || el.contains(hit) || hit.contains(el));
+      };
+      const box = (rect) => ({
+        cx: Math.round(rect.left + rect.width / 2),
+        cy: Math.round(rect.top + rect.height / 2),
+        w: Math.round(rect.width),
+        h: Math.round(rect.height),
+      });
 
       const headings = [];
       for (const el of document.querySelectorAll("h1, h2, h3")) {
         const rect = el.getBoundingClientRect();
-        const text = (el.innerText || "").replace(/\s+/g, " ").trim();
+        const text = clean(el.innerText);
         if (!text || text.length < 2 || text.length > 90) continue;
         if (rect.width < 40 || rect.height < 12) continue;
+        // The text that follows a heading is what a narrator would say about that section.
+        let blurb = "";
+        for (let node = el.nextElementSibling; node && blurb.length < 240; node = node.nextElementSibling) {
+          if (/^H[1-6]$/.test(node.tagName)) break;
+          blurb += " " + clean(node.innerText);
+        }
         headings.push({
           tag: el.tagName.toLowerCase(),
           text,
+          blurb: clean(blurb).slice(0, 240),
           absY: Math.round(rect.top + window.scrollY),
-          cx: Math.round(rect.left + rect.width / 2),
-          cy: Math.round(rect.top + rect.height / 2),
+          ...box(rect),
         });
       }
 
@@ -482,26 +512,60 @@ def _inspect_dom_targets(page: Any) -> dict[str, Any]:
       for (const el of document.querySelectorAll(selector)) {
         const rect = el.getBoundingClientRect();
         if (rect.width < 32 || rect.height < 20) continue;
-        if (rect.top < 8 || rect.bottom > vh - 8 || rect.left < 8 || rect.right > vw - 8) continue;
-        const style = getComputedStyle(el);
-        if (style.visibility === "hidden" || style.display === "none" || parseFloat(style.opacity || "1") < 0.2) continue;
-        const text = (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+        if (!inView(rect) || !shown(el, rect) || !onTop(el, rect)) continue;
+        const text = clean(el.innerText || el.getAttribute("aria-label"));
         if (!text || text.length > 60) continue;
-        const role = (el.getAttribute("role") || el.tagName.toLowerCase()).toLowerCase();
-        const href = el.tagName.toLowerCase() === "a" ? (el.getAttribute("href") || "") : "";
         controls.push({
           text,
-          role,
-          href,
+          role: (el.getAttribute("role") || el.tagName.toLowerCase()).toLowerCase(),
+          href: el.tagName.toLowerCase() === "a" ? (el.getAttribute("href") || "") : "",
           disabled: Boolean(el.disabled || el.getAttribute("aria-disabled") === "true"),
-          cx: Math.round(rect.left + rect.width / 2),
-          cy: Math.round(rect.top + rect.height / 2),
-          w: Math.round(rect.width),
-          h: Math.round(rect.height),
+          selected: ["aria-selected", "aria-pressed", "aria-checked"].some((name) => el.getAttribute(name) === "true"),
+          ...box(rect),
         });
       }
 
-      return { title, metaDesc, h1, scrollH, vw, vh, headings: headings.slice(0, 12), controls: controls.slice(0, 24) };
+      const skipTypes = ["hidden", "checkbox", "radio", "file", "submit", "button", "range", "color", "image", "reset"];
+      const inputs = [];
+      let authWall = false;
+      for (const el of document.querySelectorAll("input, textarea")) {
+        const inputType = el.tagName.toLowerCase() === "textarea" ? "textarea" : (el.getAttribute("type") || "text").toLowerCase();
+        const rect = el.getBoundingClientRect();
+        if (inputType === "password" && rect.width > 0 && shown(el, rect)) authWall = true;
+        if (skipTypes.includes(inputType)) continue;
+        if (rect.width < 60 || rect.height < 16) continue;
+        if (!inView(rect) || !shown(el, rect) || !onTop(el, rect)) continue;
+        const text = clean(
+          el.getAttribute("placeholder") || el.getAttribute("aria-label") || el.labels?.[0]?.innerText || el.getAttribute("name")
+        );
+        if (!text || text.length > 140) continue;
+        inputs.push({
+          text,
+          role: "input",
+          inputType,
+          name: el.getAttribute("name") || "",
+          value: clean(el.value).slice(0, 80),
+          disabled: Boolean(el.disabled || el.readOnly),
+          ...box(rect),
+        });
+      }
+
+      const dialog = Array.from(document.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open]")).some((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 40 && rect.height > 40 && shown(el, rect);
+      });
+
+      return {
+        title, metaDesc, h1, scrollH, vw, vh,
+        scrollY: Math.round(window.scrollY || 0),
+        path: location.pathname + location.hash,
+        excerpt: clean(document.body?.innerText).slice(0, 700),
+        dialogOpen: dialog,
+        authWall,
+        headings: headings.slice(0, 16),
+        controls: controls.slice(0, 30),
+        inputs: inputs.slice(0, 8),
+      };
     }
     """
     try:
@@ -525,14 +589,266 @@ def _try_dismiss_cookie_banner(page: Any) -> None:
         return
 
 
+def _report(progress: ProgressFn | None, stage: str, fraction: float, message: str) -> None:
+    if progress is None:
+        return
+    try:
+        progress(stage, max(0.0, min(1.0, fraction)), message)
+    except Exception:
+        logger.debug("Progress callback failed", exc_info=True)
+
+
+def _observe(page: Any) -> dict[str, Any]:
+    """Describe the current screen in the shape the directors work with."""
+    dom = _inspect_dom_targets(page)
+    return {
+        "dom": dom,
+        "targets": list_targets(dom, VIEWPORT_H),
+        "title": str(dom.get("title") or ""),
+        "page_description": str(dom.get("metaDesc") or ""),
+        "path": str(dom.get("path") or ""),
+        "excerpt": str(dom.get("excerpt") or ""),
+        "dialog_open": bool(dom.get("dialogOpen")),
+        "auth_wall": bool(dom.get("authWall")),
+        "scroll_h": int(dom.get("scrollH") or VIEWPORT_H),
+        "viewport_h": VIEWPORT_H,
+    }
+
+
+def _screen_signature(screen: dict[str, Any]) -> tuple[Any, ...]:
+    dom = screen["dom"]
+    labels = sorted(
+        (str(target["label"]), str(target.get("state") or ""))
+        for target in screen["targets"]
+        if target["kind"] != "heading"
+    )
+    return (screen["path"], screen["dialog_open"], int(dom.get("scrollY") or 0) // 200, tuple(labels))
+
+
+def _find_item(dom: dict[str, Any], action: Action) -> dict[str, Any] | None:
+    """Look a step's target up again by its visible text."""
+    pool_key = {"input": "inputs", "heading": "headings"}.get(action.target, "controls")
+    wanted = action.label.casefold()
+    for item in dom.get(pool_key) or []:
+        if item.get("disabled"):
+            continue
+        if re.sub(r"\s+", " ", str(item.get("text") or "")).strip().casefold() == wanted:
+            return item
+    return None
+
+
+def _settle(page: Any, wait_ms: int) -> None:
+    try:
+        page.wait_for_load_state("networkidle", timeout=1200)
+    except Exception:
+        pass
+    page.wait_for_timeout(wait_ms)
+
+
+def _approach(
+    page: Any,
+    action: Action,
+    item: dict[str, Any],
+    cursor: list[float] | None,
+) -> tuple[float, float, float, float]:
+    """Bring the target into reach. Returns the pointer position and where the camera should look.
+
+    With a ``cursor`` the move is acted out for the recording. Without one it
+    happens instantly, which is what the off-camera scout wants.
+    """
+    if action.kind == "press":
+        return VIEWPORT_W * 0.5, VIEWPORT_H * 0.45, 0.5, 0.45
+    if action.kind == "scroll":
+        target_y = max(0, int(item.get("absY") or 0) - 110)
+        tx = float(min(max(int(item.get("cx") or VIEWPORT_W // 2), 80), VIEWPORT_W - 80))
+        ty = 150.0
+        if cursor is None:
+            page.evaluate("(y) => window.scrollTo(0, y)", target_y)
+        else:
+            _smooth_scroll(page, target_y, duration_ms=1000)
+            page.wait_for_timeout(300)
+            _smooth_move(page, cursor, tx, ty, duration_ms=600)
+        return tx, ty, 0.5, 0.42
+
+    tx, ty = float(item["cx"]), float(item["cy"])
+    if cursor is None:
+        page.mouse.move(tx, ty)
+    else:
+        _smooth_move(page, cursor, tx, ty, duration_ms=680)
+        page.wait_for_timeout(300)
+    fx = round(max(0.15, min(0.85, tx / VIEWPORT_W)), 4)
+    fy = round(max(0.15, min(0.85, ty / VIEWPORT_H)), 4)
+    return tx, ty, fx, fy
+
+
+def _act(page: Any, action: Action, item: dict[str, Any], tx: float, ty: float, on_camera: bool) -> bool:
+    """Run one vetted action. The safety checks are repeated against the live element."""
+    label = str(item.get("text") or action.label)
+    try:
+        if action.kind == "press":
+            page.keyboard.press(action.text)
+        elif action.kind == "click":
+            if not click_is_safe(label, str(item.get("href") or "")):
+                return False
+            if on_camera:
+                page.evaluate("([x, y]) => window.__democutClickRipple?.(x, y)", [tx, ty])
+            page.mouse.click(tx, ty)
+        elif action.kind == "type":
+            if not field_is_typeable(str(item.get("inputType") or ""), label, str(item.get("name") or "")):
+                return False
+            if on_camera:
+                page.evaluate("([x, y]) => window.__democutClickRipple?.(x, y)", [tx, ty])
+            page.mouse.click(tx, ty)
+            page.keyboard.press("ControlOrMeta+a")
+            page.keyboard.type(action.text, delay=55 if on_camera else 0)
+            if action.submit:
+                page.wait_for_timeout(350 if on_camera else 0)
+                page.keyboard.press("Enter")
+        return True
+    except Exception as exc:
+        logger.info("Walkthrough step on '%s' did not complete: %s", label, exc)
+        return False
+
+
+def _describe_change(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    action: Action,
+    item: dict[str, Any],
+) -> str:
+    """Say what an action changed on screen, in words a script writer can use."""
+    if action.kind == "scroll":
+        return str(item.get("blurb") or "").strip() or "comes into view"
+    old_labels = {str(target["label"]) for target in before["targets"]}
+    new_labels = [
+        str(target["label"])
+        for target in after["targets"]
+        if target["label"] not in old_labels and len(str(target["label"])) <= 28
+    ]
+    listed = _join_names(new_labels[:3])
+    if after["dialog_open"] and not before["dialog_open"]:
+        return f"opens a dialog with {listed}" if listed else "opens a dialog"
+    if before["dialog_open"] and not after["dialog_open"]:
+        return "closes the dialog"
+    if after["path"] != before["path"]:
+        where = after["title"] or after["path"]
+        return f"opens {where}, showing {listed}" if listed else f"opens {where}"
+    if new_labels:
+        return f"brings up {listed}"
+    old_states = {(str(t["label"]), str(t.get("state") or "")) for t in before["targets"]}
+    new_states = {(str(t["label"]), str(t.get("state") or "")) for t in after["targets"]}
+    if old_states != new_states:
+        return "switches the view"
+    if action.kind == "type":
+        return "fills in the field"
+    if after["excerpt"] != before["excerpt"]:
+        return "updates what the page shows"
+    return ""
+
+
+def _scout(
+    page: Any,
+    session: DirectorSession,
+    treatment: Treatment,
+    brief: dict[str, Any],
+    source_parts: list[str],
+    steps_wanted: int,
+    progress: ProgressFn | None,
+) -> list[Action]:
+    """Explore the app off camera and keep the actions worth filming.
+
+    Each round the director sees the current screen and proposes up to three
+    actions. Every proposal is vetted, tried, and kept only if it ran and
+    changed something a viewer would notice.
+    """
+    history: list[Action] = []
+    tried: set[tuple[str, str, str]] = set()
+    start_host = urllib.parse.urlparse(page.url).netloc
+    stalls = 0
+    for _ in range(steps_wanted * 2 + 2):
+        if len(history) >= steps_wanted or stalls >= 2:
+            break
+        screen = _observe(page)
+        screen["tried"] = tried
+        source_parts.append(screen["excerpt"])
+        source_parts.extend(str(target["label"]) for target in screen["targets"])
+        proposals = session.next_actions(treatment, brief, screen, history, steps_wanted - len(history))
+        if not proposals:
+            break
+
+        kept = 0
+        for raw in proposals:
+            if len(history) >= steps_wanted:
+                break
+            action = vet_action(raw, screen["targets"], " ".join(source_parts))
+            if action is None or action.key in tried:
+                continue
+            tried.add(action.key)
+            item = {} if action.kind == "press" else _find_item(screen["dom"], action)
+            if item is None:
+                continue
+            tx, ty, _, _ = _approach(page, action, item, None)
+            if not _act(page, action, item, tx, ty, on_camera=False):
+                continue
+            _settle(page, 450)
+            if urllib.parse.urlparse(page.url).netloc != start_host:
+                # The click left the site. Come back and leave that step out.
+                try:
+                    page.go_back(wait_until="domcontentloaded", timeout=CAPTURE_TIMEOUT_MS)
+                except Exception:
+                    return history
+                _settle(page, 600)
+                break
+            after = _observe(page)
+            action.note = _describe_change(screen, after, action, item)
+            if action.kind in ("click", "press") and not action.note:
+                continue
+            history.append(action)
+            kept += 1
+            _report(
+                progress,
+                "scouting",
+                0.08 + 0.22 * len(history) / steps_wanted,
+                f"Scouting the app: step {len(history)} of {steps_wanted}",
+            )
+            if _screen_signature(after) != _screen_signature(screen):
+                break
+        stalls = 0 if kept else stalls + 1
+    return history
+
+
+def _open_page(context: Any, url: str, route_guard: Callable[[Any], None]) -> Any:
+    page = context.new_page()
+    page.route("**/*", route_guard)
+    page.goto(url, wait_until="domcontentloaded", timeout=CAPTURE_TIMEOUT_MS)
+    try:
+        page.wait_for_load_state("networkidle", timeout=6000)
+    except Exception:
+        pass
+    return page
+
+
 def record_live_walkthrough(
     url: str,
     output_dir: Path,
     *,
     allow_local: bool = False,
+    session: DirectorSession | None = None,
+    brief: dict[str, Any] | None = None,
+    target_duration_sec: int = DEFAULT_TARGET_SEC,
+    progress: ProgressFn | None = None,
 ) -> LiveCaptureResult:
-    """Open ``url`` in headless Chromium and record an interactive walkthrough video."""
+    """Scout ``url`` off camera, script the demo, then record the take in headless Chromium.
+
+    The first browser context is never recorded. The director uses it to
+    choose a treatment for the product and to try actions across screens. The
+    script is then written for the whole take, and a second, recorded context
+    replays the actions with the pointer, holding each one for as long as its
+    line takes to read.
+    """
     validated_url = validate_public_url(url, allow_local=allow_local)
+    target_sec = clamp_target(target_duration_sec)
+    session = session or open_session("")
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     raw_video_dir = output_dir / "_pw_video"
@@ -547,6 +863,8 @@ def record_live_walkthrough(
     page_desc = ""
     heading_texts: list[str] = []
     video_file: Path | None = None
+    plan: DemoPlan | None = None
+    recorded_steps = 0
 
     def _route_guard(route: Any) -> None:
         req_url = route.request.url
@@ -580,22 +898,55 @@ def record_live_walkthrough(
             launch_kwargs["executable_path"] = exe
 
         browser = p.chromium.launch(**launch_kwargs)
-        context = browser.new_context(
-            viewport={"width": VIEWPORT_W, "height": VIEWPORT_H},
-            color_scheme="dark",
-            record_video_dir=str(raw_video_dir),
-            record_video_size={"width": VIEWPORT_W, "height": VIEWPORT_H},
-        )
-        page = context.new_page()
-        page.route("**/*", _route_guard)
-        page.add_init_script(_CURSOR_INIT_SCRIPT)
-
-        rec_start = time.perf_counter()
-
-        def elapsed() -> float:
-            return round(max(0.0, time.perf_counter() - rec_start), 3)
-
         try:
+            # Pass 1, off camera: pick the treatment and scout the app.
+            _report(progress, "inspecting", 0.04, "Opening the app")
+            scout_context = browser.new_context(
+                viewport={"width": VIEWPORT_W, "height": VIEWPORT_H},
+                color_scheme="dark",
+            )
+            try:
+                page = _open_page(scout_context, validated_url, _route_guard)
+                page.wait_for_timeout(600)
+                _try_dismiss_cookie_banner(page)
+                first = _observe(page)
+                page_title = first["title"]
+                page_desc = first["page_description"]
+                heading_texts = [
+                    str(h.get("text") or "") for h in first["dom"].get("headings") or [] if h.get("text")
+                ]
+                brief_data = dict(brief or {})
+                brief_data.setdefault("display_name", page_title or validated_url)
+                brief_data.setdefault("page_description", page_desc)
+                brief_data.setdefault("url", validated_url)
+
+                _report(progress, "directing", 0.06, "Deciding how to show this product")
+                treatment = session.choose_treatment(brief_data, first, target_sec)
+                steps_wanted = steps_for_target(target_sec, getattr(session.active, "seconds_per_step", 9.5))
+                source_parts = [json.dumps(brief_data, ensure_ascii=False), page_title, page_desc]
+                actions = _scout(page, session, treatment, brief_data, source_parts, steps_wanted, progress)
+            finally:
+                scout_context.close()
+
+            _report(progress, "scripting", 0.34, "Writing the script")
+            plan = session.write_plan(treatment, brief_data, actions, target_sec)
+
+            # Pass 2, on camera: replay the scouted actions to the script.
+            _report(progress, "recording", 0.4, "Recording the take")
+            context = browser.new_context(
+                viewport={"width": VIEWPORT_W, "height": VIEWPORT_H},
+                color_scheme="dark",
+                record_video_dir=str(raw_video_dir),
+                record_video_size={"width": VIEWPORT_W, "height": VIEWPORT_H},
+            )
+            page = context.new_page()
+            page.route("**/*", _route_guard)
+            page.add_init_script(_CURSOR_INIT_SCRIPT)
+            rec_start = time.perf_counter()
+
+            def elapsed() -> float:
+                return round(max(0.0, time.perf_counter() - rec_start), 3)
+
             page.goto(validated_url, wait_until="domcontentloaded", timeout=CAPTURE_TIMEOUT_MS)
             try:
                 page.wait_for_load_state("networkidle", timeout=6000)
@@ -604,216 +955,93 @@ def record_live_walkthrough(
             page.wait_for_timeout(850)
             _try_dismiss_cookie_banner(page)
 
-            # Re-stamp recording start once the page is visually ready for beat alignment.
-            ready_offset = elapsed()
-            dom = _inspect_dom_targets(page)
-            page_title = str(dom.get("title") or "").strip()
-            page_desc = str(dom.get("metaDesc") or "").strip()
-            h1 = str(dom.get("h1") or "").strip()
-            scroll_h = int(dom.get("scrollH") or VIEWPORT_H)
-            headings = list(dom.get("headings") or [])
-            controls = list(dom.get("controls") or [])
-            heading_texts = [str(h.get("text") or "") for h in headings if h.get("text")]
-
             cursor = [VIEWPORT_W * 0.5, VIEWPORT_H * 0.48]
             page.evaluate("([x, y]) => window.__democutMoveCursor?.(x, y)", cursor)
+            first_chapter = plan.lines[0].chapter if plan.lines else (page_title or "Walkthrough")[:36]
 
-            # --- Beat 1: Establishing Hero Overview ---
-            b1_start = ready_offset
-            hero_target_x = VIEWPORT_W * 0.5
-            hero_target_y = VIEWPORT_H * 0.34
-            _smooth_move(page, cursor, hero_target_x, hero_target_y, duration_ms=650)
-            page.wait_for_timeout(950)
-            _smooth_move(page, cursor, VIEWPORT_W * 0.52, VIEWPORT_H * 0.56, duration_ms=700)
-            page.wait_for_timeout(900)
-            b1_end = elapsed()
+            # The opening line plays over the first screen, before anything is touched.
+            opening_start = elapsed()
+            _smooth_move(page, cursor, VIEWPORT_W * 0.5, VIEWPORT_H * 0.36, duration_ms=650)
+            page.wait_for_timeout(700)
+            _smooth_move(page, cursor, VIEWPORT_W * 0.54, VIEWPORT_H * 0.55, duration_ms=800)
+            hold = speech_seconds(plan.opening, plan.treatment) - (elapsed() - opening_start)
+            page.wait_for_timeout(int(max(0.3, hold) * 1000))
             beats.append(
                 WalkthroughBeat(
-                    chapter="Overview",
-                    start_sec=b1_start,
-                    end_sec=b1_end,
+                    chapter=first_chapter,
+                    start_sec=opening_start,
+                    end_sec=elapsed(),
                     focus_x=0.5,
                     focus_y=0.45,
-                    scale=1.18,
-                    context=f"Hero screen showing '{h1 or page_title}'. {page_desc}".strip(),
+                    scale=1.12,
+                    context="opening",
+                    narration=plan.opening,
                 )
             )
 
-            # --- Beat 2: Interactive Focus (hover + safe non-destructive click) ---
-            b2_start = elapsed()
-            safe_controls = [
-                c
-                for c in controls
-                if not c.get("disabled")
-                and not _UNSAFE_ACTION_RE.search(str(c.get("text") or ""))
-                and c.get("cy", 0) > 65
-            ]
-            # Prefer explicit tab/switch or known safe interactive labels
-            primary_target = None
-            for ctrl in safe_controls:
-                text = str(ctrl.get("text") or "")
-                role = str(ctrl.get("role") or "")
-                if _SAFE_CLICK_ROLE_RE.match(role) or _SAFE_CLICK_TEXT_RE.search(text):
-                    primary_target = ctrl
-                    break
-            if primary_target is None and safe_controls:
-                primary_target = safe_controls[0]
-
-            if primary_target is not None:
-                tx = float(primary_target["cx"])
-                ty = float(primary_target["cy"])
-                label = str(primary_target["text"])
-                _smooth_move(page, cursor, tx, ty, duration_ms=680)
+            for index, (action, line) in enumerate(zip(plan.actions, plan.lines)):
+                item = {} if action.kind == "press" else _find_item(_inspect_dom_targets(page), action)
+                if item is None:
+                    # The page did not come back to the state the scout saw. Leave the step out.
+                    continue
+                started = elapsed()
+                tx, ty, fx, fy = _approach(page, action, item, cursor)
+                speak_sec = speech_seconds(line.narration, plan.treatment)
+                scale = plan.treatment.zoom_scale
+                if action.kind == "scroll":
+                    scale = max(1.2, scale - 0.2)
+                if action.kind != "press":
+                    markers.append(
+                        ClickMarker(
+                            t=elapsed(),
+                            x=fx,
+                            y=fy,
+                            scale=scale,
+                            holdSec=round(max(2.0, min(6.0, speak_sec)), 2),
+                        )
+                    )
+                if not _act(page, action, item, tx, ty, on_camera=True):
+                    if action.kind != "press" and markers:
+                        markers.pop()
+                    continue
                 page.wait_for_timeout(450)
-                fx = round(max(0.15, min(0.85, tx / VIEWPORT_W)), 4)
-                fy = round(max(0.15, min(0.85, ty / VIEWPORT_H)), 4)
-                markers.append(ClickMarker(t=elapsed(), x=fx, y=fy, scale=1.55, holdSec=2.6))
-
-                # Click only non-navigating safe UI controls (tabs, switches, buttons without external href).
-                href = str(primary_target.get("href") or "")
-                should_click = (
-                    not href or href.startswith("#")
-                ) and (
-                    _SAFE_CLICK_ROLE_RE.match(str(primary_target.get("role") or ""))
-                    or _SAFE_CLICK_TEXT_RE.search(label)
-                )
-                if should_click:
-                    try:
-                        page.evaluate("([x, y]) => window.__democutClickRipple?.(x, y)", [tx, ty])
-                        page.mouse.click(tx, ty)
-                        page.wait_for_timeout(1400)
-                    except Exception:
-                        page.wait_for_timeout(900)
-                else:
-                    page.evaluate("([x, y]) => window.__democutClickRipple?.(x, y)", [tx, ty])
-                    page.wait_for_timeout(1300)
-
-                # Glide gently to a second control in the same fold if available.
-                secondary = next(
-                    (
-                        c
-                        for c in safe_controls
-                        if c is not primary_target
-                        and abs(c["cx"] - tx) + abs(c["cy"] - ty) > 140
-                    ),
-                    None,
-                )
-                if secondary is not None:
-                    _smooth_move(page, cursor, float(secondary["cx"]), float(secondary["cy"]), duration_ms=650)
-                    page.wait_for_timeout(950)
-                else:
-                    page.wait_for_timeout(700)
-
-                b2_end = elapsed()
+                remaining = speak_sec - (elapsed() - started)
+                page.wait_for_timeout(int(max(0.6, remaining) * 1000))
                 beats.append(
                     WalkthroughBeat(
-                        chapter=_clean_chapter_label(label, "Interactive Workspace"),
-                        start_sec=b2_start,
-                        end_sec=b2_end,
+                        chapter=line.chapter,
+                        start_sec=started,
+                        end_sec=elapsed(),
                         focus_x=fx,
                         focus_y=fy,
-                        scale=1.55,
-                        context=f"Highlighting interactive control '{label}' on screen.",
+                        scale=scale,
+                        context=f"{action.kind} {action.label}".strip(),
+                        narration=line.narration,
                     )
                 )
-            else:
-                _smooth_move(page, cursor, VIEWPORT_W * 0.36, VIEWPORT_H * 0.52, duration_ms=700)
-                markers.append(ClickMarker(t=elapsed(), x=0.38, y=0.52, scale=1.45, holdSec=2.5))
-                page.wait_for_timeout(1900)
-                b2_end = elapsed()
-                beats.append(
-                    WalkthroughBeat(
-                        chapter="Core Workspace",
-                        start_sec=b2_start,
-                        end_sec=b2_end,
-                        focus_x=0.38,
-                        focus_y=0.52,
-                        scale=1.45,
-                        context=f"Touring the main workspace of {page_title or 'the application'}.",
-                    )
+                recorded_steps += 1
+                _report(
+                    progress,
+                    "recording",
+                    0.4 + 0.42 * (index + 1) / max(1, len(plan.actions)),
+                    f"Recording the take: step {index + 1} of {len(plan.actions)}",
                 )
 
-            # --- Beat 3: Guided Scroll & Section Tour (or secondary UI zone) ---
-            b3_start = elapsed()
-            max_scroll = max(0, scroll_h - VIEWPORT_H)
-            if max_scroll >= 180:
-                below_headings = [h for h in headings if int(h.get("absY", 0)) > VIEWPORT_H * 0.65]
-                stop1_y = min(
-                    max_scroll,
-                    max(240, int(below_headings[0]["absY"]) - 110)
-                    if below_headings
-                    else int(max_scroll * 0.42),
-                )
-                _smooth_scroll(page, stop1_y, duration_ms=1050)
-                page.wait_for_timeout(450)
-                _smooth_move(page, cursor, VIEWPORT_W * 0.42, VIEWPORT_H * 0.42, duration_ms=600)
-                markers.append(ClickMarker(t=elapsed(), x=0.45, y=0.44, scale=1.42, holdSec=2.4))
-                page.wait_for_timeout(1350)
-
-                sec_label = (
-                    _clean_chapter_label(str(below_headings[0]["text"]), "Key Capabilities")
-                    if below_headings
-                    else "Key Capabilities"
-                )
-                sec_ctx = (
-                    f"Scrolling to section '{below_headings[0]['text']}'."
-                    if below_headings
-                    else "Scrolling through core product capabilities and layout."
-                )
-
-                if max_scroll >= 650:
-                    stop2_y = min(
-                        max_scroll,
-                        max(stop1_y + 260, int(below_headings[-1]["absY"]) - 120)
-                        if len(below_headings) >= 2
-                        else int(max_scroll * 0.82),
-                    )
-                    _smooth_scroll(page, stop2_y, duration_ms=1050)
-                    page.wait_for_timeout(400)
-                    _smooth_move(page, cursor, VIEWPORT_W * 0.56, VIEWPORT_H * 0.5, duration_ms=550)
-                    page.wait_for_timeout(1200)
-                    if len(below_headings) >= 2:
-                        sec_ctx += f" Continues to '{below_headings[-1]['text']}'."
-            else:
-                # Single-screen app: showcase lower card / secondary region smoothly.
-                _smooth_move(page, cursor, VIEWPORT_W * 0.68, VIEWPORT_H * 0.62, duration_ms=750)
-                markers.append(ClickMarker(t=elapsed(), x=0.62, y=0.6, scale=1.42, holdSec=2.4))
-                page.wait_for_timeout(1400)
-                _smooth_move(page, cursor, VIEWPORT_W * 0.34, VIEWPORT_H * 0.72, duration_ms=700)
-                page.wait_for_timeout(1100)
-                sec_label = "Studio Controls"
-                sec_ctx = "Reviewing primary controls and workflow actions in the live interface."
-
-            b3_end = elapsed()
+            # The closing line plays over wherever the demo ended up.
+            closing_start = elapsed()
+            _smooth_move(page, cursor, VIEWPORT_W * 0.5, VIEWPORT_H * 0.46, duration_ms=700)
+            hold = speech_seconds(plan.closing, plan.treatment) - (elapsed() - closing_start)
+            page.wait_for_timeout(int(max(0.6, hold) * 1000))
             beats.append(
                 WalkthroughBeat(
-                    chapter=sec_label,
-                    start_sec=b3_start,
-                    end_sec=b3_end,
+                    chapter=beats[-1].chapter,
+                    start_sec=closing_start,
+                    end_sec=elapsed(),
                     focus_x=0.5,
-                    focus_y=0.48,
-                    scale=1.42,
-                    context=sec_ctx,
-                )
-            )
-
-            # --- Beat 4: Clean Return & Call to Action ---
-            b4_start = elapsed()
-            if max_scroll >= 180:
-                _smooth_scroll(page, 0, duration_ms=950)
-                page.wait_for_timeout(350)
-            _smooth_move(page, cursor, VIEWPORT_W * 0.5, VIEWPORT_H * 0.44, duration_ms=650)
-            page.wait_for_timeout(1600)
-            b4_end = elapsed()
-            beats.append(
-                WalkthroughBeat(
-                    chapter="Get Started",
-                    start_sec=b4_start,
-                    end_sec=b4_end,
-                    focus_x=0.5,
-                    focus_y=0.44,
+                    focus_y=0.46,
                     scale=1.12,
-                    context=f"Returning to the main view of {page_title or validated_url}.",
+                    context="closing",
+                    narration=plan.closing,
                 )
             )
 
@@ -844,132 +1072,14 @@ def record_live_walkthrough(
         beats=beats,
         click_markers=markers,
         duration=probe.duration,
+        plan=plan,
+        recorded_steps=recorded_steps,
     )
 
 
 # ---------------------------------------------------------------------------
-# Narration planning & audio/video composition for live walkthroughs
+# Audio and video composition for live walkthroughs
 # ---------------------------------------------------------------------------
-
-
-def _fallback_walkthrough_narration(
-    display_name: str,
-    capture: LiveCaptureResult,
-    brief: ProductBrief | None,
-) -> list[str]:
-    hook = (
-        brief.problem_hook
-        if brief and brief.problem_hook
-        else (capture.page_description or f"{display_name} brings a focused, fast workflow right to your browser.")
-    )
-    hook = re.sub(r"\s+", " ", hook).strip()
-    if len(hook) > 130:
-        hook = hook[:130].rsplit(" ", 1)[0].rstrip(",;:") + "."
-
-    feat_summary = ""
-    if brief and brief.features:
-        top_names = [title for title, _ in brief.features[:3]]
-        feat_summary = f"Key capabilities include {', '.join(top_names)}."
-    elif len(capture.headings) >= 2:
-        feat_summary = f"Highlights across the page cover {', '.join(capture.headings[1:3])}."
-    else:
-        feat_summary = "Every section is laid out so you can move from start to finish without friction."
-
-    cta_target = (
-        (brief.live_url if brief and brief.live_url else None)
-        or (f"github.com/{brief.repo_slug}" if brief and brief.repo_slug else None)
-        or capture.url
-    )
-    cta_target = re.sub(r"^https?://", "", cta_target).rstrip("/")
-
-    templates = [
-        f"Here is {display_name} live in action. {hook}",
-        f"Interacting directly with the workspace keeps every control responsive and easy to reach.",
-        f"{feat_summary}",
-        f"Explore {display_name} yourself at {cta_target}.",
-    ]
-    out: list[str] = []
-    for idx in range(len(capture.beats)):
-        out.append(templates[min(idx, len(templates) - 1)])
-    return out
-
-
-def _plan_walkthrough_narration(
-    display_name: str,
-    capture: LiveCaptureResult,
-    brief: ProductBrief | None,
-    *,
-    use_fireworks: bool = True,
-) -> list[str]:
-    api_key = (os.environ.get("FIREWORKS_API_KEY") or "").strip() if use_fireworks else ""
-    if api_key and capture.beats:
-        model = (
-            os.environ.get("FIREWORKS_PRODUCT_MODEL")
-            or os.environ.get("FIREWORKS_DIRECTOR_MODEL")
-            or "auto"
-        )
-        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-        providers = _nexus_providers_header(model)
-        if providers:
-            headers["x-nexus-providers"] = providers
-
-        beat_specs = [
-            {
-                "index": idx,
-                "chapter": beat.chapter,
-                "seconds": round(max(2.0, beat.end_sec - beat.start_sec), 1),
-                "on_screen": beat.context,
-            }
-            for idx, beat in enumerate(capture.beats)
-        ]
-        prompt_data = {
-            "product": display_name,
-            "url": capture.url,
-            "page_title": capture.page_title,
-            "page_description": capture.page_description,
-            "headings": capture.headings[:6],
-            "features": brief.features[:4] if brief else [],
-            "beats": beat_specs,
-        }
-        try:
-            resp = httpx.post(
-                FIREWORKS_CHAT_URL,
-                headers=headers,
-                json={
-                    "model": model,
-                    "temperature": 0.35,
-                    "max_tokens": 550,
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": (
-                                "You write crisp, natural spoken voiceover scripts for live product walkthrough videos. "
-                                "Return ONLY JSON: {\"narrations\": [\"beat 0 text\", ...]}. "
-                                "Match the exact number of beats. Keep each beat concise (~2.2 words per second of beat duration, "
-                                "1-2 short sentences), conversational, concrete, and grounded strictly in the provided product details."
-                            ),
-                        },
-                        {"role": "user", "content": json.dumps(prompt_data)},
-                    ],
-                },
-                timeout=FIREWORKS_TIMEOUT_SEC,
-            )
-            if resp.status_code == 200:
-                content = str(resp.json()["choices"][0]["message"]["content"] or "")
-                match = re.search(r"\{.*\}", content, re.S)
-                if match:
-                    parsed = json.loads(match.group(0))
-                    lines = parsed.get("narrations")
-                    if (
-                        isinstance(lines, list)
-                        and len(lines) == len(capture.beats)
-                        and all(isinstance(x, str) and x.strip() for x in lines)
-                    ):
-                        return [re.sub(r"\s+", " ", x).strip() for x in lines]
-        except Exception as exc:
-            logger.warning("Walkthrough narration Fireworks fallback: %s", exc)
-
-    return _fallback_walkthrough_narration(display_name, capture, brief)
 
 
 def _read_wav_f32(path: Path) -> np.ndarray:
@@ -1074,12 +1184,36 @@ def build_live_walkthrough_project(
     use_elevenlabs: bool = False,
     elevenlabs_voice_id: str | None = None,
     allow_local: bool = False,
+    target_duration_sec: int = DEFAULT_TARGET_SEC,
+    progress: ProgressFn | None = None,
 ) -> ProjectEDL:
-    """Record a live browser walkthrough and assemble a complete Studio ProjectEDL."""
+    """Scout, script and record a live walkthrough, then assemble a complete Studio ProjectEDL."""
     proj_dir = Path(proj_dir)
     proj_dir.mkdir(parents=True, exist_ok=True)
 
-    capture = record_live_walkthrough(live_url, proj_dir, allow_local=allow_local)
+    api_key = (os.environ.get("FIREWORKS_API_KEY") or "").strip() if use_fireworks else ""
+    model = (
+        os.environ.get("FIREWORKS_PRODUCT_MODEL")
+        or os.environ.get("FIREWORKS_DIRECTOR_MODEL")
+        or "auto"
+    )
+    session = open_session(api_key, model)
+    brief_data: dict[str, Any] = {}
+    if brief is not None:
+        brief_data = _brief_for_prompt(brief)
+        brief_data.pop("screenshots", None)
+    if (display_name or "").strip():
+        brief_data["display_name"] = (display_name or "").strip()
+
+    capture = record_live_walkthrough(
+        live_url,
+        proj_dir,
+        allow_local=allow_local,
+        session=session,
+        brief=brief_data,
+        target_duration_sec=target_duration_sec,
+        progress=progress,
+    )
 
     parsed_host = (urllib.parse.urlparse(capture.url).hostname or "app").replace("www.", "")
     resolved_name = (
@@ -1094,10 +1228,8 @@ def build_live_walkthrough_project(
     capture.video_path.unlink(missing_ok=True)
     video_duration = probe.duration if probe.duration > 0 else max(capture.duration, 10.0)
 
-    # Shift beat timestamps relative to trimmed/normalized timeline cleanly.
-    narrations = _plan_walkthrough_narration(
-        resolved_name, capture, brief, use_fireworks=use_fireworks
-    )
+    narrations = [beat.narration for beat in capture.beats]
+    _report(progress, "narrating", 0.84, "Recording the narration")
 
     beat_wavs: list[Path] = []
     beat_samples: list[np.ndarray] = []
@@ -1141,6 +1273,7 @@ def build_live_walkthrough_project(
         if final_duration <= 0:
             final_duration = total_audio_sec
 
+        _report(progress, "assembling", 0.94, "Building the project")
         # Build aligned word timings, cuts, chapters, and smoothstep zoom keyframes.
         raw_words: list[tuple[str, float, float]] = []
         for idx, beat in enumerate(capture.beats):
@@ -1157,19 +1290,23 @@ def build_live_walkthrough_project(
             for idx, (token, s, e) in enumerate(raw_words)
         ]
         analyzed_words, cuts = analyze_transcript(
-            words, final_duration, silence_threshold=1.2
+            words, final_duration, silence_threshold=1.2, scripted=True
         )
 
-        chapters = [
-            ChapterMarker(
-                id=f"ch_{idx}",
-                time=round(min(beat_starts[idx], max(0.0, final_duration - 0.2)), 3),
-                title=beat.chapter[:60],
-                durationSec=2.4,
-                enabled=True,
+        # Steps that share a chapter title get one chapter card, at the first of them.
+        chapters: list[ChapterMarker] = []
+        for idx, beat in enumerate(capture.beats):
+            if chapters and chapters[-1].title == beat.chapter[:60]:
+                continue
+            chapters.append(
+                ChapterMarker(
+                    id=f"ch_{len(chapters)}",
+                    time=round(min(beat_starts[idx], max(0.0, final_duration - 0.2)), 3),
+                    title=beat.chapter[:60],
+                    durationSec=2.4,
+                    enabled=True,
+                )
             )
-            for idx, beat in enumerate(capture.beats)
-        ]
 
         clamped_markers = [
             ClickMarker(
@@ -1210,6 +1347,17 @@ def build_live_walkthrough_project(
             ),
             status="ready",
         )
+        plan = capture.plan
+        if plan is not None:
+            edl.generation = GenerationReceipt(
+                engine="nexus" if plan.engine == "nexus" else "local",
+                model=plan.model,
+                latencyMs=plan.latency_ms,
+                style=plan.treatment.style,
+                targetDurationSec=plan.target_sec,
+                plannedSteps=len(plan.actions),
+                recordedSteps=capture.recorded_steps,
+            )
         (proj_dir / "edl.json").write_text(edl.model_dump_json(indent=2), encoding="utf-8")
         return edl
     finally:
@@ -1230,6 +1378,8 @@ def try_build_repo_walkthrough(
     use_fireworks: bool = True,
     use_elevenlabs: bool = False,
     elevenlabs_voice_id: str | None = None,
+    target_duration_sec: int = DEFAULT_TARGET_SEC,
+    progress: ProgressFn | None = None,
 ) -> ProjectEDL | None:
     """Attempt a real browser walkthrough for a repository; return None to fall back cleanly."""
     brief = extract_product_brief(repo_root, snapshot, source_input)
@@ -1256,6 +1406,8 @@ def try_build_repo_walkthrough(
                 use_elevenlabs=use_elevenlabs,
                 elevenlabs_voice_id=elevenlabs_voice_id,
                 allow_local=False,
+                target_duration_sec=target_duration_sec,
+                progress=progress,
             )
         except Exception as exc:
             logger.warning("Live URL walkthrough failed for '%s' (%s); trying fallback", live_url, exc)
@@ -1276,6 +1428,8 @@ def try_build_repo_walkthrough(
                     use_elevenlabs=use_elevenlabs,
                     elevenlabs_voice_id=elevenlabs_voice_id,
                     allow_local=True,
+                    target_duration_sec=target_duration_sec,
+                    progress=progress,
                 )
         except Exception as exc:
             logger.warning("Static HTML walkthrough failed for '%s': %s", static_dir, exc)
