@@ -28,11 +28,16 @@ import {
   type ProjectSummary,
 } from "../api/client";
 import type { RepoDemoMode } from "../types/edl";
-import { formatClock } from "../lib/format";
+import { clamp, formatClock, type WalkthroughLength } from "../lib/format";
+import {
+  readStoredWalkthroughLength,
+  storeWalkthroughLength,
+} from "../lib/walkthroughLength";
 import ToggleSwitch from "./ToggleSwitch";
 import ThemeToggle from "./ThemeToggle";
 import type { Theme } from "../lib/theme";
 import VoiceSelect from "./VoiceSelect";
+import WalkthroughLengthPicker from "./WalkthroughLengthPicker";
 import { errorText } from "../lib/errors";
 import ErrorText from "./ErrorText";
 
@@ -43,6 +48,10 @@ interface HomeViewProps {
   onToggleTheme: () => void;
   busy: boolean;
   pipeline: string | null;
+  /** 0 to 1 while the running step reports real progress, otherwise null. */
+  pipelineProgress: number | null;
+  /** What to expect from the running step, shown under its progress. */
+  pipelineHint: string | null;
   error: string | null;
   useFireworks: boolean;
   onToggleFireworks: (enabled: boolean) => void;
@@ -62,6 +71,7 @@ interface HomeViewProps {
     repoUrl: string,
     mode: RepoDemoMode,
     liveUrl?: string,
+    targetDurationSec?: number,
   ) => void;
   onOpenProject: (projectId: string) => void;
   onError: (message: string) => void;
@@ -105,6 +115,8 @@ export default function HomeView({
   onToggleTheme,
   busy,
   pipeline,
+  pipelineProgress,
+  pipelineHint,
   error,
   useFireworks,
   onToggleFireworks,
@@ -126,6 +138,9 @@ export default function HomeView({
   const [repoUrl, setRepoUrl] = useState("");
   const [liveUrl, setLiveUrl] = useState("");
   const [repoMode, setRepoMode] = useState<RepoDemoMode>("walkthrough");
+  const [walkthroughLength, setWalkthroughLength] = useState<WalkthroughLength>(
+    () => readStoredWalkthroughLength(),
+  );
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -198,6 +213,21 @@ export default function HomeView({
     },
     [onError],
   );
+
+  const handleLengthChange = useCallback((length: WalkthroughLength) => {
+    setWalkthroughLength(length);
+    storeWalkthroughLength(length);
+  }, []);
+
+  const repoIsLiveUrl =
+    repoUrl.trim().toLowerCase().startsWith("http") &&
+    !repoUrl.toLowerCase().includes("github.com");
+  const showLiveUrlField =
+    repoMode === "walkthrough" && repoUrl.trim().length > 0 && !repoIsLiveUrl;
+  const progressPercent =
+    pipelineProgress === null
+      ? null
+      : Math.round(clamp(pipelineProgress, 0, 1) * 100);
 
   const healthy = health?.status === "ok";
   const statusText = healthy
@@ -325,8 +355,9 @@ export default function HomeView({
                     />
                   </div>
                   <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                    Powers Director command parsing, Product Demo scriptwriting,
-                    and Whisper Turbo transcription. Off uses on-device models.
+                    Directs live walkthroughs, parses Director commands, writes
+                    Product Demo scripts and runs Whisper Turbo transcription.
+                    Off uses the on-device director and models.
                   </p>
 
                   <div className="my-3 border-t border-border/80" />
@@ -489,6 +520,7 @@ export default function HomeView({
                       trimmed,
                       repoMode,
                       cleanLive ? cleanLive : undefined,
+                      repoMode === "walkthrough" ? walkthroughLength : undefined,
                     ),
                   );
                 }}
@@ -496,8 +528,7 @@ export default function HomeView({
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-background/75 px-3 py-2 transition-colors focus-within:border-foreground/40">
-                    {repoUrl.trim().toLowerCase().startsWith("http") &&
-                    !repoUrl.toLowerCase().includes("github.com") ? (
+                    {repoIsLiveUrl ? (
                       <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
                     ) : (
                       <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -522,7 +553,7 @@ export default function HomeView({
                         {
                           value: "walkthrough",
                           label: "Walkthrough",
-                          tip: "Record a live browser walkthrough with cursor motion, safe clicks, scrolling, and zoom markers",
+                          tip: "Scouts your live app, writes a script that suits the product, then records the take with cursor, typing and zoom",
                         },
                         {
                           value: "product",
@@ -565,32 +596,73 @@ export default function HomeView({
                   </button>
                 </div>
 
-                {repoMode === "walkthrough" &&
-                  repoUrl.trim().length > 0 &&
-                  !(
-                    repoUrl.trim().toLowerCase().startsWith("http") &&
-                    !repoUrl.toLowerCase().includes("github.com")
-                  ) && (
-                    <div className="flex items-center gap-2 rounded-xl border border-border/80 bg-background/50 px-3 py-1.5 transition-colors focus-within:border-foreground/35">
-                      <Globe className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      <input
-                        type="url"
-                        value={liveUrl}
-                        disabled={busy}
-                        onChange={(event) => setLiveUrl(event.target.value)}
-                        placeholder="Optional live app URL to record (auto-detects GitHub homepage / README link if blank)…"
-                        aria-label="Optional live app URL"
-                        className="min-w-0 flex-1 bg-transparent text-[12px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
-                      />
-                    </div>
-                  )}
+                {repoMode === "walkthrough" && (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    {showLiveUrlField && (
+                      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border/80 bg-background/50 px-3 py-1.5 transition-colors focus-within:border-foreground/35">
+                        <Globe className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <input
+                          type="url"
+                          value={liveUrl}
+                          disabled={busy}
+                          onChange={(event) => setLiveUrl(event.target.value)}
+                          placeholder="Optional live app URL to record (auto-detects GitHub homepage / README link if blank)…"
+                          aria-label="Optional live app URL"
+                          className="min-w-0 flex-1 bg-transparent text-[12px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
+                        />
+                      </div>
+                    )}
+                    <WalkthroughLengthPicker
+                      value={walkthroughLength}
+                      onChange={handleLengthChange}
+                      disabled={busy}
+                      className="sm:ml-auto sm:shrink-0"
+                    />
+                  </div>
+                )}
               </form>
             </div>
 
             {pipeline && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-border bg-secondary/60 px-3.5 py-3 text-xs text-foreground">
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
-                <span>{pipeline}</span>
+              <div className="rounded-xl border border-border bg-secondary/60 px-3.5 py-3 text-xs text-foreground">
+                <div className="flex items-center gap-2.5">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+                  <span
+                    id="pipeline-message"
+                    aria-live="polite"
+                    className="min-w-0 flex-1 break-words"
+                  >
+                    {pipeline}
+                  </span>
+                  {progressPercent !== null && (
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 tabular-nums text-muted-foreground"
+                    >
+                      {progressPercent}%
+                    </span>
+                  )}
+                </div>
+                {progressPercent !== null && (
+                  <div
+                    role="progressbar"
+                    aria-labelledby="pipeline-message"
+                    aria-valuenow={progressPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-foreground/15"
+                  >
+                    <div
+                      className="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none"
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </div>
+                )}
+                {pipelineHint && (
+                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                    {pipelineHint}
+                  </p>
+                )}
               </div>
             )}
 
@@ -617,8 +689,9 @@ export default function HomeView({
                   <div key={project.projectId} className="group relative">
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => onOpenProject(project.projectId)}
-                      className="studio-btn w-full rounded-xl border border-border/80 bg-card/70 px-3.5 py-3 text-left shadow-sm hover:border-primary/45 hover:bg-card"
+                      className="studio-btn w-full rounded-xl border border-border/80 bg-card/70 px-3.5 py-3 text-left shadow-sm hover:border-primary/45 hover:bg-card disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <div className="truncate pr-6 text-[13px] font-medium text-foreground">
                         {project.filename}

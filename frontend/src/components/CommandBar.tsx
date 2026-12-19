@@ -8,6 +8,7 @@ import {
 import { Check, Loader2, Sparkles, X } from "lucide-react";
 import type { CommandResponse } from "../types/edl";
 import { errorText } from "../lib/errors";
+import { shortModelName } from "../lib/format";
 
 interface CommandBarProps {
   onRun: (instruction: string) => Promise<CommandResponse | null>;
@@ -26,8 +27,6 @@ const QUICK_COMMANDS = [
   "One-click demo polish",
 ] as const;
 
-const FIREWORKS_MODEL_PREFIX = "accounts/fireworks/models/";
-
 interface Receipt {
   actions: CommandResponse["actions"];
   engine: CommandResponse["engine"];
@@ -35,13 +34,6 @@ interface Receipt {
   model?: string | null;
   latencyMs?: number | null;
   error?: boolean;
-}
-
-function shortModelName(model: string | null | undefined): string | null {
-  if (!model) return null;
-  return model.startsWith(FIREWORKS_MODEL_PREFIX)
-    ? model.slice(FIREWORKS_MODEL_PREFIX.length)
-    : model;
 }
 
 function formatEngineLabel(receipt: Receipt): string {
