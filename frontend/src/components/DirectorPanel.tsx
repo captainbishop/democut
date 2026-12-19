@@ -24,7 +24,21 @@ interface DirectorPanelProps {
   onAddChapterAtPlayhead: () => void;
 }
 
-const ASPECT_RATIOS: VideoStyle["aspectRatio"][] = ["16:9", "16:10", "4:3"];
+const ASPECT_RATIOS: Array<{
+  value: VideoStyle["aspectRatio"];
+  hint: string;
+}> = [
+  { value: "16:9", hint: "Widescreen (YouTube, docs)" },
+  { value: "16:10", hint: "Laptop screen" },
+  { value: "4:3", hint: "Classic" },
+  { value: "1:1", hint: "Square (feeds, LinkedIn)" },
+  { value: "9:16", hint: "Vertical (Reels, Shorts, TikTok)" },
+];
+const CAPTION_SIZES: Array<{ value: CaptionStyle["size"]; label: string }> = [
+  { value: "small", label: "S" },
+  { value: "medium", label: "M" },
+  { value: "large", label: "L" },
+];
 const TARGET_PRESETS = [60, 120, 180];
 const SILENCE_SPEEDS = [2, 2.5, 3];
 const SILENCE_MODES: Array<{ key: VideoStyle["silenceMode"]; label: string }> = [
@@ -174,16 +188,17 @@ export default function DirectorPanel({
           <section className="space-y-4">
             <div className="space-y-1.5">
               <span className="text-[11px] text-zinc-400">Aspect ratio</span>
-              <div className="grid grid-cols-3 gap-1 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5">
-                {ASPECT_RATIOS.map((ratio) => {
+              <div className="grid grid-cols-5 gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5">
+                {ASPECT_RATIOS.map(({ value: ratio, hint }) => {
                   const active = style.aspectRatio === ratio;
                   return (
                     <button
                       key={ratio}
                       type="button"
+                      title={hint}
                       onClick={() => updateStyle({ aspectRatio: ratio })}
                       aria-pressed={active}
-                      className={`studio-btn rounded-md py-1.5 text-[11px] font-medium tabular-nums transition-colors ${
+                      className={`studio-btn rounded-md py-1.5 text-[10.5px] font-medium tabular-nums transition-colors ${
                         active
                           ? "bg-zinc-800 text-zinc-50"
                           : "text-zinc-500 hover:text-zinc-200"
@@ -284,6 +299,45 @@ export default function DirectorPanel({
                     {position}
                   </button>
                 ))}
+              </div>
+              <div
+                className={`flex items-center justify-between gap-2 transition-opacity ${
+                  captions.enabled ? "opacity-100" : "opacity-40"
+                }`}
+              >
+                <span className="text-[10.5px] text-zinc-500">Text size</span>
+                <div className="flex gap-0.5 rounded-lg bg-zinc-950/60 p-0.5">
+                  {CAPTION_SIZES.map((item) => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      disabled={!captions.enabled}
+                      aria-pressed={(captions.size ?? "medium") === item.value}
+                      aria-label={`${item.value} captions`}
+                      onClick={() => updateCaptions({ size: item.value })}
+                      className={`studio-btn h-6 w-7 rounded-md text-[10.5px] font-medium ${
+                        (captions.size ?? "medium") === item.value
+                          ? "bg-zinc-800 text-zinc-100"
+                          : "text-zinc-500 hover:text-zinc-200"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div
+                className={`flex items-center justify-between gap-2 transition-opacity ${
+                  captions.enabled ? "opacity-100" : "opacity-40"
+                }`}
+              >
+                <span className="text-[10.5px] text-zinc-500">Highlight spoken word</span>
+                <ToggleSwitch
+                  checked={captions.highlightActiveWord}
+                  disabled={!captions.enabled}
+                  onChange={(value) => updateCaptions({ highlightActiveWord: value })}
+                  label="Highlight spoken word"
+                />
               </div>
             </div>
 

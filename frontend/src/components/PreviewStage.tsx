@@ -18,7 +18,7 @@ import {
   VolumeX,
   ZoomIn,
 } from "lucide-react";
-import type { ProjectEDL } from "../types/edl";
+import type { ProjectEDL, VideoStyle } from "../types/edl";
 import { evaluateCamera } from "../engine/camera";
 import { backdropCss, backdropImageUrl } from "../engine/backdrops";
 import {
@@ -29,6 +29,21 @@ import {
   sourceToEditedTime,
 } from "../engine/playback";
 import { clamp, formatPrecise } from "../lib/format";
+
+const ASPECT_VALUES: Record<VideoStyle["aspectRatio"], number> = {
+  "16:9": 16 / 9,
+  "16:10": 16 / 10,
+  "4:3": 4 / 3,
+  "1:1": 1,
+  "9:16": 9 / 16,
+};
+
+/** Mirrors backend/app/services/renderer.py::CAPTION_SIZE_FACTORS. */
+const CAPTION_SIZE_FACTORS: Record<VideoStyle["captions"]["size"], number> = {
+  small: 0.8,
+  medium: 1,
+  large: 1.3,
+};
 
 interface PreviewStageProps {
   project: ProjectEDL;
@@ -76,6 +91,7 @@ export default function PreviewStage({
   const lastScaleRef = useRef(1);
 
   const style = project.style;
+  const captionSize = style.captions.size ?? "medium";
   const silenceMode = style.silenceMode ?? "cut";
   const silenceSpeed = style.silenceSpeed ?? 2.5;
   const spans = useMemo(
@@ -274,12 +290,7 @@ export default function PreviewStage({
     return () => cancelAnimationFrame(raf);
   }, [videoRef]);
 
-  const ratio =
-    style.aspectRatio === "16:9"
-      ? 16 / 9
-      : style.aspectRatio === "16:10"
-        ? 16 / 10
-        : 4 / 3;
+  const ratio = ASPECT_VALUES[style.aspectRatio] ?? 16 / 9;
   const availW = Math.max(180, stageSize.w - 48);
   const availH = Math.max(140, stageSize.h - 48 - 64);
   let frameW = availW;
@@ -292,17 +303,31 @@ export default function PreviewStage({
   const frameStyle: CSSProperties = hasSize
     ? { width: frameW, height: frameH }
     : { width: "100%", aspectRatio: String(ratio) };
-  const referenceWidth = hasSize ? frameW : 640;
-  const previewPadding = Math.max(0, (style.padding / 1000) * referenceWidth);
-  const previewRadius = Math.max(0, (style.cornerRadius / 1000) * referenceWidth);
+  // Style values are tuned on the export's 1080px short side (renderer.py
+  // visual_scale), so scale everything from the frame's short side here too.
+  const shortSide = hasSize ? Math.min(frameW, frameH) : 360;
+  const exportUnit = shortSide / 1080;
+  // Mirrors renderer.py::_compute_inner_rect: padding is clamped, then the
+  // recording keeps its own aspect ratio inside the padded area.
+  const previewPadding = Math.max(
+    0,
+    Math.min(style.padding * exportUnit, shortSide / 2 - 8 * exportUnit),
+  );
+  const sourceAspect =
+    project.source.width > 0 && project.source.height > 0
+      ? project.source.width / project.source.height
+      : 16 / 9;
+  let innerW = Math.max(2, frameW - 2 * previewPadding);
+  let innerH = Math.max(2, frameH - 2 * previewPadding);
+  if (innerW / innerH > sourceAspect) innerW = innerH * sourceAspect;
+  else innerH = innerW / sourceAspect;
+  const previewRadius = Math.max(0, style.cornerRadius * exportUnit);
   const backdropImage = backdropImageUrl(style, project.projectId);
   // Blur is authored against the 1080p export, like the renderer's visual scale.
-  const backdropBlurPx =
-    (style.backdropBlur ?? 0) * ((hasSize ? frameH : 360) / 1080);
+  const backdropBlurPx = (style.backdropBlur ?? 0) * exportUnit;
 
   // Chapter card metrics scaled from the 1080p reference (renderer.py parity).
-  const effectiveFrameH = hasSize ? frameH : 360;
-  const chapterUnit = effectiveFrameH / 1080;
+  const chapterUnit = exportUnit;
   const chapterMargin = Math.max(10, Math.round(26 * chapterUnit));
   const chapterPadX = Math.max(10, Math.round(18 * chapterUnit));
   const chapterPadY = Math.max(7, Math.round(13 * chapterUnit));
@@ -315,12 +340,15 @@ export default function PreviewStage({
 
   // Caption pill metrics scaled proportionally to frame height (renderer.py parity)
   // so subtitles stay compact and never obscure the screen recording.
-  const captionFontSize = Math.max(9, Math.round(effectiveFrameH * 0.026));
+  const captionFontSize = Math.max(
+    9,
+    Math.round(shortSide * 0.026 * (CAPTION_SIZE_FACTORS[captionSize] ?? 1)),
+  );
   const captionPadX = Math.max(8, Math.round(captionFontSize * 0.7));
   const captionPadY = Math.max(3, Math.round(captionFontSize * 0.34));
   const captionGapX = Math.max(4, Math.round(captionFontSize * 0.35));
   const captionRadius = Math.max(6, Math.round(captionFontSize * 0.55));
-  const captionMargin = Math.max(6, Math.round(effectiveFrameH / 44));
+  const captionMargin = Math.max(6, Math.round(shortSide / 44));
 
   function handlePreviewClick(event: ReactMouseEvent<HTMLDivElement>) {
     if (!clickToZoom) return;
@@ -380,7 +408,7 @@ export default function PreviewStage({
         style={frameStyle}
       >
         <div
-          className="keep-dark relative flex w-full h-full overflow-hidden shadow-2xl shadow-black/60"
+          className="keep-dark relative flex w-full h-full items-center justify-center overflow-hidden shadow-2xl shadow-black/60"
           style={{
             background: backdropCss(style),
             padding: previewPadding,
@@ -402,10 +430,11 @@ export default function PreviewStage({
           <div
             ref={innerRef}
             onClick={handlePreviewClick}
-            className={`relative w-full h-full overflow-hidden bg-black ${
-              clickToZoom ? "cursor-crosshair" : ""
-            }`}
+            className={`relative shrink-0 overflow-hidden bg-black ${
+              hasSize ? "" : "w-full h-full"
+            } ${clickToZoom ? "cursor-crosshair" : ""}`}
             style={{
+              ...(hasSize ? { width: innerW, height: innerH } : {}),
               borderRadius: previewRadius,
               boxShadow: style.shadow
                 ? "0 30px 80px -20px rgba(0,0,0,0.8), 0 12px 28px -12px rgba(0,0,0,0.55)"

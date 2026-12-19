@@ -337,3 +337,30 @@ def test_render_project_raises_when_all_content_is_cut(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="All content is cut"):
         render_project(tmp_path, edl, output_path)
     assert not output_path.exists()
+
+
+@pytest.mark.parametrize("ratio,expected", [("9:16", (720, 1280)), ("1:1", (720, 720))])
+def test_export_vertical_and_square_formats(ratio: str, expected: tuple[int, int]) -> None:
+    client = TestClient(app)
+    sample_resp = client.post("/api/projects/sample")
+    assert sample_resp.status_code == 200
+    edl = sample_resp.json()
+    project_id = edl["projectId"]
+    proj_dir = DATA_DIR / project_id
+    try:
+        edl["style"]["aspectRatio"] = ratio
+        edl["style"]["captions"]["size"] = "large"
+        saved = client.put(f"/api/projects/{project_id}/edl", json=edl)
+        assert saved.status_code == 200, saved.text
+
+        start_resp = client.post(
+            f"/api/projects/{project_id}/export", json={"preset": "social-720p"}
+        )
+        assert start_resp.status_code == 200
+        job = start_resp.json()
+        status = _wait_for_export(client, job["jobId"])
+        assert status["status"] == "completed", status.get("error")
+        probe = probe_video(proj_dir / f"export_{job['jobId']}.mp4")
+        assert (probe.width, probe.height) == expected
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)

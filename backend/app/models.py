@@ -88,10 +88,11 @@ class CaptionStyle(BaseModel):
     enabled: bool = True
     position: Literal["bottom", "top"] = "bottom"
     highlightActiveWord: bool = True
+    size: Literal["small", "medium", "large"] = "medium"
 
 
 class VideoStyle(BaseModel):
-    aspectRatio: Literal["16:9", "16:10", "4:3"] = "16:9"
+    aspectRatio: Literal["16:9", "16:10", "4:3", "1:1", "9:16"] = "16:9"
     padding: int = Field(ge=0, le=160, default=48)
     cornerRadius: int = Field(ge=0, le=48, default=18)
     shadow: bool = True

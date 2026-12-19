@@ -62,10 +62,11 @@ export interface CaptionStyle {
   enabled: boolean;
   position: "bottom" | "top";
   highlightActiveWord: boolean;
+  size: "small" | "medium" | "large";
 }
 
 export interface VideoStyle {
-  aspectRatio: "16:9" | "16:10" | "4:3";
+  aspectRatio: "16:9" | "16:10" | "4:3" | "1:1" | "9:16";
   padding: number;
   cornerRadius: number;
   shadow: boolean;
@@ -107,6 +108,12 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
         typeof style.silenceThreshold === "number"
           ? style.silenceThreshold
           : DEFAULT_SILENCE_THRESHOLD,
+      captions: {
+        enabled: style.captions?.enabled ?? true,
+        position: style.captions?.position === "top" ? "top" : "bottom",
+        highlightActiveWord: style.captions?.highlightActiveWord ?? true,
+        size: style.captions?.size ?? "medium",
+      },
       backdropColor: style.backdropColor ?? "#1f1f23",
       backdropColor2: style.backdropColor2 ?? "#0a0a0a",
       backdropAngle:

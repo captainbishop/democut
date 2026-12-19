@@ -253,8 +253,13 @@ _SHADOW_ON = re.compile(
     re.I,
 )
 _ASPECT = re.compile(
-    r"\b(16\s*:\s*9|16\s*:\s*10|4\s*:\s*3|16\s*[x×]\s*9|16\s*[x×]\s*10|4\s*[x×]\s*3)\b",
+    r"\b(16\s*:\s*9|16\s*:\s*10|4\s*:\s*3|1\s*:\s*1|9\s*:\s*16|"
+    r"16\s*[x×]\s*9|16\s*[x×]\s*10|4\s*[x×]\s*3|1\s*[x×]\s*1|9\s*[x×]\s*16)\b",
     re.I,
+)
+_ASPECT_WORDS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:vertical|portrait|reels?|shorts|tiktok|stories)\b", re.I), "9:16"),
+    (re.compile(r"\bsquare\b", re.I), "1:1"),
 )
 
 
@@ -520,6 +525,20 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
             caption_args["position"] = "top"
         elif re.search(r"\bbottom\b", scrubbed_lower):
             caption_args["position"] = "bottom"
+        if re.search(r"\b(?:large|larger|big|bigger)\b", scrubbed_lower):
+            caption_args["size"] = "large"
+        elif re.search(r"\b(?:small|smaller|tiny)\b", scrubbed_lower):
+            caption_args["size"] = "small"
+        elif re.search(r"\b(?:medium|normal|default)\s+(?:size|captions?)\b", scrubbed_lower):
+            caption_args["size"] = "medium"
+        if re.search(r"\bhighlight", scrubbed_lower):
+            caption_args["highlight"] = not re.search(
+                r"\b(?:no|without|disable|turn\s+off|stop)\b[^.]*highlight|highlight\w*\s+off\b",
+                scrubbed_lower,
+            )
+            # "Turn off the highlight" is about the highlight, not the captions.
+            if not re.search(r"\bcaptions?\s+(?:on|off)\b", scrubbed_lower):
+                caption_args.pop("enabled", None)
         if caption_args:
             return {"name": "set_captions", "arguments": caption_args}
 
@@ -545,6 +564,9 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
     if match:
         ratio = re.sub(r"\s+", "", match.group(1)).replace("x", ":").replace("×", ":")
         return {"name": "set_aspect_ratio", "arguments": {"ratio": ratio}}
+    for pattern, ratio in _ASPECT_WORDS:
+        if pattern.search(scrubbed) and not _BACKDROP_WORD.search(scrubbed):
+            return {"name": "set_aspect_ratio", "arguments": {"ratio": ratio}}
 
     # --- Backdrop ---------------------------------------------------------
     if _BACKDROP_WORD.search(clause):

@@ -29,16 +29,22 @@ PRESET_DIMENSIONS: dict[str, dict[str, tuple[int, int]]] = {
         "16:9": (1920, 1080),
         "16:10": (1920, 1200),
         "4:3": (1440, 1080),
+        "1:1": (1080, 1080),
+        "9:16": (1080, 1920),
     },
     "social-720p": {
         "16:9": (1280, 720),
         "16:10": (1280, 800),
         "4:3": (960, 720),
+        "1:1": (720, 720),
+        "9:16": (720, 1280),
     },
     "preview-gif": {
         "16:9": (960, 540),
         "16:10": (960, 600),
         "4:3": (720, 540),
+        "1:1": (540, 540),
+        "9:16": (540, 960),
     },
 }
 
@@ -88,6 +94,9 @@ _MONO_FONT_CANDIDATES = (
 )
 
 _CHAPTER_FADE_SEC = 0.25
+
+# Mirrors frontend/src/components/PreviewStage.tsx::CAPTION_SIZE_FACTORS.
+CAPTION_SIZE_FACTORS: dict[str, float] = {"small": 0.8, "medium": 1.0, "large": 1.3}
 
 
 def _compute_inner_rect(
@@ -259,6 +268,7 @@ class _CaptionRenderer:
         height: int,
         position: str,
         highlight_active: bool,
+        size_factor: float = 1.0,
     ) -> None:
         self.visible = sorted(
             (word for word in words if not word.cut and word.end > word.start),
@@ -268,7 +278,10 @@ class _CaptionRenderer:
         self.height = height
         self.position = position
         self.highlight_active = highlight_active
-        self._margin = max(12, height // 44)
+        # Scale from the short side so vertical and square frames match 16:9.
+        self.base = min(width, height)
+        self.size_factor = size_factor
+        self._margin = max(12, self.base // 44)
         # Cache the small caption pill as pre-split BGR + alpha arrays so each
         # frame only alpha-composites its bounding box directly in NumPy.
         self._cache: dict[
@@ -314,7 +327,7 @@ class _CaptionRenderer:
     def _render_overlay(
         self, chunk: list[TranscriptWord], active_id: str | None
     ) -> Image.Image:
-        base_size = max(14, int(round(self.height * 0.026)))
+        base_size = max(14, int(round(self.base * 0.026 * self.size_factor)))
         measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
         font = _load_caption_font(base_size)
         font_size = base_size
@@ -654,7 +667,9 @@ def render_project(
 
     # Style values are authored against the 1080p reference canvas; scale them
     # with the output height so 720p / 540p exports match 1080p proportions.
-    visual_scale = height / 1080.0
+    # Style values are tuned on the 1080p short side; vertical and square
+    # outputs scale from their short side too so framing stays proportional.
+    visual_scale = min(width, height) / 1080.0
     padding = max(0, int(round(edl.style.padding * visual_scale)))
     corner_radius = max(0, int(round(edl.style.cornerRadius * visual_scale)))
 
@@ -679,6 +694,7 @@ def render_project(
             height,
             edl.style.captions.position,
             edl.style.captions.highlightActiveWord,
+            size_factor=CAPTION_SIZE_FACTORS.get(edl.style.captions.size, 1.0),
         )
 
     chapter_renderer: _ChapterRenderer | None = None
@@ -689,7 +705,7 @@ def render_project(
             inner_h,
             offset_x,
             offset_y,
-            height,
+            min(width, height),
             at_bottom=(
                 edl.style.captions.enabled
                 and edl.style.captions.position == "top"

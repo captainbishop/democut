@@ -10,8 +10,9 @@ from .backdrops import PRESET_IDS
 from .analyzer import compute_playback_spans, rebuild_silence_cuts
 
 BACKDROPS = PRESET_IDS
-ASPECT_RATIOS = ("16:9", "16:10", "4:3")
+ASPECT_RATIOS = ("16:9", "16:10", "4:3", "1:1", "9:16")
 CAPTION_POSITIONS = ("bottom", "top")
+CAPTION_SIZES = ("small", "medium", "large")
 PAUSE_MODES = ("cut", "speedup")
 
 _NON_WORD_RE = re.compile(r"[^\w']+")
@@ -318,7 +319,7 @@ def set_backdrop_color(
 
 
 def set_aspect_ratio(
-    edl: ProjectEDL, ratio: Literal["16:9", "16:10", "4:3"]
+    edl: ProjectEDL, ratio: str
 ) -> tuple[ProjectEDL, ToolActionResult]:
     if ratio not in ASPECT_RATIOS:
         raise ValueError(f"Unsupported aspect ratio '{ratio}'")
@@ -368,9 +369,13 @@ def set_captions(
     edl: ProjectEDL,
     enabled: bool | None = None,
     position: Literal["bottom", "top"] | None = None,
+    size: Literal["small", "medium", "large"] | None = None,
+    highlight: bool | None = None,
 ) -> tuple[ProjectEDL, ToolActionResult]:
     if position is not None and position not in CAPTION_POSITIONS:
         raise ValueError(f"Unsupported caption position '{position}'")
+    if size is not None and size not in CAPTION_SIZES:
+        raise ValueError(f"Unsupported caption size '{size}'")
     new_edl = edl.model_copy(deep=True)
     applied: dict[str, Any] = {}
     if enabled is not None:
@@ -379,20 +384,28 @@ def set_captions(
     if position is not None:
         new_edl.style.captions.position = position
         applied["position"] = position
+    if size is not None:
+        new_edl.style.captions.size = size
+        applied["size"] = size
+    if highlight is not None:
+        new_edl.style.captions.highlightActiveWord = bool(highlight)
+        applied["highlight"] = bool(highlight)
     if not applied:
         return edl, ToolActionResult(
             tool="set_captions",
             summary="No caption changes supplied.",
             args={},
         )
+    parts: list[str] = []
     if "enabled" in applied:
-        status = "enabled" if applied["enabled"] else "disabled"
-        summary = f"Captions {status}"
-        if "position" in applied:
-            summary += f" at {applied['position']}"
-        summary += "."
-    else:
-        summary = f"Captions moved to {applied['position']}."
+        parts.append("on" if applied["enabled"] else "off")
+    if "position" in applied:
+        parts.append(f"at the {applied['position']}")
+    if "size" in applied:
+        parts.append(f"{applied['size']} text")
+    if "highlight" in applied:
+        parts.append("word highlight " + ("on" if applied["highlight"] else "off"))
+    summary = "Captions " + ", ".join(parts) + "."
     return new_edl, ToolActionResult(
         tool="set_captions", summary=summary, args=applied
     )
@@ -932,10 +945,12 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     ),
     _schema(
         "set_captions",
-        "Enable/disable captions or move them between bottom and top.",
+        "Turn captions on/off, move them between bottom and top, resize them, or toggle the active-word highlight.",
         {
             "enabled": {"type": "boolean"},
             "position": {"type": "string", "enum": list(CAPTION_POSITIONS)},
+            "size": {"type": "string", "enum": list(CAPTION_SIZES)},
+            "highlight": {"type": "boolean", "description": "Highlight the word being spoken."},
         },
         [],
     ),

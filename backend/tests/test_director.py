@@ -626,3 +626,32 @@ def test_set_backdrop_color_tool_validates_and_applies() -> None:
 
     with pytest.raises(ValueError):
         set_backdrop_color(edl, "blue-ish")
+
+
+def test_local_parser_handles_formats_and_caption_styles() -> None:
+    from app.services.director_agent import parse_local_commands
+
+    edl = _sample_edl()
+    assert parse_local_commands(edl, "switch to vertical") == [
+        {"name": "set_aspect_ratio", "arguments": {"ratio": "9:16"}}
+    ]
+    assert parse_local_commands(edl, "set aspect ratio to 1:1") == [
+        {"name": "set_aspect_ratio", "arguments": {"ratio": "1:1"}}
+    ]
+    assert parse_local_commands(edl, "small captions at the top") == [
+        {"name": "set_captions", "arguments": {"position": "top", "size": "small"}}
+    ]
+    assert parse_local_commands(edl, "turn off word highlight on captions") == [
+        {"name": "set_captions", "arguments": {"highlight": False}}
+    ]
+
+
+def test_set_captions_size_and_highlight() -> None:
+    from app.services.director_tools import set_captions
+
+    new_edl, action = set_captions(_sample_edl(), size="large", highlight=False)
+    assert new_edl.style.captions.size == "large"
+    assert new_edl.style.captions.highlightActiveWord is False
+    assert "large" in action.summary
+    with pytest.raises(ValueError):
+        set_captions(_sample_edl(), size="huge")  # type: ignore[arg-type]
