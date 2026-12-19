@@ -46,9 +46,11 @@ import ShortcutsModal from "./components/ShortcutsModal";
 import VoiceoverModal from "./components/VoiceoverModal";
 import AuthModal from "./components/AuthModal";
 import StudioTooltip from "./components/StudioTooltip";
+import { useTheme } from "./lib/theme";
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [theme, toggleTheme] = useTheme();
   const {
     edl: project,
     canUndo,
@@ -815,6 +817,8 @@ export default function App() {
         <HomeView
           health={health}
           user={user}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           busy={busy}
           pipeline={pipeline}
           error={error}
@@ -863,6 +867,8 @@ export default function App() {
       <TopBar
         project={project}
         user={user}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         editedDuration={editedDuration}
         saveState={saveState}
         canUndo={canUndo}

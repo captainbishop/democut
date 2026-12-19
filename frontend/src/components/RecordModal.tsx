@@ -404,7 +404,7 @@ export default function RecordModal({
           <button
             type="button"
             onClick={requestClose}
-            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50"
             title={recording ? "Stop recording" : "Close"}
             aria-label={recording ? "Stop recording" : "Close"}
           >
@@ -471,7 +471,7 @@ export default function RecordModal({
                 type="button"
                 disabled={!supported || starting}
                 onClick={() => void startRecording()}
-                className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {starting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -485,7 +485,7 @@ export default function RecordModal({
             <div className="space-y-4">
               <div
                 onClick={handlePreviewClick}
-                className="relative aspect-video w-full cursor-crosshair overflow-hidden rounded-xl border border-zinc-800 bg-black select-none"
+                className="keep-dark relative aspect-video w-full cursor-crosshair overflow-hidden rounded-xl border border-zinc-800 bg-black select-none"
                 title="Click to pin a zoom marker"
               >
                 <video

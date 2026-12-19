@@ -358,7 +358,7 @@ export default function TimelineBar({
         {/* Hover scrub hairline */}
         {showHover && (
           <div
-            className="pointer-events-none absolute top-0 bottom-0 z-[8] w-px bg-white/35"
+            className="pointer-events-none absolute top-0 bottom-0 z-[8] w-px bg-zinc-50/35"
             style={{ left: `${hoverPct}%` }}
           >
             <div className="absolute top-1 left-0 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-600 bg-zinc-900 px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums text-zinc-100 shadow-md">
@@ -394,7 +394,7 @@ export default function TimelineBar({
               className={`group absolute top-1.5 z-10 h-4 rounded-full border px-2.5 text-[9px] font-semibold leading-none text-white shadow transition touch-none cursor-grab active:cursor-grabbing ${
                 isManual
                   ? "bg-cyan-500/70 border-cyan-300/50"
-                  : "bg-zinc-600/90 border-zinc-400/50"
+                  : "bg-zinc-500/90 border-zinc-400/50"
               } ${kf.enabled ? "" : "opacity-35"} ${
                 isSelected ? "ring-2 ring-white/70 ring-offset-1 ring-offset-zinc-900" : ""
               } ${isDragging ? "brightness-125 z-20" : "hover:brightness-125"}`}
@@ -414,7 +414,7 @@ export default function TimelineBar({
                   className={`h-2 w-0.5 rounded-full transition-colors ${
                     dragMode === "start"
                       ? "bg-white/80"
-                      : "bg-white/0 group-hover:bg-white/60"
+                      : "bg-white/0 group-hover:bg-zinc-50/60"
                   }`}
                 />
               </div>
@@ -429,7 +429,7 @@ export default function TimelineBar({
                   className={`h-2 w-0.5 rounded-full transition-colors ${
                     dragMode === "end"
                       ? "bg-white/80"
-                      : "bg-white/0 group-hover:bg-white/60"
+                      : "bg-white/0 group-hover:bg-zinc-50/60"
                   }`}
                 />
               </div>
@@ -469,17 +469,17 @@ export default function TimelineBar({
               style={{ left: `${pct}%` }}
             >
               <span className="absolute top-2 bottom-0 w-px bg-indigo-300/25 group-hover:bg-indigo-300/50" />
-              <span className="absolute top-0.5 h-1.5 w-1.5 rotate-45 rounded-[1px] bg-white shadow-[0_0_5px_rgba(129,140,248,0.9)] group-hover:bg-indigo-200" />
+              <span className="absolute top-0.5 h-1.5 w-1.5 rotate-45 rounded-[1px] bg-zinc-50 shadow-[0_0_5px_rgba(129,140,248,0.9)] group-hover:bg-indigo-200" />
             </button>
           );
         })}
 
         {/* Playhead */}
         <div
-          className="absolute top-0 bottom-0 z-20 w-px bg-white pointer-events-none shadow-[0_0_8px_rgba(255,255,255,0.7)]"
+          className="absolute top-0 bottom-0 z-20 w-px bg-zinc-50 pointer-events-none shadow-[0_0_8px_rgba(127,127,127,0.5)]"
           style={{ left: `${playheadPct}%` }}
         >
-          <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-white shadow" />
+          <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-zinc-50 shadow" />
         </div>
       </div>
     </footer>

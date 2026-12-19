@@ -59,7 +59,7 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
             onClick={onClose}
             title="Close"
             aria-label="Close shortcuts"
-            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50"
           >
             <X className="h-4 w-4" />
           </button>

@@ -12,6 +12,16 @@
       rel="stylesheet"
     />
     <title>DemoCut — Screen Demo Studio</title>
+    <script>
+      try {
+        if (localStorage.getItem("democut-theme") === "light") {
+          document.documentElement.classList.replace("dark", "light");
+          document
+            .querySelector('meta[name="theme-color"]')
+            .setAttribute("content", "#fafafa");
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body class="bg-background text-foreground antialiased selection:bg-primary/35 selection:text-foreground">
     <div id="root"></div>

@@ -169,7 +169,7 @@ export default function StudioTooltip() {
         top: tip.y,
         transform: tip.placeAbove ? "translateY(-100%)" : "translateY(0)",
       }}
-      className="pointer-events-none z-[90] max-w-[260px] rounded-lg border border-border bg-[#171717] px-2.5 py-1 text-center text-[11px] font-medium leading-snug text-foreground shadow-xl shadow-black/75"
+      className="pointer-events-none z-[90] max-w-[260px] rounded-lg border border-border bg-popover px-2.5 py-1 text-center text-[11px] font-medium leading-snug text-foreground shadow-xl shadow-black/75"
     >
       {tip.text}
     </div>,

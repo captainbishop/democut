@@ -30,7 +30,7 @@ export default function ToggleSwitch({
       <span
         className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full"
         style={{
-          backgroundColor: checked ? "#09090b" : "#a1a1aa",
+          backgroundColor: checked ? "var(--color-zinc-950)" : "var(--color-zinc-400)",
           transform: checked ? "translateX(16px)" : "translateX(0)",
           transition: "transform 150ms cubic-bezier(0.23, 1, 0.32, 1)",
         }}

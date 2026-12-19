@@ -235,7 +235,7 @@ export default function ExportModal({
                 if (!isRendering) onClose();
               }}
               disabled={isRendering}
-              className="studio-btn h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              className="studio-btn h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
               title={isRendering ? "Wait for the render to finish" : "Close"}
               aria-label={isRendering ? "Wait for the render to finish" : "Close"}
             >
@@ -309,7 +309,7 @@ export default function ExportModal({
                 <button
                   type="button"
                   onClick={() => void handleStart()}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Start Export
@@ -338,7 +338,7 @@ export default function ExportModal({
                 <button
                   type="button"
                   onClick={() => void handleStart()}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-50"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Retry
@@ -403,7 +403,7 @@ export default function ExportModal({
                 <a
                   href={job.outputUrl}
                   download
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-white"
+                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   {isGif ? "Download GIF" : "Download MP4"}

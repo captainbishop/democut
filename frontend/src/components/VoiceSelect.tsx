@@ -218,7 +218,7 @@ export default function VoiceSelect({
               bottom: pos.bottom,
               maxHeight: pos.maxHeight,
             }}
-            className="scrollbar-thin z-[70] overflow-y-auto rounded-xl border border-border bg-[#141414] p-1 text-foreground shadow-2xl shadow-black/80"
+            className="scrollbar-thin z-[70] overflow-y-auto rounded-xl border border-border bg-popover p-1 text-foreground shadow-2xl shadow-black/80"
           >
             {voices.length === 0 ? (
               <div className="px-3 py-2.5 text-xs text-muted-foreground">

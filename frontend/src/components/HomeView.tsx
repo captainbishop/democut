@@ -30,11 +30,15 @@ import {
 import type { RepoDemoMode } from "../types/edl";
 import { formatClock } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
+import ThemeToggle from "./ThemeToggle";
+import type { Theme } from "../lib/theme";
 import VoiceSelect from "./VoiceSelect";
 
 interface HomeViewProps {
   health: HealthStatus | null;
   user: AuthUser | null;
+  theme: Theme;
+  onToggleTheme: () => void;
   busy: boolean;
   pipeline: string | null;
   error: string | null;
@@ -75,12 +79,13 @@ function DemoMark() {
         width="17.5"
         height="13.5"
         rx="3.25"
-        stroke="#d4d4d8"
+        stroke="currentColor"
+        strokeOpacity="0.8"
         strokeWidth="1.5"
       />
       <path
         d="M4.75 12.75 L15.25 7.25"
-        stroke="#fafafa"
+        stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="round"
       />
@@ -91,6 +96,8 @@ function DemoMark() {
 export default function HomeView({
   health,
   user,
+  theme,
+  onToggleTheme,
   busy,
   pipeline,
   error,
@@ -258,6 +265,8 @@ export default function HomeView({
               </button>
             </div>
           )}
+
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
 
           <div className="relative">
             <button
@@ -531,7 +540,7 @@ export default function HomeView({
                   <button
                     type="submit"
                     disabled={busy || repoUrl.trim().length === 0}
-                    className="studio-btn shrink-0 rounded-xl bg-foreground px-4 py-2 text-[13px] font-semibold text-background hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                    className="studio-btn shrink-0 rounded-xl bg-foreground px-4 py-2 text-[13px] font-semibold text-background hover:bg-foreground/85 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Generate Demo
                   </button>

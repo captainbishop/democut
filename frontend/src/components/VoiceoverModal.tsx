@@ -715,7 +715,7 @@ export default function VoiceoverModal({
             type="button"
             onClick={requestClose}
             disabled={submitting}
-            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
             title={submitting ? "Placing voiceover…" : "Close"}
             aria-label={submitting ? "Placing voiceover" : "Close"}
           >
@@ -1031,7 +1031,7 @@ export default function VoiceoverModal({
                         type="button"
                         disabled={submitting}
                         onClick={() => void handlePlaceRecording()}
-                        className="studio-btn flex flex-[2] items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="studio-btn flex flex-[2] items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                       {submitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -1047,7 +1047,7 @@ export default function VoiceoverModal({
                     type="button"
                     disabled={!micSupported || starting || submitting || cloning}
                     onClick={() => void startRecording("take")}
-                    className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                    className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                   {starting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1387,7 +1387,7 @@ export default function VoiceoverModal({
                 type="button"
                 disabled={submitting || !script.trim() || !elevenLabsConnected}
                 onClick={() => void handleGenerate()}
-                className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

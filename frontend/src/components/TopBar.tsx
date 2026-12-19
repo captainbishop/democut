@@ -11,12 +11,16 @@ import {
 } from "lucide-react";
 import type { AuthUser, ProjectEDL } from "../types/edl";
 import { formatClock } from "../lib/format";
+import type { Theme } from "../lib/theme";
+import ThemeToggle from "./ThemeToggle";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
 interface TopBarProps {
   project: ProjectEDL;
   user: AuthUser | null;
+  theme: Theme;
+  onToggleTheme: () => void;
   editedDuration: number;
   saveState: SaveState;
   canUndo: boolean;
@@ -48,12 +52,13 @@ function DemoMark() {
         width="17.5"
         height="13.5"
         rx="3.25"
-        stroke="#d4d4d8"
+        stroke="currentColor"
+        strokeOpacity="0.8"
         strokeWidth="1.5"
       />
       <path
         d="M4.75 12.75 L15.25 7.25"
-        stroke="#fafafa"
+        stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="round"
       />
@@ -64,6 +69,8 @@ function DemoMark() {
 export default function TopBar({
   project,
   user,
+  theme,
+  onToggleTheme,
   editedDuration,
   saveState,
   canUndo,
@@ -171,6 +178,8 @@ export default function TopBar({
             <Redo2 className="h-3.5 w-3.5" />
           </button>
         </div>
+
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
 
         <button
           type="button"

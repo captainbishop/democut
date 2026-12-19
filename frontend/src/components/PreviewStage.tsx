@@ -368,14 +368,14 @@ export default function PreviewStage({
   return (
     <section
       ref={stageRef}
-      className="relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-[#09090b] p-6 pb-16"
+      className="relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-zinc-950 p-6 pb-16"
     >
       <div
         className="relative flex items-center justify-center max-w-full max-h-full"
         style={frameStyle}
       >
         <div
-          className="relative flex w-full h-full overflow-hidden shadow-2xl shadow-black/60"
+          className="keep-dark relative flex w-full h-full overflow-hidden shadow-2xl shadow-black/60"
           style={{
             background: BACKDROP_GRADIENTS[style.backdrop],
             padding: previewPadding,
@@ -516,7 +516,7 @@ export default function PreviewStage({
           type="button"
           onClick={() => onSeek(currentTime - 5)}
           title="Back 5s (←)"
-          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
         >
           <RotateCcw className="h-4 w-4" />
         </button>
@@ -525,7 +525,7 @@ export default function PreviewStage({
           type="button"
           onClick={onTogglePlay}
           title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          className="studio-btn h-9 w-9 shrink-0 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 flex items-center justify-center"
+          className="studio-btn h-9 w-9 shrink-0 rounded-xl bg-zinc-100 hover:bg-zinc-50 text-zinc-950 flex items-center justify-center"
         >
           {isPlaying ? (
             <Pause className="h-4 w-4" />
@@ -538,7 +538,7 @@ export default function PreviewStage({
           type="button"
           onClick={() => onSeek(currentTime + 5)}
           title="Forward 5s (→)"
-          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
         >
           <RotateCw className="h-4 w-4" />
         </button>
@@ -547,7 +547,7 @@ export default function PreviewStage({
           type="button"
           onClick={toggleMute}
           title={muted ? "Unmute" : "Mute"}
-          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
         >
           {muted ? (
             <VolumeX className="h-4 w-4" />
@@ -606,7 +606,7 @@ export default function PreviewStage({
             setSpeedIndex((prev) => (prev + 1) % PLAYBACK_SPEEDS.length)
           }
           title="Playback speed"
-          className="studio-btn shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium tabular-nums text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          className="studio-btn shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium tabular-nums text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
         >
           {speed}×
         </button>
@@ -626,7 +626,7 @@ export default function PreviewStage({
           className={`studio-btn flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors ${
             clickToZoom
               ? "bg-zinc-800 text-zinc-100"
-              : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
           }`}
         >
           <MousePointerClick className="h-3.5 w-3.5" />

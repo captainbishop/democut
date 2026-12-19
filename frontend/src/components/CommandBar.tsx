@@ -137,9 +137,9 @@ export default function CommandBar({
   const showQuick = focused && instruction.length === 0 && !running && !receipt;
 
   return (
-    <div className="relative shrink-0 border-t border-zinc-900 bg-[#0a0a0d] px-4 py-2">
+    <div className="relative shrink-0 border-t border-zinc-900 bg-background px-4 py-2">
       {showQuick && (
-        <div className="popover-in-up absolute bottom-[calc(100%+6px)] left-4 z-30 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#0c0c0f] p-1.5 shadow-xl shadow-black/60">
+        <div className="popover-in-up absolute bottom-[calc(100%+6px)] left-4 z-30 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800 bg-card p-1.5 shadow-xl shadow-black/60">
           {QUICK_COMMANDS.map((command) => (
             <button
               key={command}
@@ -204,7 +204,7 @@ export default function CommandBar({
 
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 rounded-lg border border-zinc-900 bg-[#0c0c0f] px-2.5 py-1.5 transition-colors focus-within:border-zinc-700"
+        className="flex items-center gap-2 rounded-lg border border-zinc-900 bg-card px-2.5 py-1.5 transition-colors focus-within:border-zinc-700"
       >
         <Sparkles className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
         <input
@@ -254,7 +254,7 @@ export default function CommandBar({
         <button
           type="submit"
           disabled={instruction.trim().length === 0 || running}
-          className="studio-btn flex shrink-0 items-center gap-1.5 rounded-md bg-zinc-100 px-2.5 py-1 text-[11.5px] font-semibold text-zinc-950 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="studio-btn flex shrink-0 items-center gap-1.5 rounded-md bg-zinc-100 px-2.5 py-1 text-[11.5px] font-semibold text-zinc-950 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {running && <Loader2 className="h-3 w-3 animate-spin" />}
           Apply
