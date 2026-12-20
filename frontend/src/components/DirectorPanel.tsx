@@ -1,620 +1,294 @@
-import { Eye, EyeOff, Plus, Trash2, ZoomIn } from "lucide-react";
-import type {
-  CaptionStyle,
-  ChapterMarker,
-  ProjectEDL,
-  VideoStyle,
-} from "../types/edl";
-import BackdropPicker from "./BackdropPicker";
-import CaptionPresetPicker from "./CaptionPresetPicker";
-import CaptionStyleControls from "./CaptionStyleControls";
-import CursorSection from "./inspector/CursorSection";
-import { clamp, formatPrecise } from "../lib/format";
-import ToggleSwitch from "./ToggleSwitch";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type WheelEvent,
+} from "react";
+import {
+  clampSheetPixels,
+  nextSheetHeight,
+  settleSheetHeight,
+  sheetAfterTabPick,
+  sheetCss,
+  sheetPixels,
+  SHEET_TAP_PX,
+  stepSheetHeight,
+  tabForKey,
+  type SheetHeight,
+} from "../lib/inspectorSheet";
+import {
+  INSPECTOR_TAB_IDS,
+  INSPECTOR_TABS,
+  type InspectorTabId,
+  type InspectorTabSpec,
+} from "./inspector/tabs";
+import type { InspectorTabProps } from "./inspector/types";
 
-export type DirectorTab = "frame" | "camera" | "chapters";
+export type DirectorTab = InspectorTabId;
 
-interface DirectorPanelProps {
-  project: ProjectEDL;
+interface DirectorPanelProps extends InspectorTabProps {
   activeTab: DirectorTab;
   onTabChange: (tab: DirectorTab) => void;
-  selectedZoomId: string | null;
-  onSelectZoom: (id: string) => void;
-  onSeek: (t: number) => void;
-  onUpdate: (updater: (edl: ProjectEDL) => ProjectEDL) => void;
-  onSilenceThresholdChange: (silenceThreshold: number) => void;
-  onAddZoomAtPlayhead: () => void;
-  onAddChapterAtPlayhead: () => void;
+  /** How tall the panel stands on a narrow screen, where it is a bottom sheet. */
+  sheet: SheetHeight;
+  onSheetChange: (sheet: SheetHeight) => void;
 }
 
-const ASPECT_RATIOS: Array<{
-  value: VideoStyle["aspectRatio"];
-  hint: string;
-}> = [
-  { value: "16:9", hint: "Widescreen (YouTube, docs)" },
-  { value: "16:10", hint: "Laptop screen" },
-  { value: "4:3", hint: "Classic" },
-  { value: "1:1", hint: "Square (feeds, LinkedIn)" },
-  { value: "9:16", hint: "Vertical (Reels, Shorts, TikTok)" },
-];
-const TARGET_PRESETS = [60, 120, 180];
-const SILENCE_SPEEDS = [2, 2.5, 3];
-const SILENCE_MODES: Array<{ key: VideoStyle["silenceMode"]; label: string }> = [
-  { key: "cut", label: "Cut" },
-  { key: "speedup", label: "Fast-Forward" },
-];
-const CHAPTER_DURATIONS = [1.2, 1.8, 2.4, 3.0, 4.0];
+const SHEET_LABELS: Record<SheetHeight, string> = {
+  collapsed: "Open the inspector",
+  half: "Make the inspector taller",
+  tall: "Close the inspector",
+};
 
+/**
+ * The inspector: a column beside the preview on a wide screen and a sheet
+ * that rises from the bottom on a narrow one.
+ */
 export default function DirectorPanel({
-  project,
   activeTab,
   onTabChange,
-  selectedZoomId,
-  onSelectZoom,
-  onSeek,
-  onUpdate,
-  onSilenceThresholdChange,
-  onAddZoomAtPlayhead,
-  onAddChapterAtPlayhead,
+  sheet,
+  onSheetChange,
+  ...tabProps
 }: DirectorPanelProps) {
-  const style = project.style;
-  const captions = style.captions;
-  const silenceMode = style.silenceMode ?? "cut";
-  const silenceSpeed = style.silenceSpeed ?? 2.5;
-  const silenceThreshold = style.silenceThreshold ?? 0.6;
+  const tabs: readonly InspectorTabSpec[] = INSPECTOR_TABS;
+  const active = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const drag = useRef<{ startY: number; startHeight: number; moved: boolean } | null>(
+    null,
+  );
+  // A press on the handle ends in a click as well. The press already acted.
+  const pressed = useRef(false);
+  // While a finger drags the handle the sheet follows it, in pixels.
+  const [dragHeight, setDragHeight] = useState<number | null>(null);
 
-  function updateStyle(patch: Partial<VideoStyle>) {
-    onUpdate((edl) => ({ ...edl, style: { ...edl.style, ...patch } }));
-  }
+  // Which sides of the strip have tabs out of view, to fade that edge.
+  const [hidden, setHidden] = useState({ left: false, right: false });
 
-  function updateCaptions(patch: Partial<CaptionStyle>) {
-    onUpdate((edl) => ({
-      ...edl,
-      style: {
-        ...edl.style,
-        captions: { ...edl.style.captions, ...patch },
-      },
-    }));
-  }
-
-  function updateKeyframe(
-    id: string,
-    patch: Partial<ProjectEDL["zoomKeyframes"][number]>,
-  ) {
-    onUpdate((edl) => ({
-      ...edl,
-      zoomKeyframes: edl.zoomKeyframes.map((kf) =>
-        kf.id === id ? { ...kf, ...patch } : kf,
-      ),
-    }));
-  }
-
-  function deleteKeyframe(id: string) {
-    onUpdate((edl) => ({
-      ...edl,
-      zoomKeyframes: edl.zoomKeyframes.filter((kf) => kf.id !== id),
-    }));
-  }
-
-  function updateChapter(id: string, patch: Partial<ChapterMarker>) {
-    onUpdate((edl) => ({
-      ...edl,
-      chapters: edl.chapters.map((ch) =>
-        ch.id === id ? { ...ch, ...patch } : ch,
-      ),
-    }));
-  }
-
-  function deleteChapter(id: string) {
-    onUpdate((edl) => ({
-      ...edl,
-      chapters: edl.chapters.filter((ch) => ch.id !== id),
-    }));
-  }
-
-  function cycleChapterDuration(ch: ChapterMarker) {
-    const idx = CHAPTER_DURATIONS.findIndex(
-      (value) => Math.abs(value - ch.durationSec) < 0.05,
+  function measureStrip() {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const left = strip.scrollLeft > 1;
+    const right = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+    setHidden((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
     );
-    const next =
-      CHAPTER_DURATIONS[(idx + 1) % CHAPTER_DURATIONS.length];
-    updateChapter(ch.id, { durationSec: next });
   }
+
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    measureStrip();
+    const observer = new ResizeObserver(measureStrip);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, []);
+
+  // Each tab opens at its top, wherever the one before was scrolled to.
+  useEffect(() => {
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [active.id]);
+
+  // Keep the chosen tab in view when the strip is wider than its room.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const tab = strip?.querySelector<HTMLElement>(`[data-tab="${active.id}"]`);
+    if (!strip || !tab) return;
+    const room = strip.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    const margin = 28;
+    if (box.left < room.left + margin) {
+      strip.scrollLeft += box.left - room.left - margin;
+    } else if (box.right > room.right - margin) {
+      strip.scrollLeft += box.right - room.right + margin;
+    }
+    measureStrip();
+  }, [active.id]);
+
+  function pickTab(id: InspectorTabId) {
+    onTabChange(id);
+    onSheetChange(sheetAfterTabPick(sheet));
+  }
+
+  function handleTabKey(event: KeyboardEvent<HTMLDivElement>) {
+    const next = tabForKey(event.key, INSPECTOR_TAB_IDS, active.id as InspectorTabId);
+    if (next === null) return;
+    event.preventDefault();
+    onTabChange(next);
+    stripRef.current?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
+  }
+
+  // A mouse wheel moves the strip sideways, since it has no other scrollbar.
+  function handleStripWheel(event: WheelEvent<HTMLDivElement>) {
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      event.currentTarget.scrollLeft += event.deltaY;
+    }
+  }
+
+  function handleHandleDown(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      startY: event.clientY,
+      startHeight: sheetPixels(sheet, window.innerHeight),
+      moved: false,
+    };
+  }
+
+  function handleHandleMove(event: PointerEvent<HTMLButtonElement>) {
+    const state = drag.current;
+    if (!state) return;
+    const delta = state.startY - event.clientY;
+    if (!state.moved && Math.abs(delta) < SHEET_TAP_PX) return;
+    state.moved = true;
+    setDragHeight(clampSheetPixels(state.startHeight + delta, window.innerHeight));
+  }
+
+  function handleHandleUp(event: PointerEvent<HTMLButtonElement>) {
+    const state = drag.current;
+    drag.current = null;
+    if (!state) return;
+    pressed.current = true;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (!state.moved) {
+      onSheetChange(nextSheetHeight(sheet));
+      return;
+    }
+    const height = clampSheetPixels(
+      state.startHeight + state.startY - event.clientY,
+      window.innerHeight,
+    );
+    setDragHeight(null);
+    onSheetChange(settleSheetHeight(sheet, height, window.innerHeight));
+  }
+
+  // Reached without a press when a screen reader activates the handle.
+  function handleHandleClick() {
+    if (pressed.current) {
+      pressed.current = false;
+      return;
+    }
+    onSheetChange(nextSheetHeight(sheet));
+  }
+
+  function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSheetChange(nextSheetHeight(sheet));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      onSheetChange(stepSheetHeight(sheet, 1));
+    } else if (event.key === "ArrowDown" || event.key === "Escape") {
+      event.preventDefault();
+      onSheetChange(stepSheetHeight(sheet, -1));
+    }
+  }
+
+  const sheetStyle = {
+    "--sheet-height": dragHeight !== null ? `${dragHeight}px` : sheetCss(sheet),
+  } as CSSProperties;
+  const open = sheet !== "collapsed" || dragHeight !== null;
+  const Body = active.Body;
 
   return (
-    <aside className="flex flex-col min-h-0 border-t lg:border-t-0 lg:border-l border-zinc-800/80 bg-zinc-950 overflow-y-auto scrollbar-thin">
-      <div className="p-3.5 space-y-5">
-        {/* Segmented Inspector */}
-        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-zinc-800/90 bg-zinc-900/40 p-0.5">
-          <button
-            type="button"
-            onClick={() => onTabChange("frame")}
-            aria-pressed={activeTab === "frame"}
-            className={`studio-btn flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11.5px] font-medium transition-colors ${
-              activeTab === "frame"
-                ? "bg-zinc-800 text-zinc-50"
-                : "text-zinc-500 hover:text-zinc-300"
-            }`}
-          >
-            Frame
-          </button>
-          <button
-            type="button"
-            onClick={() => onTabChange("camera")}
-            aria-pressed={activeTab === "camera"}
-            className={`studio-btn flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11.5px] font-medium transition-colors ${
-              activeTab === "camera"
-                ? "bg-zinc-800 text-zinc-50"
-                : "text-zinc-500 hover:text-zinc-300"
-            }`}
-          >
-            Camera
-            <span
-              className={`rounded-full px-1.5 py-px text-[10px] tabular-nums ${
-                activeTab === "camera"
-                  ? "bg-zinc-900 text-zinc-300"
-                  : "bg-zinc-900/70 text-zinc-500"
+    <aside
+      aria-label="Inspector"
+      data-sheet={sheet}
+      style={sheetStyle}
+      className={`flex min-h-0 flex-col bg-zinc-950 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:h-[var(--sheet-height)] max-lg:rounded-t-2xl max-lg:border-t max-lg:border-zinc-800 max-lg:pb-[env(safe-area-inset-bottom)] max-lg:shadow-[0_-12px_32px_-12px_rgba(0,0,0,0.6)] lg:border-l lg:border-zinc-800/80 ${
+        dragHeight === null
+          ? "max-lg:transition-[height] max-lg:duration-200 max-lg:ease-out motion-reduce:transition-none"
+          : ""
+      }`}
+    >
+      <button
+        type="button"
+        aria-label={SHEET_LABELS[sheet]}
+        aria-expanded={sheet !== "collapsed"}
+        onPointerDown={handleHandleDown}
+        onPointerMove={handleHandleMove}
+        onPointerUp={handleHandleUp}
+        onPointerCancel={() => {
+          drag.current = null;
+          setDragHeight(null);
+        }}
+        onClick={handleHandleClick}
+        onKeyDown={handleHandleKey}
+        // The ::after box reaches above the sheet, so the handle is 40px to a finger.
+        className="group relative flex h-6 w-full shrink-0 cursor-grab touch-none items-center justify-center outline-none after:absolute after:inset-x-0 after:-top-4 after:bottom-0 after:content-[''] active:cursor-grabbing lg:hidden"
+      >
+        <span className="h-1 w-9 rounded-full bg-zinc-700 transition-colors group-hover:bg-zinc-500 group-focus-visible:bg-zinc-200" />
+      </button>
+
+      <div
+        ref={stripRef}
+        role="tablist"
+        aria-label="Inspector sections"
+        aria-orientation="horizontal"
+        onKeyDown={handleTabKey}
+        onWheel={handleStripWheel}
+        onScroll={measureStrip}
+        style={{
+          maskImage: `linear-gradient(to right, ${
+            hidden.left ? "transparent, #000 28px" : "#000, #000"
+          }, ${hidden.right ? "#000 calc(100% - 28px), transparent" : "#000, #000"})`,
+        }}
+        className="flex shrink-0 gap-0.5 overflow-x-auto overscroll-x-contain px-2 pb-1.5 [scrollbar-width:none] lg:border-b lg:border-zinc-800/80 lg:px-2.5 lg:pt-2.5 lg:pb-2 [&::-webkit-scrollbar]:hidden"
+      >
+        {tabs.map((tab) => {
+          const selected = tab.id === active.id;
+          const count = tab.count?.(tabProps.project);
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`inspector-tab-${tab.id}`}
+              data-tab={tab.id}
+              aria-selected={selected}
+              aria-controls="inspector-panel"
+              tabIndex={selected ? 0 : -1}
+              onClick={() => pickTab(tab.id as InspectorTabId)}
+              className={`studio-btn relative flex h-11 min-w-[3.4rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 text-[10px] font-medium leading-none outline-none transition-colors focus-visible:ring-2 focus-visible:ring-zinc-300 max-lg:min-w-[4.1rem] ${
+                selected
+                  ? "bg-zinc-800 text-zinc-50"
+                  : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
               }`}
             >
-              {project.zoomKeyframes.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onTabChange("chapters")}
-            aria-pressed={activeTab === "chapters"}
-            className={`studio-btn flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11.5px] font-medium transition-colors ${
-              activeTab === "chapters"
-                ? "bg-zinc-800 text-zinc-50"
-                : "text-zinc-500 hover:text-zinc-300"
-            }`}
-          >
-            Chapters
-            <span
-              className={`rounded-full px-1.5 py-px text-[10px] tabular-nums ${
-                activeTab === "chapters"
-                  ? "bg-zinc-900 text-zinc-300"
-                  : "bg-zinc-900/70 text-zinc-500"
-              }`}
-            >
-              {project.chapters.length}
-            </span>
-          </button>
-        </div>
-
-        {activeTab === "frame" ? (
-          <section className="space-y-4">
-            <div className="space-y-1.5">
-              <span className="text-[11px] text-zinc-400">Aspect ratio</span>
-              <div className="grid grid-cols-5 gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5">
-                {ASPECT_RATIOS.map(({ value: ratio, hint }) => {
-                  const active = style.aspectRatio === ratio;
-                  return (
-                    <button
-                      key={ratio}
-                      type="button"
-                      title={hint}
-                      onClick={() => updateStyle({ aspectRatio: ratio })}
-                      aria-pressed={active}
-                      className={`studio-btn rounded-md py-1.5 text-[10.5px] font-medium tabular-nums transition-colors ${
-                        active
-                          ? "bg-zinc-800 text-zinc-50"
-                          : "text-zinc-500 hover:text-zinc-200"
-                      }`}
-                    >
-                      {ratio}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <BackdropPicker
-              projectId={project.projectId}
-              style={style}
-              onChange={updateStyle}
-            />
-
-            <label className="block space-y-1.5">
-              <span className="flex items-center justify-between text-[11px] text-zinc-400">
-                Padding
-                <span className="tabular-nums text-zinc-500">
-                  {style.padding}px
+              <Icon aria-hidden="true" className="h-4 w-4" />
+              <span>{tab.label}</span>
+              {count !== undefined && count > 0 && (
+                <span
+                  className={`absolute right-1 top-0.5 min-w-3.5 rounded-full px-1 py-px text-center text-[8.5px] font-semibold tabular-nums leading-tight ${
+                    selected ? "bg-zinc-100 text-zinc-900" : "bg-zinc-800 text-zinc-300"
+                  }`}
+                >
+                  {count}
                 </span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={160}
-                step={2}
-                value={style.padding}
-                onChange={(event) =>
-                  updateStyle({ padding: Number(event.target.value) })
-                }
-                className="w-full"
-              />
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="flex items-center justify-between text-[11px] text-zinc-400">
-                Corner radius
-                <span className="tabular-nums text-zinc-500">
-                  {style.cornerRadius}px
-                </span>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={48}
-                step={1}
-                value={style.cornerRadius}
-                onChange={(event) =>
-                  updateStyle({ cornerRadius: Number(event.target.value) })
-                }
-                className="w-full"
-              />
-            </label>
-
-            <div className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-900/30 px-3 py-2.5">
-              <span className="text-[11px] font-medium text-zinc-300">
-                Drop shadow
-              </span>
-              <ToggleSwitch
-                checked={style.shadow}
-                onChange={(value) => updateStyle({ shadow: value })}
-                label="Drop shadow"
-              />
-            </div>
-
-            <div className="space-y-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-zinc-300">
-                  Captions
-                </span>
-                <ToggleSwitch
-                  checked={captions.enabled}
-                  onChange={(value) => updateCaptions({ enabled: value })}
-                  label="Captions"
-                />
-              </div>
-              <div
-                className={`transition-opacity ${
-                  captions.enabled ? "opacity-100" : "opacity-40"
-                }`}
-              >
-                <CaptionPresetPicker
-                  value={captions.preset ?? "pill"}
-                  disabled={!captions.enabled}
-                  onChange={(preset) => updateCaptions({ preset })}
-                />
-              </div>
-              <div
-                className={`grid grid-cols-2 gap-0.5 rounded-lg bg-zinc-950/60 p-0.5 transition-opacity ${
-                  captions.enabled ? "opacity-100" : "opacity-40"
-                }`}
-              >
-                {(["bottom", "top"] as const).map((position) => (
-                  <button
-                    key={position}
-                    type="button"
-                    disabled={!captions.enabled}
-                    onClick={() => updateCaptions({ position })}
-                    aria-pressed={captions.position === position}
-                    className={`studio-btn rounded-md py-1 text-[10.5px] font-medium capitalize transition-colors pointer-coarse:py-3 ${
-                      captions.position === position
-                        ? "bg-zinc-800 text-zinc-100"
-                        : "text-zinc-500 hover:text-zinc-200"
-                    }`}
-                  >
-                    {position}
-                  </button>
-                ))}
-              </div>
-              <CaptionStyleControls
-                captions={captions}
-                disabled={!captions.enabled}
-                onChange={updateCaptions}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-[11px] text-zinc-400">Target duration</span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {TARGET_PRESETS.map((seconds) => {
-                  const active = style.targetDurationSec === seconds;
-                  return (
-                    <button
-                      key={seconds}
-                      type="button"
-                      onClick={() => updateStyle({ targetDurationSec: seconds })}
-                      className={`studio-btn rounded-lg border py-1.5 text-[11px] font-medium tabular-nums transition-colors ${
-                        active
-                          ? "border-zinc-600 bg-zinc-800 text-zinc-100"
-                          : "border-zinc-800/80 bg-zinc-900/30 text-zinc-500 hover:border-zinc-700 hover:text-zinc-200"
-                      }`}
-                    >
-                      {seconds}s
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-[11px] text-zinc-400">Pauses</span>
-              <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5">
-                {SILENCE_MODES.map((mode) => {
-                  const active = silenceMode === mode.key;
-                  return (
-                    <button
-                      key={mode.key}
-                      type="button"
-                      onClick={() => updateStyle({ silenceMode: mode.key })}
-                      aria-pressed={active}
-                      className={`studio-btn rounded-md py-1.5 text-[11px] font-medium transition-colors ${
-                        active
-                          ? "bg-zinc-800 text-zinc-50"
-                          : "text-zinc-500 hover:text-zinc-200"
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {silenceMode === "speedup" ? (
-                <div className="grid grid-cols-3 gap-1.5 pt-1">
-                  {SILENCE_SPEEDS.map((speed) => {
-                    const active = Math.abs(silenceSpeed - speed) < 0.01;
-                    return (
-                      <button
-                        key={speed}
-                        type="button"
-                        onClick={() => updateStyle({ silenceSpeed: speed })}
-                        aria-pressed={active}
-                        className={`studio-btn rounded-lg border py-1.5 text-[11px] font-medium tabular-nums transition-colors ${
-                          active
-                            ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
-                            : "border-zinc-800/80 bg-zinc-900/30 text-zinc-500 hover:border-zinc-700 hover:text-zinc-200"
-                        }`}
-                      >
-                        {speed}×
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
-
-            <label className="block space-y-1.5">
-              <span className="flex items-center justify-between text-[11px] text-zinc-400">
-                Silence threshold
-                <span className="tabular-nums text-zinc-500">
-                  {clamp(silenceThreshold, 0.3, 1.5).toFixed(1)}s
-                </span>
-              </span>
-              <input
-                type="range"
-                min={0.3}
-                max={1.5}
-                step={0.1}
-                value={clamp(silenceThreshold, 0.3, 1.5)}
-                onChange={(event) =>
-                  onSilenceThresholdChange(Number(event.target.value))
-                }
-                className="w-full"
-              />
-            </label>
-            <CursorSection project={project} onUpdate={onUpdate} />
-          </section>
-        ) : activeTab === "camera" ? (
-          <section className="space-y-3">
-            <button
-              type="button"
-              onClick={onAddZoomAtPlayhead}
-              className="studio-btn flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-[11.5px] font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add zoom at playhead
+              )}
             </button>
+          );
+        })}
+      </div>
 
-            {project.zoomKeyframes.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-zinc-800 p-3 text-[11px] leading-relaxed text-zinc-500">
-                No zoom keyframes yet. Add one at the playhead or turn on{" "}
-                <span className="text-zinc-300">Click-to-Zoom</span> on the
-                preview and click anywhere.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {project.zoomKeyframes.map((kf) => {
-                  const selected = kf.id === selectedZoomId;
-                  return (
-                    <div
-                      key={kf.id}
-                      className={`rounded-xl border p-2.5 space-y-2 transition ${
-                        selected
-                          ? "border-zinc-600 bg-zinc-900/80 ring-1 ring-zinc-300/60"
-                          : "border-zinc-800/90 bg-zinc-900/30"
-                      } ${kf.enabled ? "" : "opacity-50"}`}
-                    >
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSeek(kf.start);
-                            onSelectZoom(kf.id);
-                          }}
-                          title="Jump to keyframe"
-                          className="flex-1 min-w-0 flex items-center gap-1.5 text-left group"
-                        >
-                          <ZoomIn
-                            className={`h-3.5 w-3.5 shrink-0 ${
-                              kf.source === "manual"
-                                ? "text-cyan-300/80"
-                                : "text-zinc-400"
-                            }`}
-                          />
-                          <span className="text-[11px] font-medium tabular-nums text-zinc-200 group-hover:text-zinc-50 transition truncate">
-                            {formatPrecise(kf.start)}
-                            <span className="text-zinc-600"> – </span>
-                            {formatPrecise(kf.end)}
-                          </span>
-                          <span className="shrink-0 rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-zinc-500 bg-zinc-900 border border-zinc-800">
-                            {kf.source}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateKeyframe(kf.id, { enabled: !kf.enabled })
-                          }
-                          title={
-                            kf.enabled ? "Disable keyframe" : "Enable keyframe"
-                          }
-                          className="studio-btn h-6 w-6 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                        >
-                          {kf.enabled ? (
-                            <Eye className="h-3.5 w-3.5" />
-                          ) : (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteKeyframe(kf.id)}
-                          title="Delete keyframe"
-                          className="studio-btn h-6 w-6 rounded-md flex items-center justify-center text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min={1.2}
-                          max={2.4}
-                          step={0.05}
-                          value={clamp(kf.scale, 1.2, 2.4)}
-                          onChange={(event) =>
-                            updateKeyframe(kf.id, {
-                              scale: Number(event.target.value),
-                            })
-                          }
-                          className="flex-1"
-                        />
-                        <span className="w-10 text-right text-[10.5px] tabular-nums text-zinc-300">
-                          {kf.scale.toFixed(2)}×
-                        </span>
-                      </div>
-                      <div className="text-[9.5px] text-zinc-500 tabular-nums">
-                        Focus {Math.round(kf.targetX * 100)}% /{" "}
-                        {Math.round(kf.targetY * 100)}%
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        ) : (
-          <section className="space-y-3">
-            <button
-              type="button"
-              onClick={onAddChapterAtPlayhead}
-              className="studio-btn flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-[11.5px] font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add chapter at playhead
-            </button>
-
-            {project.chapters.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-zinc-800 p-3 text-[11px] leading-relaxed text-zinc-500">
-                No chapters yet. Add one at the playhead or press{" "}
-                <span className="text-zinc-300">C</span> to place a minimalist
-                chapter title card.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {[...project.chapters]
-                  .sort((a, b) => a.time - b.time)
-                  .map((ch, index) => (
-                    <div
-                      key={ch.id}
-                      className={`rounded-xl border border-zinc-800/90 bg-zinc-900/30 p-2.5 space-y-2 transition ${
-                        ch.enabled ? "" : "opacity-50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-5 shrink-0 font-mono text-[10px] font-medium tabular-nums text-indigo-300/80">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onSeek(
-                              Math.min(
-                                ch.time + 0.25,
-                                ch.time + ch.durationSec / 2,
-                              ),
-                            )
-                          }
-                          title="Jump to chapter"
-                          className="shrink-0 text-[11px] font-medium tabular-nums text-zinc-200 hover:text-zinc-50 transition"
-                        >
-                          {formatPrecise(ch.time)}
-                        </button>
-                        <span className="flex-1" />
-                        <button
-                          type="button"
-                          onClick={() => cycleChapterDuration(ch)}
-                          title="Cycle chapter duration"
-                          className="studio-btn shrink-0 rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                        >
-                          {ch.durationSec.toFixed(1)}s
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateChapter(ch.id, { enabled: !ch.enabled })
-                          }
-                          title={
-                            ch.enabled ? "Disable chapter" : "Enable chapter"
-                          }
-                          className="studio-btn h-6 w-6 shrink-0 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                        >
-                          {ch.enabled ? (
-                            <Eye className="h-3.5 w-3.5" />
-                          ) : (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteChapter(ch.id)}
-                          title="Delete chapter"
-                          className="studio-btn h-6 w-6 shrink-0 rounded-md flex items-center justify-center text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-
-                      <input
-                        type="text"
-                        value={ch.title}
-                        onChange={(event) =>
-                          updateChapter(ch.id, { title: event.target.value })
-                        }
-                        placeholder="Chapter title"
-                        aria-label={`Chapter ${index + 1} title`}
-                        className="w-full rounded-md border border-zinc-800/80 bg-zinc-950/50 px-2 py-1 text-[11.5px] text-zinc-100 placeholder:text-zinc-600 outline-none transition-colors focus:border-zinc-600"
-                      />
-                    </div>
-                  ))}
-              </div>
-            )}
-          </section>
-        )}
+      <div
+        ref={panelRef}
+        role="tabpanel"
+        id="inspector-panel"
+        aria-labelledby={`inspector-tab-${active.id}`}
+        tabIndex={-1}
+        className={`scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 ${
+          open ? "" : "max-lg:hidden"
+        }`}
+      >
+        <Body {...tabProps} />
       </div>
     </aside>
   );

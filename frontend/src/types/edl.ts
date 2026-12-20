@@ -253,11 +253,59 @@ export interface PointerTrack {
   events: RecordedPointerEvent[];
 }
 
+/** The five picture adjustments, in the order the controls list them. */
+export const LOOK_FIELDS = [
+  "brightness",
+  "contrast",
+  "saturation",
+  "warmth",
+  "vignette",
+] as const;
+
+export type LookField = (typeof LOOK_FIELDS)[number];
+
+/**
+ * Picture adjustments for the recording. Each is 0 when untouched. The
+ * vignette runs from 0 to 1 and the rest from -1 to 1.
+ */
+export type VideoLook = Record<LookField, number>;
+
+export const NEUTRAL_LOOK: VideoLook = {
+  brightness: 0,
+  contrast: 0,
+  saturation: 0,
+  warmth: 0,
+  vignette: 0,
+};
+
+export const DEFAULT_SHADOW_STRENGTH = 0.5;
+
+/** Fill in missing look values and pull the rest into range. */
+export function normalizeLook(look: Partial<VideoLook> | null | undefined): VideoLook {
+  const result = { ...NEUTRAL_LOOK };
+  for (const field of LOOK_FIELDS) {
+    const low = field === "vignette" ? 0 : -1;
+    result[field] = clampNumber(look?.[field], low, 1) ?? 0;
+  }
+  return result;
+}
+
 export interface VideoStyle {
   aspectRatio: "16:9" | "16:10" | "4:3" | "1:1" | "9:16";
   padding: number;
   cornerRadius: number;
   shadow: boolean;
+  // The fields from here to `look` are absent in projects saved before they
+  // existed. Absent means the default.
+  /** How dark the drop shadow is, 0 to 1. 0.5 is the shadow's own strength. */
+  shadowStrength?: number;
+  /** The theme applied last. Its values are copied into the style. */
+  theme?: string | null;
+  /** `#rrggbb`, the one highlight color of the video, or null for none. */
+  accentColor?: string | null;
+  /** The font of chapter and title cards. */
+  headingFont?: CaptionFont;
+  look?: VideoLook;
   backdrop: BackdropId;
   backdropColor: string;
   backdropColor2: string;
@@ -306,6 +354,16 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
         typeof style.backdropAngle === "number" ? style.backdropAngle : 135,
       backdropImage: style.backdropImage ?? null,
       backdropBlur: typeof style.backdropBlur === "number" ? style.backdropBlur : 0,
+      shadowStrength:
+        clampNumber(style.shadowStrength, 0, 1) ?? DEFAULT_SHADOW_STRENGTH,
+      theme: typeof style.theme === "string" ? style.theme : null,
+      accentColor: hexOrNull(style.accentColor) ?? null,
+      headingFont: (CAPTION_FONT_IDS as readonly unknown[]).includes(
+        style.headingFont,
+      )
+        ? style.headingFont
+        : "default",
+      look: normalizeLook(style.look),
     },
   };
 }

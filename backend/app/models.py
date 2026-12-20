@@ -43,8 +43,22 @@ CaptionFont = Literal[
     "bebas-neue",
     "comfortaa",
 ]
+ThemeId = Literal[
+    "midnight",
+    "clean-light",
+    "paper",
+    "graphite",
+    "aurora",
+    "sunset",
+    "ocean",
+    "terminal",
+    "blueprint",
+    "mono",
+]
 CAPTION_SCALE_MIN = 0.5
 CAPTION_SCALE_MAX = 2.5
+# The strength that draws the drop shadow as it was before it had one.
+DEFAULT_SHADOW_STRENGTH = 0.5
 _HEX_COLOR = re.compile(HEX_COLOR_PATTERN)
 
 
@@ -207,11 +221,39 @@ class CursorStyle(BaseModel):
         return None
 
 
+class VideoLook(BaseModel):
+    """Picture adjustments for the recording. Every value is 0 when untouched."""
+
+    brightness: float = Field(default=0.0, ge=-1.0, le=1.0)
+    contrast: float = Field(default=0.0, ge=-1.0, le=1.0)
+    saturation: float = Field(default=0.0, ge=-1.0, le=1.0)
+    warmth: float = Field(default=0.0, ge=-1.0, le=1.0)
+    vignette: float = Field(default=0.0, ge=0.0, le=1.0)
+
+    @field_validator("brightness", "contrast", "saturation", "warmth", mode="before")
+    @classmethod
+    def _signed_amount(cls, value: Any) -> Any:
+        return min(1.0, max(-1.0, float(value))) if _is_number(value) else 0.0
+
+    @field_validator("vignette", mode="before")
+    @classmethod
+    def _amount(cls, value: Any) -> Any:
+        return min(1.0, max(0.0, float(value))) if _is_number(value) else 0.0
+
+
 class VideoStyle(BaseModel):
     aspectRatio: Literal["16:9", "16:10", "4:3", "1:1", "9:16"] = "16:9"
     padding: int = Field(ge=0, le=160, default=48)
     cornerRadius: int = Field(ge=0, le=48, default=18)
     shadow: bool = True
+    shadowStrength: float = Field(default=DEFAULT_SHADOW_STRENGTH, ge=0.0, le=1.0)
+    # The theme applied last. Its values are copied into the style, so this
+    # only says where they came from.
+    theme: Optional[ThemeId] = None
+    # The one highlight color of the video. None keeps each part's own color.
+    accentColor: Optional[str] = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    headingFont: CaptionFont = "default"
+    look: VideoLook = Field(default_factory=VideoLook)
     backdrop: Backdrop = "midnight-indigo"
     backdropColor: str = Field(default="#1f1f23", pattern=HEX_COLOR_PATTERN)
     backdropColor2: str = Field(default="#0a0a0a", pattern=HEX_COLOR_PATTERN)
@@ -224,6 +266,37 @@ class VideoStyle(BaseModel):
     silenceMode: Literal["cut", "speedup"] = "cut"
     silenceSpeed: float = Field(ge=1.5, le=4.0, default=2.5)
     silenceThreshold: float = Field(ge=0.25, le=2.0, default=0.6)
+
+    # As with captions, a value this version does not know falls back
+    # instead of failing the load.
+    @field_validator("shadowStrength", mode="before")
+    @classmethod
+    def _strength_in_range(cls, value: Any) -> Any:
+        if not _is_number(value):
+            return DEFAULT_SHADOW_STRENGTH
+        return min(1.0, max(0.0, float(value)))
+
+    @field_validator("theme", mode="before")
+    @classmethod
+    def _known_theme(cls, value: Any) -> Any:
+        return value if value in get_args(ThemeId) else None
+
+    @field_validator("accentColor", mode="before")
+    @classmethod
+    def _accent_or_unset(cls, value: Any) -> Any:
+        if isinstance(value, str) and _HEX_COLOR.match(value):
+            return value.lower()
+        return None
+
+    @field_validator("headingFont", mode="before")
+    @classmethod
+    def _known_heading_font(cls, value: Any) -> Any:
+        return value if value in get_args(CaptionFont) else "default"
+
+    @field_validator("look", mode="before")
+    @classmethod
+    def _look_or_untouched(cls, value: Any) -> Any:
+        return value if isinstance(value, (dict, VideoLook)) else {}
 
 
 class ChapterMarker(BaseModel):

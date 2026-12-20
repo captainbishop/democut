@@ -25,6 +25,13 @@ from app.models import (
 )
 from app.services import director_agent
 from app.services.caption_styles import CAPTION_FONT_IDS
+from app.services.look import LOOK_PRESET_IDS
+from app.services.themes import (
+    THEME_CAPTION_FIELDS,
+    THEME_IDS,
+    THEME_STYLE_FIELDS,
+    theme_matches,
+)
 from app.services.director_agent import (
     _system_prompt,
     command_message,
@@ -44,6 +51,9 @@ from app.services.director_tools import (
     remove_zoom,
     restore_cut,
     set_captions,
+    set_framing,
+    set_look,
+    set_theme,
     update_chapter,
     update_zoom,
     zoom_on_words,
@@ -191,6 +201,14 @@ def zooms(*expected: tuple[float, float, float]) -> Check:
 def chapters(*expected: tuple[float, str]) -> Check:
     def check(before: ProjectEDL, after: ProjectEDL) -> None:
         assert [(c.time, c.title) for c in after.chapters] == list(expected)
+
+    return check
+
+
+def look(**expected: float) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        for key, value in expected.items():
+            assert getattr(after.style.look, key) == pytest.approx(value)
 
     return check
 
@@ -562,6 +580,68 @@ EDITING_TERMS = [
         ("style.shadow",),
         style(shadow=False),
     ),
+    # Accent, heading font and shadow strength
+    case("make the accent orange", ("style.accentColor",), style(accentColor="#ffa500")),
+    case("set the accent color to #22C55E", ("style.accentColor",), style(accentColor="#22c55e")),
+    case(
+        "remove the accent color",
+        ("style.accentColor",),
+        style(accentColor=None),
+        accentColor="#f26a1b",
+    ),
+    case("softer shadow", ("style.shadowStrength",), style(shadowStrength=0.35)),
+    case("stronger shadow", ("style.shadowStrength",), style(shadowStrength=0.65)),
+    case("make the shadow a bit softer", ("style.shadowStrength",), style(shadowStrength=0.43)),
+    case("shadow strength 80", ("style.shadowStrength",), style(shadowStrength=0.8)),
+    case(
+        "softer shadow",
+        ("style.shadowStrength", "style.shadow"),
+        style(shadowStrength=0.35, shadow=True),
+        shadow=False,
+    ),
+    case(
+        "use Montserrat for the chapter font",
+        ("style.headingFont",),
+        style(headingFont="montserrat"),
+    ),
+    case("heading font roboto slab", ("style.headingFont",), style(headingFont="roboto-slab")),
+    # Look
+    case("more contrast", ("style.look.contrast",), look(contrast=0.2)),
+    case("a bit more contrast", ("style.look.contrast",), look(contrast=0.1)),
+    case("lower the contrast", ("style.look.contrast",), look(contrast=-0.2)),
+    case("less saturated", ("style.look.saturation",), look(saturation=-0.2)),
+    case("boost the saturation", ("style.look.saturation",), look(saturation=0.2)),
+    case("add a vignette", ("style.look.vignette",), look(vignette=0.4)),
+    case(
+        "add a vignette",
+        ("style.look.vignette",),
+        look(vignette=0.6),
+        look={"vignette": 0.4},
+    ),
+    case("add a subtle vignette", ("style.look.vignette",), look(vignette=0.2)),
+    case(
+        "remove the vignette",
+        ("style.look.vignette",),
+        look(vignette=0.0),
+        look={"vignette": 0.4},
+    ),
+    case(
+        "reset the look",
+        ("style.look.warmth", "style.look.vignette", "style.look.contrast"),
+        look(brightness=0, contrast=0, saturation=0, warmth=0, vignette=0),
+        look={"warmth": 0.3, "vignette": 0.4, "contrast": -0.2},
+    ),
+    case(
+        "use the vivid look",
+        ("style.look.contrast", "style.look.saturation"),
+        look(contrast=0.2, saturation=0.3),
+    ),
+    case(
+        "use the vivid look",
+        ("style.look.contrast", "style.look.saturation", "style.look.warmth"),
+        look(contrast=0.2, saturation=0.3, warmth=0),
+        look={"warmth": 0.5},
+    ),
 ]
 
 PLAIN_ENGLISH = [
@@ -836,7 +916,36 @@ PLAIN_ENGLISH = [
         captions=CaptionStyle(uppercase=True),
     ),
     case("blue background", ("style.backdrop",), style(backdrop="ocean")),
+    # The picture itself
+    case("make it warmer", ("style.look.warmth",), look(warmth=0.2)),
+    case("cooler", ("style.look.warmth",), look(warmth=-0.2)),
+    case("brighter", ("style.look.brightness",), look(brightness=0.2)),
+    case("a little darker", ("style.look.brightness",), look(brightness=-0.1)),
+    case("make the video a lot warmer", ("style.look.warmth",), look(warmth=0.4)),
+    case(
+        "warmer",
+        ("style.look.warmth",),
+        look(warmth=1.0),
+        look={"warmth": 0.9},
+    ),
+    case(
+        "black and white",
+        ("style.look.saturation", "style.look.contrast"),
+        look(saturation=-1.0, contrast=0.15, brightness=0, warmth=0, vignette=0),
+    ),
+    case(
+        "make it black and white",
+        ("style.look.saturation", "style.look.contrast", "style.look.warmth"),
+        look(saturation=-1.0, contrast=0.15, warmth=0),
+        look={"warmth": 0.4},
+    ),
+    case(
+        "make it brighter and a little warmer",
+        ("style.look.brightness", "style.look.warmth"),
+        look(brightness=0.2, warmth=0.1),
+    ),
 ]
+
 
 _EDITING_TERM = re.compile(
     r"cut|zoom|caption|padding|backdrop|aspect|chapter|trim|keyframe", re.I
@@ -1878,3 +1987,370 @@ def test_cannot_apply_never_touches_the_project() -> None:
     same, action = cannot_apply(edl, part=" make it  pop ", reason="Too vague.")
     assert same is edl and action.changed is False
     assert action.args == {"part": "make it pop", "reason": "Too vague.", "suggestion": ""}
+
+
+# --- Themes, accent and look --------------------------------------------------
+
+# A style with every field a theme leaves alone off its default.
+_OWN_CHOICES: dict[str, Any] = {
+    "aspectRatio": "9:16",
+    "backdropBlur": 8,
+    "targetDurationSec": 60,
+    "silenceMode": "speedup",
+    "look": {"warmth": 0.3, "vignette": 0.2},
+    "captions": CaptionStyle(
+        enabled=False,
+        position="top",
+        highlightActiveWord=False,
+        size="large",
+        scale=1.4,
+        uppercase=True,
+    ),
+}
+
+
+def _assert_only_theme_fields_changed(before: ProjectEDL, after: ProjectEDL) -> None:
+    kept = {"theme", "captions", *THEME_STYLE_FIELDS}
+    assert after.style.model_dump(exclude=kept) == before.style.model_dump(exclude=kept)
+    caption_fields = set(THEME_CAPTION_FIELDS)
+    assert after.style.captions.model_dump(
+        exclude=caption_fields
+    ) == before.style.captions.model_dump(exclude=caption_fields)
+    assert after.model_dump(exclude={"style"}) == before.model_dump(exclude={"style"})
+
+
+@pytest.mark.parametrize(
+    ("phrase", "theme_id"),
+    [
+        ("use the clean light theme", "clean-light"),
+        ("switch to the terminal theme", "terminal"),
+        ("make it look cleaner", "clean-light"),
+        ("make it look clean and light", "clean-light"),
+        ("something dark and techy", "terminal"),
+        ("dark theme", "graphite"),
+        ("light theme", "clean-light"),
+        ("go with the paper theme", "paper"),
+        ("can you apply the Ocean theme please", "ocean"),
+        ("sunset theme", "sunset"),
+        ("try the aurora theme", "aurora"),
+        ("blueprint theme", "blueprint"),
+        ("switch to the mono theme", "mono"),
+        ("use the black and white theme", "mono"),
+        ("back to the default theme", "midnight"),
+    ],
+)
+def test_theme_phrase_changes_only_what_the_theme_sets(phrase: str, theme_id: str) -> None:
+    before = _project(**_OWN_CHOICES)
+    result = _run(phrase, before)
+    assert [(action.tool, action.changed) for action in result.actions] == [("set_theme", True)]
+    assert result.unapplied == ()
+    assert result.edl.style.theme == theme_id
+    assert theme_matches(result.edl.style, theme_id)
+    _assert_only_theme_fields_changed(before, result.edl)
+
+
+@pytest.mark.parametrize(
+    ("phrase", "backdrop"),
+    [
+        ("switch to emerald", "emerald-dusk"),
+        ("blue background", "ocean"),
+        ("switch to sunset", "sunset"),
+        ("use the ocean background", "ocean"),
+        ("use a darker background", "clean-dark"),
+        ("a light background", "mist"),
+        ("black background", "solid-black"),
+    ],
+)
+def test_backdrop_words_still_mean_the_backdrop(phrase: str, backdrop: str) -> None:
+    before = _project(**_OWN_CHOICES)
+    result = _run(phrase, before)
+    assert [action.tool for action in result.actions] == ["set_backdrop"]
+    assert result.edl.style.backdrop == backdrop
+    _assert_only_changed(before, result.edl, ("style.backdrop",))
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "make the captions brighter",
+        "darker captions",
+        "make the caption box darker",
+        "use a warmer font",
+        "make the zooms stronger",
+        "more padding",
+        "round the corners more",
+        "add a chapter at 0:05 called Black And White",
+        "rename chapter Intro to Warmer Tones",
+        "cut the word brighter",
+    ],
+)
+def test_look_words_about_something_else_leave_the_look_and_theme_alone(phrase: str) -> None:
+    before = _project(**_OWN_CHOICES)
+    result = _run(phrase, before)
+    assert result.edl.style.look == before.style.look
+    assert result.edl.style.theme is None
+    assert result.edl.style.accentColor is None
+    assert {"set_look", "set_theme"} & {action.tool for action in result.actions} == set()
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "don't make it warmer",
+        "never go black and white",
+        "keep the theme",
+        "leave the look alone",
+        "don't change the accent",
+        "keep the shadow as it is",
+    ],
+)
+def test_forbidden_theme_and_look_changes_nothing(phrase: str) -> None:
+    before = _project(**_OWN_CHOICES)
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert result.actions == []
+    assert [(part.text, part.reason) for part in result.unapplied] == [(phrase, "negated")]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "use a darker shade of green",
+        "make it look amazing",
+        "make it cooler than the last one",
+        "warmer colors in the second half",
+        "use the pineapple theme",
+        "make the accent pop",
+    ],
+)
+def test_loose_look_wording_is_not_guessed_at(phrase: str) -> None:
+    before = _project(**_OWN_CHOICES)
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert result.actions == []
+    assert [(part.text, part.reason) for part in result.unapplied] == [
+        (phrase, "not_understood")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("phrase", "summary", "setup"),
+    [
+        ("use the midnight theme", "The theme is already Midnight.", {"theme": "midnight"}),
+        ("reset the look", "The look is already untouched.", {}),
+        ("remove the vignette", "The look is already set to vignette 0.", {}),
+        ("black and white", "The look is already Black and white.",
+         {"look": {"saturation": -1, "contrast": 0.15}}),
+        ("warmer", "The look is already set to warmth +100.", {"look": {"warmth": 1}}),
+        ("remove the accent color", "Framing is already no accent color.", {}),
+        ("shadow strength 50", "Framing is already shadow strength 50%.", {}),
+    ],
+)
+def test_theme_or_look_already_in_place_says_so(
+    phrase: str, summary: str, setup: dict[str, Any]
+) -> None:
+    before = _project(**setup)
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert [(action.summary, action.changed) for action in result.actions] == [(summary, False)]
+    assert result.unapplied == ()
+
+
+def test_theme_then_text_edits_build_on_the_theme() -> None:
+    before = _project()
+    result = _run(
+        "use the clean light theme, more padding, make the accent #0ea5e9 and a little warmer",
+        before,
+    )
+    style_after = result.edl.style
+    assert [action.tool for action in result.actions] == [
+        "set_theme",
+        "set_framing",
+        "set_framing",
+        "set_look",
+    ]
+    assert result.unapplied == ()
+    assert style_after.theme == "clean-light"
+    assert style_after.padding == 88
+    assert style_after.accentColor == "#0ea5e9"
+    assert style_after.look.warmth == pytest.approx(0.1)
+    # The rest is still the theme's.
+    assert style_after.backdropColor == "#f7f6f2"
+    assert style_after.captions.boxColor == "#ffffff"
+    assert not theme_matches(style_after, "clean-light")
+    # Asking for the theme again puts its values back and keeps the look.
+    again = _run("use the clean light theme", result.edl)
+    assert theme_matches(again.edl.style, "clean-light")
+    assert again.edl.style.look.warmth == pytest.approx(0.1)
+
+
+def test_relative_look_steps_build_on_each_other() -> None:
+    result = _run("warmer and warmer and a bit more contrast", _project())
+    assert result.edl.style.look.warmth == pytest.approx(0.4)
+    assert result.edl.style.look.contrast == pytest.approx(0.1)
+
+
+def test_set_theme_applies_a_theme_by_id_or_name() -> None:
+    edl = _project()
+    themed, action = set_theme(edl, "Clean Light")
+    assert action.summary == "Theme set to Clean Light."
+    assert action.args == {"theme": "clean-light"}
+    assert themed.style.theme == "clean-light" and edl.style.theme is None
+    same, again = set_theme(themed, "clean-light")
+    assert same is themed and again.changed is False
+    themed.style.cornerRadius = 40
+    restored, action = set_theme(themed, "clean-light")
+    assert action.changed is True and restored.style.cornerRadius == 14
+    with pytest.raises(ValueError, match="Unsupported theme"):
+        set_theme(edl, "neon")
+    for theme_id in THEME_IDS:
+        assert theme_matches(set_theme(edl, theme_id)[0].style, theme_id)
+
+
+def test_set_look_sets_nudges_clamps_and_resets() -> None:
+    edl = _project()
+    set_to, action = set_look(edl, warmth=0.3, vignette=40)
+    assert (set_to.style.look.warmth, set_to.style.look.vignette) == (0.3, 0.4)
+    assert action.summary == "Look updated: warmth +30, vignette +40."
+    nudged, action = set_look(set_to, warmthBy=-0.5, brightnessBy=10)
+    assert nudged.style.look.warmth == pytest.approx(-0.2)
+    assert nudged.style.look.brightness == pytest.approx(0.1)
+    assert nudged.style.look.vignette == 0.4
+    # A number over 1 is a percentage: 7 is 0.07 and -150 is -1.5.
+    clamped, _ = set_look(nudged, contrast=7, saturationBy=-150, vignetteBy=-0.9)
+    assert clamped.style.look.contrast == pytest.approx(0.07)
+    assert clamped.style.look.saturation == -1.0
+    assert clamped.style.look.vignette == 0.0
+    named, action = set_look(clamped, preset="Black and White")
+    assert action.summary == "Look set to Black and white."
+    assert named.style.look.model_dump() == {
+        "brightness": 0.0,
+        "contrast": 0.15,
+        "saturation": -1.0,
+        "warmth": 0.0,
+        "vignette": 0.0,
+    }
+    cleared, action = set_look(named, reset=True)
+    assert action.summary == "Look reset."
+    assert cleared.style.look == edl.style.look
+    assert set_look(edl)[1].changed is False
+    with pytest.raises(ValueError, match="Unsupported look"):
+        set_look(edl, preset="sepia")
+    # Nothing but the look moved.
+    _assert_only_changed(edl, set_to, ("style.look.warmth", "style.look.vignette"))
+
+
+def test_set_framing_takes_accent_heading_font_and_shadow_strength() -> None:
+    edl = _project(shadow=False)
+    framed, action = set_framing(
+        edl, accentColor="orange", headingFont="Roboto Slab", shadowStrength=30
+    )
+    assert framed.style.accentColor == "#ffa500"
+    assert framed.style.headingFont == "roboto-slab"
+    assert framed.style.shadowStrength == 0.3
+    # A shadow given a strength is turned on.
+    assert framed.style.shadow is True
+    assert action.summary == (
+        "Framing updated: shadow on, shadow strength 30%, accent color #ffa500, "
+        "Roboto Slab heading font."
+    )
+    off, _ = set_framing(framed, shadow=False, shadowStrength=0.8)
+    assert (off.style.shadow, off.style.shadowStrength) == (False, 0.8)
+    cleared, action = set_framing(framed, accentColor="default")
+    assert cleared.style.accentColor is None
+    assert action.summary == "Framing updated: no accent color."
+    with pytest.raises(ValueError, match="Unsupported heading font"):
+        set_framing(edl, headingFont="papyrus")
+    with pytest.raises(ValueError, match="not an accent color"):
+        set_framing(edl, accentColor="shiny")
+
+
+def test_theme_and_look_schemas_describe_every_choice() -> None:
+    by_name = {schema["function"]["name"]: schema["function"] for schema in TOOL_SCHEMAS}
+    theme = by_name["set_theme"]["parameters"]
+    assert theme["required"] == ["theme"]
+    assert theme["properties"]["theme"]["enum"] == list(THEME_IDS)
+    for theme_id in THEME_IDS:
+        assert f"{theme_id}: " in theme["properties"]["theme"]["description"]
+    assert "clean and light" in by_name["set_theme"]["description"]
+    assert "dark and techy" in by_name["set_theme"]["description"]
+
+    look_schema = by_name["set_look"]["parameters"]
+    assert look_schema["required"] == []
+    properties = look_schema["properties"]
+    assert properties["preset"]["enum"] == list(LOOK_PRESET_IDS)
+    for field in ("brightness", "contrast", "saturation", "warmth", "vignette"):
+        assert properties[field]["type"] == "number"
+        assert properties[f"{field}By"]["type"] == "number"
+    assert properties["reset"]["type"] == "boolean"
+    for wording in ("warmer", "black and white", "reset the look", "not the backdrop"):
+        assert wording in by_name["set_look"]["description"]
+
+    framing = by_name["set_framing"]["parameters"]["properties"]
+    assert "#rrggbb" in framing["accentColor"]["description"]
+    assert framing["headingFont"]["enum"] == ["default", *CAPTION_FONT_IDS]
+    assert framing["shadowStrength"]["type"] == "number"
+
+
+def test_system_prompt_lists_the_theme_accent_font_and_look() -> None:
+    prompt = _system_prompt(_project())
+    for listed in (
+        "shadowStrength=0.5",
+        "theme=none",
+        "accentColor=default",
+        "headingFont=default",
+        "look.brightness=0, look.contrast=0, look.saturation=0, look.warmth=0, look.vignette=0",
+        "Themes: midnight, clean-light, paper, graphite, aurora, sunset, ocean, terminal, "
+        "blueprint, mono.",
+        "set_theme",
+        "set_look",
+    ):
+        assert listed in prompt
+    styled = _system_prompt(
+        _project(
+            theme="paper",
+            accentColor="#c2603a",
+            headingFont="roboto-slab",
+            shadowStrength=0.35,
+            look={"warmth": 0.3, "vignette": 0.25},
+        )
+    )
+    for listed in (
+        "shadowStrength=0.35",
+        "theme=paper",
+        "accentColor=#c2603a",
+        "headingFont=roboto-slab",
+        "look.warmth=0.3, look.vignette=0.25",
+    ):
+        assert listed in styled
+
+
+def test_model_can_pick_a_theme_and_nudge_the_look(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _with_model(
+        monkeypatch,
+        [
+            ("set_theme", {"theme": "terminal"}),
+            ("set_look", {"contrastBy": 0.1, "vignette": 0.3}),
+            ("set_framing", {"accentColor": "#facc15"}),
+        ],
+    )
+    before = _project(**_OWN_CHOICES)
+    result = _ask_model("something dark and techy with a yellow accent, a bit moodier", before)
+    assert result.engine == "fireworks"
+    assert result.unapplied == ()
+    after = result.edl.style
+    assert after.theme == "terminal"
+    assert after.accentColor == "#facc15"
+    assert after.captions.font == "jetbrains-mono"
+    assert after.look.model_dump() == {
+        "brightness": 0.0,
+        "contrast": 0.1,
+        "saturation": 0.0,
+        "warmth": 0.3,
+        "vignette": 0.3,
+    }
+    assert after.aspectRatio == "9:16"
+    assert after.captions.enabled is False
+    assert result.edl.model_dump(exclude={"style"}) == before.model_dump(exclude={"style"})

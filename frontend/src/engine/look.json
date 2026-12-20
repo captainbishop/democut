@@ -1,0 +1,20 @@
+{
+  "fields": ["brightness", "contrast", "saturation", "warmth", "vignette"],
+  "brightnessGain": 0.4,
+  "contrastGain": 0.5,
+  "saturationGain": 1,
+  "luma": [0.213, 0.715, 0.072],
+  "warmDrop": [0, 0.06, 0.22],
+  "coolDrop": [0.2, 0.07, 0],
+  "vignetteMax": 0.75,
+  "vignetteStops": [[0.4, 0], [0.65, 0.12], [0.85, 0.5], [1, 1]],
+  "step": 0.2,
+  "presets": [
+    { "id": "natural", "label": "Natural", "hint": "The recording as it is", "look": { "brightness": 0, "contrast": 0, "saturation": 0, "warmth": 0, "vignette": 0 } },
+    { "id": "vivid", "label": "Vivid", "hint": "Richer colors and more contrast", "look": { "brightness": 0, "contrast": 0.2, "saturation": 0.3, "warmth": 0, "vignette": 0 } },
+    { "id": "soft", "label": "Soft", "hint": "Lower contrast, slightly muted", "look": { "brightness": 0.1, "contrast": -0.25, "saturation": -0.15, "warmth": 0, "vignette": 0 } },
+    { "id": "warm", "label": "Warm", "hint": "A warm, sunlit tint", "look": { "brightness": 0, "contrast": 0, "saturation": 0, "warmth": 0.4, "vignette": 0 } },
+    { "id": "cool", "label": "Cool", "hint": "A cool, blue tint", "look": { "brightness": 0, "contrast": 0, "saturation": 0, "warmth": -0.4, "vignette": 0 } },
+    { "id": "black-and-white", "label": "Black and white", "hint": "No color, a little more contrast", "look": { "brightness": 0, "contrast": 0.15, "saturation": -1, "warmth": 0, "vignette": 0 } }
+  ]
+}

@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from ..models import ProjectEDL
 from .backdrops import BACKDROP_PRESETS
-from .color_names import COLOR_WORD
+from .color_names import COLOR_MENTION, COLOR_WORD, color_hex
 from .director_tools import (
     NARRATION_WORDS_PER_SEC,
     _covering,
@@ -24,6 +24,7 @@ from .director_tools import (
     _pick_zoom,
     narration_lines,
 )
+from .look import LOOK_STEP
 
 QUOTED_SPANS = (
     re.compile(r'"[^"]*"'),
@@ -131,6 +132,12 @@ KEEP_TOGETHER = (
         re.I,
     ),
     re.compile(r"\bgo\s+ahead\s+and\b", re.I),
+    re.compile(r"\bblack\s*(?:and|&|n)\s*white\b|\bb\s*&\s*w\b", re.I),
+    re.compile(
+        r"\b(?:clean|light|dark|simple|minimal)\s+and\s+"
+        r"(?:clean|light|dark|simple|minimal|techy|moody)\b",
+        re.I,
+    ),
 )
 
 _LEAD_IN = re.compile(
@@ -335,6 +342,23 @@ _CORNERS_MORE = re.compile(
     rf"|\b{_EDGE}\s+(?:a\s+(?:bit|little|lot)\s+)?(?:more\s+round(?:ed)?|rounder|softer|smoother)\b"
     rf"|\b(?:soften|smooth)\s+(?:the\s+)?{_EDGE}\b|\bsofter\s+{_EDGE}\b"
     rf"|\b(?:increase|raise|bump\s+up)\s+(?:the\s+)?(?:rounding|roundness|corner\s+radius)\b{_NO_NUMBER}",
+    re.I,
+)
+
+_SHADOW_SOFTER = re.compile(
+    rf"\b{_AMOUNT}(?:softer|lighter|subtler|fainter|weaker|gentler|less)\s+(?:of\s+)?"
+    r"(?:(?:a|the)\s+)?shadow\b"
+    r"|\b(?:soften|lighten|reduce|tone\s+down)\s+(?:the\s+)?shadow\b"
+    r"|\bshadow\s+(?P<amount2>(?:a\s+(?:little|bit|lot)\s+|slightly\s+|much\s+)?)"
+    r"(?:softer|lighter|subtler|fainter|weaker)\b",
+    re.I,
+)
+_SHADOW_STRONGER = re.compile(
+    rf"\b{_AMOUNT}(?:stronger|darker|heavier|deeper|harder|bolder|more)\s+(?:of\s+)?"
+    r"(?:(?:a|the)\s+)?shadow\b"
+    r"|\b(?:strengthen|darken|deepen|boost)\s+(?:the\s+)?shadow\b"
+    r"|\bshadow\s+(?P<amount2>(?:a\s+(?:little|bit|lot)\s+|slightly\s+|much\s+)?)"
+    r"(?:stronger|darker|heavier|deeper|bolder)\b",
     re.I,
 )
 
@@ -556,7 +580,14 @@ def _framing(text: str, edl: ProjectEDL) -> str:
     text = _CORNERS_SHARP.sub(_corner(0), text)
     text = _CORNERS_LESS.sub(_corner(radius - 8), text)
     text = _CORNERS_MORE.sub(lambda m: _corner(radius + _step(_amount(m), 8)), text)
-    return _apply(text, _SHADOW)
+    text = _apply(text, _SHADOW)
+    strength = round(edl.style.shadowStrength * 100)
+
+    def _shadow(value: float) -> str:
+        return f"shadow strength {int(clamp(value, 0, 100))}"
+
+    text = _SHADOW_SOFTER.sub(lambda m: _shadow(strength - _step(_amount(m), 15)), text)
+    return _SHADOW_STRONGER.sub(lambda m: _shadow(strength + _step(_amount(m), 15)), text)
 
 
 def everyday(clause: str, edl: ProjectEDL) -> str:
@@ -1118,6 +1149,243 @@ def _backdrop_call(edl: ProjectEDL, clause: str) -> Call | None:
     return None
 
 
+# --- Themes, accent and look ---------------------------------------------------
+
+# The first name found wins, so the full names come before the loose words.
+_THEME_NAMES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern, re.I), theme_id)
+    for pattern, theme_id in (
+        (r"\bclean[\s-]*light\b", "clean-light"),
+        (r"\bmidnight\b", "midnight"),
+        (r"\bpaper\b", "paper"),
+        (r"\bgraphite\b", "graphite"),
+        (r"\baurora\b", "aurora"),
+        (r"\bsunset\b", "sunset"),
+        (r"\bocean\b", "ocean"),
+        (r"\bterminal\b", "terminal"),
+        (r"\bblueprint\b", "blueprint"),
+        (r"\bmono(?:chrome)?\b|\bblack\s*(?:and|&|n)\s*white\b|\bhigh[\s-]contrast\b", "mono"),
+        (r"\b(?:default|original|standard|normal|usual)\b", "midnight"),
+        (r"\b(?:code|coding|coder|hacker|techy|tech)\b", "terminal"),
+        (r"\b(?:cream|warm)\b", "paper"),
+        (r"\b(?:clean|cleaner|minimal|simple|light|lighter|bright|white)\b", "clean-light"),
+        (r"\b(?:dark|darker|black|gr[ae]y)\b", "graphite"),
+    )
+)
+# A whole-video restyle asked for without the word "theme".
+_THEME_WORDING: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern, re.I), theme_id)
+    for pattern, theme_id in (
+        (
+            rf"^(?:make|get|have)\s+{_VIDEO}\s+look\s+(?:a\s+(?:bit|little|lot)\s+|much\s+)?"
+            r"(?:cleaner|clean|clean\s+and\s+(?:light|simple|minimal)"
+            r"|(?:light|simple|minimal)\s+and\s+clean)$",
+            "clean-light",
+        ),
+        (
+            rf"^(?:(?:make|get|have)\s+{_VIDEO}\s+(?:look\s+)?|something\s+|go\s+)"
+            r"dark\s+and\s+techy$",
+            "terminal",
+        ),
+    )
+)
+
+
+def _theme_call(edl: ProjectEDL, clause: str) -> Call | None:
+    """A named theme, or wording that asks for one."""
+    text = scrub_quotes(clause).strip()
+    if re.search(r"\bthemes?\b", text, re.I):
+        for pattern, theme_id in _THEME_NAMES:
+            if pattern.search(text):
+                return _call("set_theme", theme=theme_id)
+        return None
+    for pattern, theme_id in _THEME_WORDING:
+        if pattern.match(text):
+            return _call("set_theme", theme=theme_id)
+    return None
+
+
+_ACCENT = re.compile(r"\b(?:accent|(?:brand|theme)\s+colou?r)\b", re.I)
+# The spoken word in captions has an accent color of its own.
+_CAPTION_ACCENT = re.compile(
+    r"\b(?:captions?|spoken|word|words|text|box|highlight(?:ed|ing|s)?)\b", re.I
+)
+_ACCENT_CLEARED = re.compile(
+    r"\b(?:remove|reset|clear|no|without|default|original)\b", re.I
+)
+
+
+def _accent_call(edl: ProjectEDL, clause: str) -> Call | None:
+    """The accent color of the whole video."""
+    text = scrub_quotes(clause)
+    if not _ACCENT.search(text) or _CAPTION_ACCENT.search(text):
+        return None
+    color = COLOR_MENTION.search(text)
+    if color:
+        return _call("set_framing", accentColor=color_hex(color.group(0)))
+    if _ACCENT_CLEARED.search(text):
+        return _call("set_framing", accentColor="default")
+    return None
+
+
+_PICTURE = (
+    r"(?:it|this|that|everything|the\s+(?:video|recording|picture|image|footage|screen|clip"
+    r"|demo|whole\s+thing|colou?rs?|look|lighting))"
+)
+_LOOK_MAKE = rf"(?:(?:make|turn|get|have)\s+{_PICTURE}\s+(?:look\s+|feel\s+)?)?"
+_LOOK_AMOUNT = (
+    r"(?P<amount>(?:(?:a\s+)?(?:little|bit|tad|touch|smidge)(?:\s+bit)?\s+(?:of\s+)?"
+    r"|slightly\s+|somewhat\s+|a\s+lot\s+(?:of\s+)?|lots\s+(?:of\s+)?|much\s+|way\s+"
+    r"|far\s+|even\s+)*)"
+)
+_LOOK_NOUN = (
+    r"(?:look|lighting|colou?r\s+grad(?:e|ing)|grad(?:e|ing)|filters?|tone|tint"
+    r"|picture\s+(?:settings|adjustments))"
+)
+_LOOK_VALUE = r"(?P<field>contrast|saturation|brightness|warmth)"
+_BLACK_AND_WHITE = (
+    r"(?:black\s*(?:and|&|n)\s*white|b\s*&\s*w|gr[ae]y[\s-]?scale|monochrome)"
+)
+_VIGNETTE = r"vignett(?:e|ing)"
+
+# Each pattern is a whole clause, so "use a darker shade of green" is not a look.
+_LOOK_SHIFTS: tuple[tuple[re.Pattern[str], str, int], ...] = tuple(
+    (re.compile(pattern, re.I), field, sign)
+    for pattern, field, sign in (
+        (rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}warmer$", "warmth", 1),
+        (rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}(?:cooler|colder)$", "warmth", -1),
+        (rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}(?:brighter|lighter)$", "brightness", 1),
+        (rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}(?:darker|dimmer)$", "brightness", -1),
+        (
+            rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}more\s+(?:saturated|colou?rful|vibrant|vivid)$",
+            "saturation",
+            1,
+        ),
+        (
+            rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}(?:less\s+(?:saturated|colou?rful|vibrant|vivid)"
+            r"|more\s+muted)$",
+            "saturation",
+            -1,
+        ),
+        (rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}(?:more\s+contrasty|contrastier)$", "contrast", 1),
+        (rf"^{_LOOK_MAKE}{_LOOK_AMOUNT}(?:less\s+contrasty|flatter)$", "contrast", -1),
+    )
+)
+_LOOK_MORE = re.compile(
+    rf"^(?:(?:add|give\s+it|use|with)\s+)?{_LOOK_AMOUNT}(?:more|extra|higher|added)\s+"
+    rf"(?:of\s+)?(?:the\s+)?{_LOOK_VALUE}$"
+    rf"|^(?:increase|raise|boost|bump\s+up|turn\s+up)\s+(?:the\s+)?(?P<field2>contrast"
+    r"|saturation|brightness|warmth)(?P<amount2>\s+(?:a\s+(?:little|bit|lot|touch)|slightly))?$",
+    re.I,
+)
+_LOOK_LESS = re.compile(
+    rf"^(?:(?:use|with)\s+)?{_LOOK_AMOUNT}(?:less|lower)\s+(?:of\s+)?(?:the\s+)?{_LOOK_VALUE}$"
+    rf"|^(?:reduce|decrease|lower|turn\s+down|tone\s+down)\s+(?:the\s+)?(?P<field2>contrast"
+    r"|saturation|brightness|warmth)(?P<amount2>\s+(?:a\s+(?:little|bit|lot|touch)|slightly))?$",
+    re.I,
+)
+_LOOK_RESET = re.compile(
+    rf"^(?:reset|clear|remove|restore|turn\s+off|no)\s+(?:the\s+|all\s+(?:the\s+)?)?"
+    rf"(?:{_LOOK_NOUN}|picture)$"
+    r"|^(?:reset|restore)\s+(?:the\s+)?colou?rs?$"
+    r"|^(?:(?:go\s+)?back\s+to\s+)?(?:the\s+)?(?:natural|original|normal)\s+"
+    r"(?:look|lighting|colou?rs?|picture)$",
+    re.I,
+)
+_LOOK_BLACK_AND_WHITE = re.compile(
+    rf"^{_LOOK_MAKE}(?:(?:in|to|into|go|use)\s+)?{_BLACK_AND_WHITE}"
+    rf"(?:\s+(?:{_LOOK_NOUN}|video|picture))?$"
+    r"|^(?:remove|take\s+away)\s+(?:all\s+)?(?:the\s+)?colou?rs?$|^desaturate(?:\s+it)?$",
+    re.I,
+)
+_LOOK_NAMED = re.compile(
+    r"^(?:(?:use|apply|try|switch\s+to|go\s+with|give\s+it|set)\s+)?(?:(?:a|an|the)\s+)?"
+    rf"(?P<name>natural|vivid|soft|warm|cool)\s+{_LOOK_NOUN}$",
+    re.I,
+)
+_VIGNETTE_OFF = re.compile(
+    rf"^(?:remove|no|without|turn\s+off|hide)\s+(?:the\s+|a\s+|any\s+)?{_VIGNETTE}$"
+    rf"|^{_VIGNETTE}\s+off$",
+    re.I,
+)
+_VIGNETTE_MORE = re.compile(
+    rf"^{_LOOK_AMOUNT}(?:more|stronger|heavier|darker)\s+(?:of\s+)?(?:(?:a|the)\s+)?{_VIGNETTE}$",
+    re.I,
+)
+_VIGNETTE_LESS = re.compile(
+    rf"^{_LOOK_AMOUNT}(?:less|weaker|lighter|softer|subtler)\s+(?:of\s+)?(?:(?:a|the)\s+)?"
+    rf"{_VIGNETTE}$",
+    re.I,
+)
+_VIGNETTE_ON = re.compile(
+    r"^(?:(?:add|use|apply|give\s+it|with|put\s+on)\s+)?(?:(?:a|an|the|some)\s+)?"
+    rf"(?P<weight>(?:subtle|slight|light|soft|strong|heavy|dark)\s+)?{_VIGNETTE}$"
+    r"|^darken\s+the\s+(?:edges|corners)$",
+    re.I,
+)
+_VIGNETTE_WEIGHTS = {"subtle": 0.2, "slight": 0.2, "light": 0.2, "soft": 0.2}
+_VIGNETTE_AMOUNT = 0.4
+_VIGNETTE_HEAVY = 0.7
+
+
+def _look_step(amount: str | None) -> float:
+    """Size of a worded nudge: "a bit" is half a step and "a lot" is two."""
+    words = (amount or "").lower()
+    if re.search(r"\b(?:lot|lots|much|way|far)\b", words):
+        return LOOK_STEP * 2
+    if re.search(r"\b(?:little|bit|tad|touch|smidge|slightly|somewhat)\b", words):
+        return LOOK_STEP / 2
+    return LOOK_STEP
+
+
+def _look_call(edl: ProjectEDL, clause: str) -> Call | None:
+    """Picture adjustments in plain words: "warmer", "a bit more contrast".
+
+    A nudge is turned into the value it lands on, so saying "warmer" twice
+    is two different calls and both apply.
+    """
+    look = edl.style.look
+
+    def _nudge(field: str, by: float) -> Call:
+        low = 0.0 if field == "vignette" else -1.0
+        return _call("set_look", **{field: round(clamp(getattr(look, field) + by, low, 1.0), 2)})
+
+    text = re.sub(r"[.!]+$", "", scrub_quotes(clause).strip())
+    if _LOOK_RESET.match(text):
+        return _call("set_look", reset=True)
+    if _LOOK_BLACK_AND_WHITE.match(text):
+        return _call("set_look", preset="black-and-white")
+    match = _LOOK_NAMED.match(text)
+    if match:
+        return _call("set_look", preset=match.group("name").lower())
+    for pattern, field, sign in _LOOK_SHIFTS:
+        match = pattern.match(text)
+        if match:
+            return _nudge(field, sign * _look_step(match.group("amount")))
+    for pattern, sign in ((_LOOK_MORE, 1), (_LOOK_LESS, -1)):
+        match = pattern.match(text)
+        if match:
+            field = (match.group("field") or match.group("field2")).lower()
+            amount = match.group("amount") or match.group("amount2")
+            return _nudge(field, sign * _look_step(amount))
+    if _VIGNETTE_OFF.match(text):
+        return _call("set_look", vignette=0)
+    for pattern, sign in ((_VIGNETTE_MORE, 1), (_VIGNETTE_LESS, -1)):
+        match = pattern.match(text)
+        if match:
+            return _nudge("vignette", sign * _look_step(match.group("amount")))
+    match = _VIGNETTE_ON.match(text)
+    if match:
+        weight = (match.group("weight") or "").strip().lower()
+        if weight:
+            return _call("set_look", vignette=_VIGNETTE_WEIGHTS.get(weight, _VIGNETTE_HEAVY))
+        if look.vignette > 0:
+            # A second "add a vignette" makes the one that is there stronger.
+            return _nudge("vignette", LOOK_STEP)
+        return _call("set_look", vignette=_VIGNETTE_AMOUNT)
+    return None
+
+
 # --- Narration -----------------------------------------------------------------
 
 _NARRATION = (
@@ -1311,7 +1579,16 @@ def repeats_request(clause: str) -> bool:
 
 def specific_call(edl: ProjectEDL, clause: str) -> Call | None:
     """Read a clause already passed through ``everyday`` with the specific handlers."""
-    for handler in (_zoom_call, _restore_call, _filler_call, _cut_span_call, _backdrop_call):
+    for handler in (
+        _zoom_call,
+        _restore_call,
+        _filler_call,
+        _cut_span_call,
+        _accent_call,
+        _theme_call,
+        _look_call,
+        _backdrop_call,
+    ):
         call = handler(edl, clause)
         if call is not None:
             return call

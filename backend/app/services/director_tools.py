@@ -15,6 +15,8 @@ from .caption_styles import (
 )
 from .color_names import color_hex, is_color
 from .pointer import CLICK_EFFECT_IDS, CURSOR_LOOK, CURSOR_SHAPE_IDS, has_pointer
+from .look import LOOK_FIELDS, LOOK_PRESETS, LOOK_PRESET_IDS, look_preset
+from .themes import THEME_IDS, THEMES, apply_theme, theme_matches
 from .analyzer import (
     MULTI_WORD_FILLERS,
     SINGLE_WORD_FILLERS,
@@ -489,12 +491,33 @@ def set_aspect_ratio(
     )
 
 
+def _font_id(value: str, what: str) -> str:
+    """A font id from an id or a display name such as "Roboto Slab"."""
+    font = "-".join(str(value).lower().split())
+    if font not in CAPTION_FONT_CHOICES:
+        raise ValueError(f"Unsupported {what} font '{value}'")
+    return font
+
+
+def _amount(value: float, low: float) -> float:
+    """A share from ``low`` to 1. A number over 1 is read as a percentage."""
+    number = float(value)
+    if abs(number) > 1:
+        number /= 100
+    return round(_clamp(number, low, 1.0), 2)
+
+
 def set_framing(
     edl: ProjectEDL,
     padding: int | None = None,
     cornerRadius: int | None = None,
     shadow: bool | None = None,
+    shadowStrength: float | None = None,
+    accentColor: str | None = None,
+    headingFont: str | None = None,
 ) -> tuple[ProjectEDL, ToolActionResult]:
+    if headingFont is not None:
+        headingFont = _font_id(headingFont, "heading")
     new_edl = edl.model_copy(deep=True)
     applied: dict[str, Any] = {}
     if padding is not None:
@@ -508,6 +531,26 @@ def set_framing(
     if shadow is not None:
         new_edl.style.shadow = bool(shadow)
         applied["shadow"] = bool(shadow)
+    if shadowStrength is not None:
+        strength = _amount(shadowStrength, 0.0)
+        new_edl.style.shadowStrength = strength
+        applied["shadowStrength"] = strength
+        if strength > 0 and shadow is None and not new_edl.style.shadow:
+            # A shadow given a strength is one the user wants to see.
+            new_edl.style.shadow = True
+            applied["shadow"] = True
+    if accentColor is not None:
+        try:
+            color = _caption_color(accentColor, "accent color")
+        except ValueError:
+            raise ValueError(
+                f"'{accentColor}' is not an accent color like #f26a1b"
+            ) from None
+        new_edl.style.accentColor = color
+        applied["accentColor"] = color or "default"
+    if headingFont is not None:
+        new_edl.style.headingFont = headingFont
+        applied["headingFont"] = headingFont
     if not applied:
         return edl, ToolActionResult(
             tool="set_framing",
@@ -522,6 +565,13 @@ def set_framing(
         parts.append(f"corner radius {applied['cornerRadius']}")
     if "shadow" in applied:
         parts.append("shadow on" if applied["shadow"] else "shadow off")
+    if "shadowStrength" in applied:
+        parts.append(f"shadow strength {round(applied['shadowStrength'] * 100)}%")
+    if "accentColor" in applied:
+        color = new_edl.style.accentColor
+        parts.append(f"accent color {color}" if color else "no accent color")
+    if "headingFont" in applied:
+        parts.append(f"{CAPTION_FONT_LABELS[applied['headingFont']]} heading font")
     if _dump(new_edl.style) == _dump(edl.style):
         return edl, ToolActionResult(
             tool="set_framing",
@@ -546,6 +596,103 @@ def _caption_color(value: str, what: str) -> str | None:
         return _normalize_hex(value)
     except ValueError:
         raise ValueError(f"'{value}' is not a caption {what} like #facc15") from None
+
+
+_THEME_LABELS = {item["id"]: item["label"] for item in THEMES}
+
+
+def set_theme(edl: ProjectEDL, theme: str) -> tuple[ProjectEDL, ToolActionResult]:
+    # A model may send the theme's display name: "Clean Light".
+    theme_id = "-".join(str(theme).lower().split())
+    if theme_id not in THEME_IDS:
+        raise ValueError(f"Unsupported theme '{theme}'")
+    label = _THEME_LABELS[theme_id]
+    args = {"theme": theme_id}
+    if edl.style.theme == theme_id and theme_matches(edl.style, theme_id):
+        return edl, _unchanged("set_theme", f"The theme is already {label}.", args)
+    new_edl = edl.model_copy(deep=True)
+    apply_theme(new_edl.style, theme_id)
+    return new_edl, ToolActionResult(
+        tool="set_theme", summary=f"Theme set to {label}.", args=args
+    )
+
+
+_LOOK_LABELS = {item["id"]: item["label"] for item in LOOK_PRESETS}
+
+
+def _signed_percent(value: float) -> str:
+    percent = round(value * 100)
+    return f"+{percent}" if percent > 0 else str(percent)
+
+
+def set_look(
+    edl: ProjectEDL,
+    preset: str | None = None,
+    reset: bool | None = None,
+    brightness: float | None = None,
+    contrast: float | None = None,
+    saturation: float | None = None,
+    warmth: float | None = None,
+    vignette: float | None = None,
+    brightnessBy: float | None = None,
+    contrastBy: float | None = None,
+    saturationBy: float | None = None,
+    warmthBy: float | None = None,
+    vignetteBy: float | None = None,
+) -> tuple[ProjectEDL, ToolActionResult]:
+    if preset is not None:
+        # A model may send the look's display name: "Black and white".
+        preset = "-".join(str(preset).lower().split())
+        if preset not in LOOK_PRESET_IDS:
+            raise ValueError(f"Unsupported look '{preset}'")
+    new_edl = edl.model_copy(deep=True)
+    look = new_edl.style.look
+    applied: dict[str, Any] = {}
+    parts: list[str] = []
+    if reset:
+        preset = "natural"
+        applied["reset"] = True
+    if preset is not None:
+        for field, value in (look_preset(preset) or {}).items():
+            setattr(look, field, float(value))
+        if not reset:
+            applied["preset"] = preset
+    values = {
+        "brightness": (brightness, brightnessBy),
+        "contrast": (contrast, contrastBy),
+        "saturation": (saturation, saturationBy),
+        "warmth": (warmth, warmthBy),
+        "vignette": (vignette, vignetteBy),
+    }
+    for field in LOOK_FIELDS:
+        exact, nudge = values[field]
+        low = 0.0 if field == "vignette" else -1.0
+        if exact is not None:
+            setattr(look, field, _amount(exact, low))
+            applied[field] = getattr(look, field)
+        if nudge is not None:
+            step = float(nudge)
+            if abs(step) > 1:
+                step /= 100
+            setattr(look, field, round(_clamp(getattr(look, field) + step, low, 1.0), 2))
+            applied[f"{field}By"] = round(step, 2)
+        if exact is not None or nudge is not None:
+            parts.append(f"{field} {_signed_percent(getattr(look, field))}")
+    if not applied:
+        return edl, _unchanged("set_look", "No look changes supplied.", {})
+    named = "untouched" if reset else _LOOK_LABELS.get(preset or "", "")
+    if _dump(look) == _dump(edl.style.look):
+        state = named if named and not parts else "set to " + ", ".join(parts)
+        return edl, _unchanged("set_look", f"The look is already {state}.", applied)
+    if reset:
+        parts.insert(0, "reset")
+    elif named:
+        parts.insert(0, f"set to {named}")
+    else:
+        parts[0] = f"updated: {parts[0]}"
+    return new_edl, ToolActionResult(
+        tool="set_look", summary="Look " + ", ".join(parts) + ".", args=applied
+    )
 
 
 def set_captions(
@@ -1887,6 +2034,8 @@ TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
     "set_backdrop_color": set_backdrop_color,
     "set_aspect_ratio": set_aspect_ratio,
     "set_framing": set_framing,
+    "set_theme": set_theme,
+    "set_look": set_look,
     "set_captions": set_captions,
     "set_cursor": set_cursor,
     "add_zoom": add_zoom,
@@ -2009,12 +2158,90 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "set_framing",
         "Change how the recording sits in the frame. padding is the space "
         "around it, cornerRadius rounds its corners (0 is sharp), shadow turns "
-        "the drop shadow on or off. Pass only the values the user asked to "
-        "change. For 'more' or 'less', work from the current values.",
+        "the drop shadow on or off and shadowStrength sets how dark it is. "
+        "accentColor is the one highlight color of the whole video and "
+        "headingFont is the font of chapter title cards. Pass only the values "
+        "the user asked to change. For 'more' or 'less', work from the "
+        "current values.",
         {
             "padding": {"type": "integer", "description": "Padding in pixels (0-160)."},
             "cornerRadius": {"type": "integer", "description": "Corner radius in pixels (0-48)."},
             "shadow": {"type": "boolean", "description": "Whether to show the drop shadow."},
+            "shadowStrength": {
+                "type": "number",
+                "description": (
+                    "How dark the drop shadow is, from 0 (none) to 1 (darkest). "
+                    "0.5 is the normal shadow, 0.3 is soft."
+                ),
+            },
+            "accentColor": {
+                "type": "string",
+                "description": (
+                    "Accent color as #rrggbb, or 'default' for none. The spoken "
+                    "word in captions follows it unless the captions have "
+                    "their own accentColor."
+                ),
+            },
+            "headingFont": {
+                "type": "string",
+                "enum": list(CAPTION_FONT_CHOICES),
+                "description": "Font of chapter title cards. The ids are the caption fonts.",
+            },
+        },
+        [],
+    ),
+    _schema(
+        "set_theme",
+        "Restyle the whole video at once with a named theme. A theme sets the "
+        "backdrop, padding, corners, shadow, caption style and colors, accent "
+        "color and heading font, and leaves everything else alone. Each value "
+        "can still be changed afterwards. Pick the theme whose description is "
+        "closest to what the user asked for: 'make it look clean and light' is "
+        "clean-light, 'something dark and techy' is terminal.",
+        {
+            "theme": {
+                "type": "string",
+                "enum": list(THEME_IDS),
+                "description": " ".join(
+                    f"{item['id']}: {item['hint']}." for item in THEMES
+                ),
+            }
+        },
+        ["theme"],
+    ),
+    _schema(
+        "set_look",
+        "Adjust the picture of the recording itself (its lighting and color), "
+        "not the backdrop. Every value is 0 when untouched. Pass preset for a "
+        "named look, a plain value to set an amount, or a By value to nudge it "
+        "from where it is now: 'warmer' is warmthBy 0.2, 'a bit more "
+        "contrast' is contrastBy 0.1, 'much brighter' is brightnessBy 0.4, "
+        "'cooler', 'darker' and 'less saturated' are negative. 'black and "
+        "white' is the black-and-white preset. 'reset the look' is reset true.",
+        {
+            "preset": {
+                "type": "string",
+                "enum": list(LOOK_PRESET_IDS),
+                "description": "A named look. It replaces all five values. "
+                + " ".join(f"{item['id']}: {item['hint'].lower()}." for item in LOOK_PRESETS),
+            },
+            "reset": {"type": "boolean", "description": "Put all five values back to 0."},
+            "brightness": {"type": "number", "description": "-1 (darker) to 1 (brighter)."},
+            "contrast": {"type": "number", "description": "-1 (flatter) to 1 (more contrast)."},
+            "saturation": {
+                "type": "number",
+                "description": "-1 (black and white) to 1 (twice as colorful).",
+            },
+            "warmth": {"type": "number", "description": "-1 (cool, blue) to 1 (warm, orange)."},
+            "vignette": {
+                "type": "number",
+                "description": "0 (none) to 1 (dark corners). 0.4 is a clear vignette.",
+            },
+            "brightnessBy": {"type": "number", "description": "Amount to add to brightness."},
+            "contrastBy": {"type": "number", "description": "Amount to add to contrast."},
+            "saturationBy": {"type": "number", "description": "Amount to add to saturation."},
+            "warmthBy": {"type": "number", "description": "Amount to add to warmth."},
+            "vignetteBy": {"type": "number", "description": "Amount to add to the vignette."},
         },
         [],
     ),

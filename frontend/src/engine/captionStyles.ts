@@ -285,23 +285,30 @@ export interface CaptionLook {
   recolored: boolean;
 }
 
-/** Mirrors backend/app/services/caption_styles.py::caption_look. */
-export function captionLook(captions: Partial<CaptionStyle>): CaptionLook {
+/**
+ * Mirrors backend/app/services/caption_styles.py::caption_look. `accent` is
+ * the video's accent color. The spoken word takes it while the captions have
+ * no accent of their own.
+ */
+export function captionLook(
+  captions: Partial<CaptionStyle>,
+  accent?: string | null,
+): CaptionLook {
   const isPill = captionPreset(captions.preset).box === "pill";
   const scale = captions.scale ?? 1;
+  const ownAccent = captions.accentColor ?? accent ?? null;
   return {
     font: captionFont(captions.font) ? (captions.font as CaptionFont) : "default",
     scale: Math.min(LOOK.scaleMax, Math.max(LOOK.scaleMin, scale)),
     text: captions.textColor ?? CAPTION_TEXT,
-    accent:
-      captions.accentColor ?? (isPill ? CAPTION_PILL_ACCENT : CAPTION_ACCENT),
+    accent: ownAccent ?? (isPill ? CAPTION_PILL_ACCENT : CAPTION_ACCENT),
     box: captions.boxColor ?? CAPTION_INK,
     boxAlpha:
       captions.boxOpacity ?? (isPill ? CAPTION_PILL_ALPHA : CAPTION_BAND_ALPHA),
     uppercase: captions.uppercase === true,
     recolored: [
       captions.textColor,
-      captions.accentColor,
+      ownAccent,
       captions.boxColor,
       captions.boxOpacity,
     ].some((value) => value !== null && value !== undefined),

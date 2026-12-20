@@ -38,6 +38,8 @@ from .director_tools import (
     execute_tool_calls,
     narration_lines,
 )
+from .look import LOOK_FIELDS
+from .themes import THEME_IDS
 
 logger = logging.getLogger(__name__)
 
@@ -435,6 +437,15 @@ _SHADOW_OFF = re.compile(
     r"|\bshadow\s+(?:off|false|disabled?)\b",
     re.I,
 )
+_SHADOW_STRENGTH = re.compile(
+    r"\bshadow\s+(?:strength|opacity|darkness|intensity)\s*(?:to|of|at|=)?\s*(\d+)", re.I
+)
+_HEADING_FONT = re.compile(
+    r"\b(?:chapters?|headings?|titles?)\b.*\b(?:fonts?|typefaces?)\b"
+    r"|\b(?:fonts?|typefaces?)\b.*\b(?:chapters?|headings?|titles?)\b"
+    r"|\b(?:for|on|in)\s+(?:the\s+)?(?:chapters?|headings?|titles?)(?:\s+cards?)?$",
+    re.I,
+)
 _SHADOW_ON = re.compile(
     r"\b(?:enable|add|with|turn\s+on|show|keep)\s+(?:the\s+)?shadow\b"
     r"|\bshadow\s+(?:on|true|enabled?)\b",
@@ -755,6 +766,12 @@ def _parse_clause(clause: str, edl: ProjectEDL | None = None) -> dict[str, Any] 
     if _RESTORE.search(scrubbed) and caption_preset is None:
         return {"name": "restore_all_cuts", "arguments": {}}
 
+    # --- Heading font -----------------------------------------------------
+    if _HEADING_FONT.search(scrubbed_lower) and "caption" not in scrubbed_lower:
+        heading_font = _caption_font(scrubbed_lower)
+        if heading_font is not None:
+            return {"name": "set_framing", "arguments": {"headingFont": heading_font}}
+
     # --- Captions ---------------------------------------------------------
     if about_captions:
         caption_args: dict[str, Any] = {}
@@ -821,6 +838,9 @@ def _parse_clause(clause: str, edl: ProjectEDL | None = None) -> dict[str, Any] 
         framing["shadow"] = False
     elif _SHADOW_ON.search(scrubbed):
         framing["shadow"] = True
+    match = _SHADOW_STRENGTH.search(scrubbed)
+    if match:
+        framing["shadowStrength"] = round(_clamp(int(match.group(1)), 0, 100) / 100, 2)
     if framing:
         return {"name": "set_framing", "arguments": framing}
 
@@ -974,13 +994,13 @@ def _spoken_words(edl: ProjectEDL) -> list[Any]:
 
 
 def _transcript_excerpt(
-    edl: ProjectEDL, max_words: int = 400, max_chars: int = 6000
+    edl: ProjectEDL, max_words: int = 400, max_chars: int = 6000, tail_chars: int = 2550
 ) -> str:
     """Source-time:word transcript for the model, without the words that are cut.
 
     Every word carries its start time up to the caps. Past them only the first
-    word of each phrase does, so a long recording still shows where each part
-    is without the prompt growing with it.
+    word of each phrase does, for up to ``tail_chars`` more, so a long
+    recording still shows where each part is without the prompt growing with it.
     """
     words = _spoken_words(edl)
     if not words:
@@ -997,7 +1017,7 @@ def _transcript_excerpt(
         used += 1
 
     rest = words[used:]
-    budget = max_chars // 2
+    budget = tail_chars
     for start in range(0, len(rest), _PHRASE_WORDS):
         phrase = rest[start : start + _PHRASE_WORDS]
         piece = f"{phrase[0].start:.1f}s:" + " ".join(
@@ -1124,6 +1144,8 @@ it, the corner radius rounds its corners, the shadow sits under it. The
 backdrop is what shows behind it.
 - The aspect ratio is the shape of the final video: 16:9 is wide, 9:16 is
 tall for phones, 1:1 is square.
+- A theme restyles the whole video at once. The look is the lighting and
+color of the recording itself, 0 when untouched.
 - The narration is what the narrator says. It is listed below as lines, each
 with the stretch of the video it is heard in. Rewriting a line replaces what
 is said in that stretch and voices the new words.
@@ -1148,6 +1170,8 @@ I click deploy" is a zoom over those words (zoom_on_words or add_zoom).
 - "what's behind the video", "the background": the backdrop.
 - "make it fit a phone", "tall", "for reels": 9:16. "wide", "for YouTube":
 16:9. "square": 1:1.
+- "make it look clean", "something dark and techy": set_theme. "warmer",
+"more contrast", "black and white", "the lighting": set_look.
 - "split it into sections with titles", "headings": chapters (auto_chapters,
 add_chapter).
 - "make it 30 seconds", "get it under a minute": fit_to_duration.
@@ -1172,6 +1196,18 @@ voice speaks about {NARRATION_WORDS_PER_SEC:g} words a second.
 
 # The tool schema describes each font. The prompt only needs their ids.
 _CAPTION_FONT_LIST = ", ".join(["default"] + [font["id"] for font in CAPTION_FONTS])
+# The same goes for the themes.
+_THEME_LIST = ", ".join(THEME_IDS)
+
+
+def _theme_values(edl: ProjectEDL) -> str:
+    """The theme, accent, heading font and look as the model should read them."""
+    style = edl.style
+    look = ", ".join(f"look.{field}={getattr(style.look, field):g}" for field in LOOK_FIELDS)
+    return (
+        f"theme={style.theme or 'none'}, accentColor={style.accentColor or 'default'}, "
+        f"headingFont={style.headingFont}, {look}"
+    )
 
 
 def _caption_values(edl: ProjectEDL) -> str:
@@ -1203,7 +1239,8 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"zooms: {len(edl.zoomKeyframes)}, chapters: {len(edl.chapters)}. "
         f"Current style: backdrop={style.backdrop}, aspectRatio={style.aspectRatio}, "
         f"padding={style.padding}, cornerRadius={style.cornerRadius}, "
-        f"shadow={style.shadow}, captions.enabled={style.captions.enabled}, "
+        f"shadow={style.shadow}, shadowStrength={style.shadowStrength:g}, "
+        f"{_theme_values(edl)}, captions.enabled={style.captions.enabled}, "
         f"captions.position={style.captions.position}, "
         f"captions.preset={style.captions.preset}, "
         f"{_caption_values(edl)}, "
@@ -1212,6 +1249,7 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"silenceThreshold={style.silenceThreshold}, "
         f"targetDurationSec={style.targetDurationSec}.\n"
         f"Caption fonts: {_CAPTION_FONT_LIST}.\n"
+        f"Themes: {_THEME_LIST}.\n"
         f"{_project_listing(edl)}\n"
         "Narration lines (number. start-end, word limit, what is said):\n"
     )

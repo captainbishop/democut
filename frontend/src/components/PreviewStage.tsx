@@ -22,6 +22,9 @@ import {
 import type { ProjectEDL, VideoStyle } from "../types/edl";
 import { evaluateCamera } from "../engine/camera";
 import { backdropCss, backdropImageUrl } from "../engine/backdrops";
+import { captionFontStack, useCaptionFontFaces } from "../engine/captionFonts";
+import { lookFilterCss } from "../engine/look";
+import { shadowCss } from "../engine/themes";
 import {
   computePlaybackSpans,
   findActiveSpan,
@@ -30,6 +33,7 @@ import {
 } from "../engine/playback";
 import { clamp, formatPrecise } from "../lib/format";
 import CaptionOverlay from "./CaptionOverlay";
+import LookOverlay from "./LookOverlay";
 import PointerOverlay from "./PointerOverlay";
 
 const ASPECT_VALUES: Record<VideoStyle["aspectRatio"], number> = {
@@ -94,7 +98,9 @@ export default function PreviewStage({
   const lastReportedTimeRef = useRef(-1);
   const lastScaleRef = useRef(1);
 
+  useCaptionFontFaces();
   const style = project.style;
+  const headingFont = captionFontStack(style.headingFont);
   const silenceMode = style.silenceMode ?? "cut";
   const silenceSpeed = style.silenceSpeed ?? 2.5;
   const spans = useMemo(
@@ -465,9 +471,8 @@ export default function PreviewStage({
             style={{
               ...(hasSize ? { width: innerW, height: innerH } : {}),
               borderRadius: previewRadius,
-              boxShadow: style.shadow
-                ? "0 30px 80px -20px rgba(0,0,0,0.8), 0 12px 28px -12px rgba(0,0,0,0.55)"
-                : "none",
+              boxShadow: hasSize ? shadowCss(style, frameH) : "none",
+              isolation: "isolate",
             }}
           >
             <video
@@ -476,8 +481,12 @@ export default function PreviewStage({
               playsInline
               preload="auto"
               className="absolute inset-0 h-full w-full object-cover will-change-transform"
-              style={{ transformOrigin: "center center" }}
+              style={{
+                transformOrigin: "center center",
+                filter: lookFilterCss(style.look),
+              }}
             />
+            <LookOverlay look={style.look} />
             <PointerOverlay
               project={project}
               videoRef={videoRef}
@@ -516,6 +525,7 @@ export default function PreviewStage({
                   style={{
                     width: chapterAccentW,
                     marginRight: chapterAccentGap,
+                    backgroundColor: style.accentColor ?? undefined,
                   }}
                 />
                 <span
@@ -529,7 +539,13 @@ export default function PreviewStage({
                 </span>
                 <span
                   className="min-w-0 truncate font-semibold leading-none tracking-tight text-zinc-50"
-                  style={{ fontSize: chapterTitleSize }}
+                  style={{
+                    fontSize: chapterTitleSize,
+                    // A chosen heading font is the bundled bold file, as in the export.
+                    ...(headingFont
+                      ? { fontFamily: headingFont, fontWeight: 700, letterSpacing: "normal" }
+                      : {}),
+                  }}
                 >
                   {activeChapter.chapter.title}
                 </span>
@@ -553,6 +569,7 @@ export default function PreviewStage({
             ) && (
               <CaptionOverlay
                 captions={style.captions}
+                accent={style.accentColor}
                 words={project.words}
                 time={currentTime}
                 frameWidth={frameW}

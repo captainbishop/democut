@@ -17,6 +17,8 @@ import ToggleSwitch from "./ToggleSwitch";
 
 interface CaptionStyleControlsProps {
   captions: CaptionStyle;
+  /** The video's accent color, which the spoken word takes by default. */
+  accent?: string | null;
   disabled: boolean;
   onChange: (patch: Partial<CaptionStyle>) => void;
 }
@@ -176,6 +178,7 @@ function ColorRow({
 /** Font, size, color and capitals for the captions, on top of a style preset. */
 export default function CaptionStyleControls({
   captions,
+  accent,
   disabled,
   onChange,
 }: CaptionStyleControlsProps) {
@@ -183,7 +186,7 @@ export default function CaptionStyleControls({
   const [fontsOpen, setFontsOpen] = useState(false);
   const fontListId = useId();
   const spec = captionPreset(captions.preset);
-  const look = captionLook(captions);
+  const look = captionLook(captions, accent);
   const hasBox = spec.box !== "none";
   const chosenFont = captionFont(captions.font);
 

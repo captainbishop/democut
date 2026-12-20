@@ -39,6 +39,8 @@ import type { CaptionChunk } from "../engine/playback";
 
 interface CaptionOverlayProps {
   captions: CaptionStyle;
+  /** The video's accent color, which the spoken word takes by default. */
+  accent?: string | null;
   words: TranscriptWord[];
   time: number;
   frameWidth: number;
@@ -80,6 +82,7 @@ function fontStyle(look: CaptionLook, ownWeight: number): CSSProperties {
 /** Draws the caption for the current time in the project's style. */
 export default function CaptionOverlay({
   captions,
+  accent,
   words,
   time,
   frameWidth,
@@ -87,7 +90,7 @@ export default function CaptionOverlay({
 }: CaptionOverlayProps) {
   useCaptionFontFaces();
   const spec = captionPreset(captions.preset);
-  const look = useMemo(() => captionLook(captions), [captions]);
+  const look = useMemo(() => captionLook(captions, accent), [captions, accent]);
   const chunk = useMemo(
     () => captionChunkFor(spec.id, time, words),
     [spec.id, time, words],

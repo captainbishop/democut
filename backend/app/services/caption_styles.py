@@ -124,16 +124,21 @@ class CaptionLook:
     recolored: bool = False
 
 
-def caption_look(captions: Any) -> CaptionLook:
-    """Mirrors frontend/src/engine/captionStyles.ts::captionLook."""
+def caption_look(captions: Any, accent: str | None = None) -> CaptionLook:
+    """Mirrors frontend/src/engine/captionStyles.ts::captionLook.
+
+    ``accent`` is the video's accent color. The spoken word takes it while
+    the captions have no accent of their own.
+    """
     spec = caption_preset(captions.preset)
     is_pill = spec["box"] == "pill"
     opacity = captions.boxOpacity
+    own_accent = captions.accentColor or accent
     return CaptionLook(
         font=captions.font if captions.font in _FONTS_BY_ID else DEFAULT_CAPTION_FONT,
         scale=min(CAPTION_SCALE_MAX, max(CAPTION_SCALE_MIN, float(captions.scale))),
         text=captions.textColor or CAPTION_TEXT,
-        accent=captions.accentColor or (PILL_ACCENT if is_pill else CAPTION_ACCENT),
+        accent=own_accent or (PILL_ACCENT if is_pill else CAPTION_ACCENT),
         box=captions.boxColor or CAPTION_INK,
         box_alpha=(
             float(opacity)
@@ -145,7 +150,7 @@ def caption_look(captions: Any) -> CaptionLook:
             value is not None
             for value in (
                 captions.textColor,
-                captions.accentColor,
+                own_accent,
                 captions.boxColor,
                 captions.boxOpacity,
             )

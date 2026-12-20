@@ -52,13 +52,13 @@ function ColorField({
   const [focused, setFocused] = useState(false);
   const shown = focused ? draft : value;
   return (
-    <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-2 py-1.5">
+    <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-2 py-1.5 pointer-coarse:min-h-10">
       <input
         type="color"
         value={value}
         aria-label={label}
         onChange={(event) => onChange(event.target.value)}
-        className="h-5 w-5 shrink-0 cursor-pointer appearance-none rounded border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-zinc-700"
+        className="h-5 w-5 shrink-0 cursor-pointer appearance-none rounded border-0 bg-transparent p-0 pointer-coarse:h-7 pointer-coarse:w-7 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-zinc-700"
       />
       <input
         type="text"
@@ -158,7 +158,7 @@ export default function BackdropPicker({
         className="studio-btn group flex flex-col items-center gap-1"
       >
         <span
-          className={`keep-dark h-8 w-full rounded-lg border transition-colors ${
+          className={`keep-dark h-8 w-full rounded-lg border transition-colors pointer-coarse:h-10 ${
             selected
               ? "border-zinc-300 ring-1 ring-zinc-300/50"
               : "border-zinc-800 group-hover:border-zinc-600"
@@ -191,7 +191,7 @@ export default function BackdropPicker({
               type="button"
               aria-pressed={tab === item.key}
               onClick={() => setTab(item.key)}
-              className={`studio-btn rounded px-1.5 py-0.5 text-[10px] font-medium ${
+              className={`studio-btn rounded px-1.5 py-0.5 text-[10px] font-medium pointer-coarse:min-h-10 pointer-coarse:px-3 ${
                 tab === item.key
                   ? "bg-zinc-800 text-zinc-50"
                   : "text-zinc-500 hover:text-zinc-200"
@@ -225,7 +225,7 @@ export default function BackdropPicker({
                     }
                     onChange(seedCustom(kind.key));
                   }}
-                  className={`studio-btn rounded-md py-1 text-[10.5px] font-medium ${
+                  className={`studio-btn rounded-md py-1 text-[10.5px] font-medium pointer-coarse:min-h-10 ${
                     active
                       ? "bg-zinc-800 text-zinc-100"
                       : "text-zinc-500 hover:text-zinc-200"
@@ -288,6 +288,7 @@ export default function BackdropPicker({
                   onChange={(event) =>
                     onChange({ backdropAngle: Number(event.target.value) })
                   }
+                  className="touch-range"
                 />
               </label>
             </>
@@ -308,6 +309,7 @@ export default function BackdropPicker({
                 onChange={(event) =>
                   onChange({ backdropBlur: Number(event.target.value) })
                 }
+                className="touch-range"
               />
             </label>
           )}
@@ -328,7 +330,7 @@ export default function BackdropPicker({
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800 disabled:opacity-50"
+              className="studio-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800 disabled:opacity-50 pointer-coarse:min-h-10"
             >
               {uploading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -343,7 +345,7 @@ export default function BackdropPicker({
                 onClick={() => void handleRemoveImage()}
                 title="Remove image"
                 aria-label="Remove backdrop image"
-                className="studio-btn flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-zinc-800 text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300"
+                className="studio-btn flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-zinc-800 text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300 pointer-coarse:h-10 pointer-coarse:w-10"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>

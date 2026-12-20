@@ -37,7 +37,7 @@ Files: `backend/app/services/autozoom.py`, `frontend/src/engine/camera.ts`
 
 Files: `backend/app/services/director_agent.py`, `backend/app/services/director_tools.py`, `backend/app/services/voiceover.py`
 
-- **30-Tool Natural-Language Director (`POST /api/projects/{id}/command`):** Accepts compound plain-English instructions (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, semantic auto-chapters, one-click demo polish, fit-to-duration). Routes through Fireworks Nexus Auto (`model: auto`, open-weight `fireworks` providers) with live served-model and latency telemetry receipts, falling back to a deterministic local parser when offline or disabled.
+- **32-Tool Natural-Language Director (`POST /api/projects/{id}/command`):** Accepts compound plain-English instructions (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, semantic auto-chapters, one-click demo polish, fit-to-duration). Routes through Fireworks Nexus Auto (`model: auto`, open-weight `fireworks` providers) with live served-model and latency telemetry receipts, falling back to a deterministic local parser when offline or disabled.
 - **Human Voiceover Placement (`POST /api/projects/{id}/voiceover/record`):** Normalizes uploaded browser recordings (`.webm`/`.wav`/`.mp3`/`.m4a`/`.ogg`) to 16kHz mono PCM WAV with conservative dead-air trimming, supports three placement modes (`auto` splitting on natural pauses onto chapter beats, `replace` full track, or `at` chapter/playhead with 20ms linear crossfades), remuxes 48kHz stereo AAC (`tpad` frame-cloning if audio extends video), recomputes waveform peaks, and rebuilds transcript/cuts.
 - **ElevenLabs TTS & Instant Voice Cloning (`GET /api/voiceover/voices`, `POST /api/voiceover/voices/clone`, `DELETE /api/voiceover/voices/{voice_id}`, `POST /api/projects/{id}/voiceover/elevenlabs`):**
   - Lists live voices (with curated fallback when unconfigured) and sorts custom cloned voices (`category: "cloned"`) to the top.
@@ -96,7 +96,7 @@ Files: `backend/app/services/renderer.py`, `backend/app/services/subtitles.py`, 
 | `GET /api/projects`, `POST /api/projects/upload`, `POST /api/projects/sample`, `POST /api/projects/from-repo` | Owner-scoped project listing, upload ingest, sample generation, and Repo-to-Demo creation |
 | `GET /api/projects/{id}/edl`, `PUT /api/projects/{id}/edl`, `DELETE /api/projects/{id}` | Read, save, or delete a project |
 | `POST /api/projects/{id}/analyze`, `POST /api/projects/{id}/reanalyze-silences` | Transcription, cut analysis, CV auto-zoom, click-marker merge, and live silence threshold updates |
-| `POST /api/projects/{id}/command` | 30-tool Text-Edit Director (Fireworks Nexus Auto or local fallback) |
+| `POST /api/projects/{id}/command` | 32-tool Text-Edit Director (Fireworks Nexus Auto or local fallback) |
 | `POST /api/projects/{id}/backdrop-image`, `DELETE /api/projects/{id}/backdrop-image` | Upload (re-encoded to JPEG, max 2560px) or remove a custom frame backdrop image |
 | `GET /api/voiceover/voices`, `POST /api/voiceover/voices/clone`, `DELETE /api/voiceover/voices/{voice_id}` | Owner-scoped ElevenLabs voice listing, Instant Voice Cloning, and clone deletion |
 | `POST /api/projects/{id}/voiceover/record`, `POST /api/projects/{id}/voiceover/elevenlabs` | Human mic recording or ElevenLabs TTS placement (`auto`, `replace`, `at`) |

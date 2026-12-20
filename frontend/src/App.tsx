@@ -40,6 +40,7 @@ import TopBar, { type SaveState } from "./components/TopBar";
 import TranscriptEditor from "./components/TranscriptEditor";
 import PreviewStage from "./components/PreviewStage";
 import DirectorPanel, { type DirectorTab } from "./components/DirectorPanel";
+import type { SheetHeight } from "./lib/inspectorSheet";
 import CommandBar from "./components/CommandBar";
 import TimelineBar from "./components/TimelineBar";
 import ExportModal from "./components/ExportModal";
@@ -104,6 +105,10 @@ export default function App() {
   const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
   const [bypassEdits, setBypassEdits] = useState(false);
   const [directorTab, setDirectorTab] = useState<DirectorTab>("frame");
+  // On a narrow screen the inspector is a bottom sheet. Open, it covers the
+  // command bar and the timeline, and the preview takes the room above it.
+  const [inspectorSheet, setInspectorSheet] = useState<SheetHeight>("collapsed");
+  const sheetOpen = inspectorSheet !== "collapsed";
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -1163,7 +1168,13 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-background text-foreground">
+    <div
+      className={`h-screen w-screen overflow-hidden flex flex-col bg-background text-foreground max-lg:relative max-lg:h-dvh ${
+        sheetOpen
+          ? "max-lg:pb-[50dvh]"
+          : "max-lg:pb-[calc(76px+env(safe-area-inset-bottom))]"
+      }`}
+    >
       <TopBar
         project={project}
         user={user}
@@ -1203,14 +1214,20 @@ export default function App() {
         </div>
       )}
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_272px] xl:grid-cols-[310px_minmax(0,1fr)_310px] overflow-y-auto lg:overflow-hidden">
-        <TranscriptEditor
-          project={project}
-          currentTime={currentTime}
-          onSeek={seekTo}
-          onUpdate={updateProject}
-          shortcutsDisabled={anyModalOpen}
-        />
+      <div
+        className={`flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_272px] xl:grid-cols-[310px_minmax(0,1fr)_310px] overflow-y-auto lg:overflow-hidden ${
+          sheetOpen ? "max-lg:[&>section]:min-h-0" : ""
+        }`}
+      >
+        <div className={sheetOpen ? "contents max-lg:hidden" : "contents"}>
+          <TranscriptEditor
+            project={project}
+            currentTime={currentTime}
+            onSeek={seekTo}
+            onUpdate={updateProject}
+            shortcutsDisabled={anyModalOpen}
+          />
+        </div>
         <PreviewStage
           project={project}
           videoRef={videoRef}
@@ -1229,6 +1246,8 @@ export default function App() {
           project={project}
           activeTab={directorTab}
           onTabChange={setDirectorTab}
+          sheet={inspectorSheet}
+          onSheetChange={setInspectorSheet}
           selectedZoomId={selectedZoomId}
           onSelectZoom={handleSelectZoom}
           onSeek={seekTo}
@@ -1239,32 +1258,41 @@ export default function App() {
         />
       </div>
 
-      <CommandBar
-        onRun={handleRunCommand}
-        onUndo={handleUndo}
-        useFireworks={useFireworks}
-        fireworksConfigured={Boolean(health?.fireworksConfigured)}
-        onToggleFireworks={handleToggleFireworks}
-        shortcutsDisabled={exportOpen || shortcutsOpen || voiceoverOpen}
-      />
+      {/* An open sheet covers these, so they leave the layout and keep their size. */}
+      <div
+        className={`contents ${
+          sheetOpen
+            ? "max-lg:invisible max-lg:absolute max-lg:inset-x-0 max-lg:bottom-0 max-lg:block"
+            : ""
+        }`}
+      >
+        <CommandBar
+          onRun={handleRunCommand}
+          onUndo={handleUndo}
+          useFireworks={useFireworks}
+          fireworksConfigured={Boolean(health?.fireworksConfigured)}
+          onToggleFireworks={handleToggleFireworks}
+          shortcutsDisabled={exportOpen || shortcutsOpen || voiceoverOpen}
+        />
 
-      <TimelineBar
-        project={project}
-        currentTime={currentTime}
-        selectedZoomId={selectedZoomId}
-        shortcutsDisabled={anyModalOpen}
-        onSeek={seekTo}
-        onSelectZoom={handleSelectZoom}
-        onSelectChapter={handleSelectChapter}
-        onUpdate={updateProject}
-        onPreviewEdit={handlePreviewEdit}
-        onCommitEdit={handleCommitEdit}
-        onPreviewZoom={handlePreviewZoom}
-        onCommitZoom={handleCommitZoom}
-        onAddZoomAtPlayhead={handleAddZoomAtPlayhead}
-        onZoomRange={handleAddZoomOverRange}
-        onPlayRange={handlePlayRange}
-      />
+        <TimelineBar
+          project={project}
+          currentTime={currentTime}
+          selectedZoomId={selectedZoomId}
+          shortcutsDisabled={anyModalOpen}
+          onSeek={seekTo}
+          onSelectZoom={handleSelectZoom}
+          onSelectChapter={handleSelectChapter}
+          onUpdate={updateProject}
+          onPreviewEdit={handlePreviewEdit}
+          onCommitEdit={handleCommitEdit}
+          onPreviewZoom={handlePreviewZoom}
+          onCommitZoom={handleCommitZoom}
+          onAddZoomAtPlayhead={handleAddZoomAtPlayhead}
+          onZoomRange={handleAddZoomOverRange}
+          onPlayRange={handlePlayRange}
+        />
+      </div>
 
       <ExportModal
         open={exportOpen}

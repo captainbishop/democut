@@ -1,0 +1,56 @@
+{
+  "shadow": { "defaultStrength": 0.5, "defaultOpacity": 0.55, "maxOpacity": 0.9, "drop": 0.012, "blur": 0.022 },
+  "defaultAccent": "#818cf8",
+  "themes": [
+    {
+      "id": "midnight", "label": "Midnight", "hint": "Indigo glow on black, the look every project starts with",
+      "style": { "backdrop": "midnight-indigo", "backdropColor": "#1f1f23", "backdropColor2": "#0a0a0a", "backdropAngle": 135, "padding": 48, "cornerRadius": 18, "shadow": true, "shadowStrength": 0.5, "accentColor": null, "headingFont": "default" },
+      "captions": { "preset": "pill", "font": "default", "textColor": null, "accentColor": null, "boxColor": null, "boxOpacity": null }
+    },
+    {
+      "id": "clean-light", "label": "Clean Light", "hint": "Off-white stage, soft shadow, dark type, one orange accent",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#f7f6f2", "backdropColor2": "#e8e6df", "backdropAngle": 160, "padding": 72, "cornerRadius": 14, "shadow": true, "shadowStrength": 0.3, "accentColor": "#f26a1b", "headingFont": "inter" },
+      "captions": { "preset": "pill", "font": "inter", "textColor": "#18181b", "accentColor": null, "boxColor": "#ffffff", "boxOpacity": 0.94 }
+    },
+    {
+      "id": "paper", "label": "Paper", "hint": "Warm cream page, slab serif headings, terracotta accent",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#f4ecdc", "backdropColor2": "#e6d8bd", "backdropAngle": 150, "padding": 64, "cornerRadius": 8, "shadow": true, "shadowStrength": 0.35, "accentColor": "#c2603a", "headingFont": "roboto-slab" },
+      "captions": { "preset": "pill", "font": "roboto-slab", "textColor": "#2a2118", "accentColor": null, "boxColor": "#fbf6ea", "boxOpacity": 0.95 }
+    },
+    {
+      "id": "graphite", "label": "Graphite", "hint": "Neutral dark grey, quiet, with an amber accent",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#2c2c30", "backdropColor2": "#131315", "backdropAngle": 160, "padding": 56, "cornerRadius": 12, "shadow": true, "shadowStrength": 0.6, "accentColor": "#e5b567", "headingFont": "montserrat" },
+      "captions": { "preset": "pill", "font": "inter", "textColor": "#18181b", "accentColor": null, "boxColor": "#e4e4e7", "boxOpacity": 0.94 }
+    },
+    {
+      "id": "aurora", "label": "Aurora", "hint": "Teal fading to violet, rounded and soft",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#14716c", "backdropColor2": "#43267e", "backdropAngle": 135, "padding": 56, "cornerRadius": 20, "shadow": true, "shadowStrength": 0.6, "accentColor": "#5eead4", "headingFont": "comfortaa" },
+      "captions": { "preset": "pill", "font": "comfortaa", "textColor": "#10282c", "accentColor": null, "boxColor": "#f0fdfa", "boxOpacity": 0.92 }
+    },
+    {
+      "id": "sunset", "label": "Sunset", "hint": "Burnt orange fading to rose, warm and bold",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#d9773f", "backdropColor2": "#a5345a", "backdropAngle": 135, "padding": 60, "cornerRadius": 22, "shadow": true, "shadowStrength": 0.5, "accentColor": "#ffd08a", "headingFont": "montserrat" },
+      "captions": { "preset": "outline", "font": "montserrat", "textColor": null, "accentColor": null, "boxColor": null, "boxOpacity": null }
+    },
+    {
+      "id": "ocean", "label": "Ocean", "hint": "Deep blue, calm, with an azure accent",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#0d4a7a", "backdropColor2": "#061f3e", "backdropAngle": 165, "padding": 52, "cornerRadius": 16, "shadow": true, "shadowStrength": 0.65, "accentColor": "#1d8fe1", "headingFont": "inter" },
+      "captions": { "preset": "pill", "font": "default", "textColor": "#ffffff", "accentColor": null, "boxColor": "#061a33", "boxOpacity": 0.88 }
+    },
+    {
+      "id": "terminal", "label": "Terminal", "hint": "Near black, green accent, code font, dark and techy",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#0e130f", "backdropColor2": "#050705", "backdropAngle": 180, "padding": 40, "cornerRadius": 6, "shadow": true, "shadowStrength": 0.5, "accentColor": "#22c55e", "headingFont": "jetbrains-mono" },
+      "captions": { "preset": "band", "font": "jetbrains-mono", "textColor": "#e5e7eb", "accentColor": null, "boxColor": "#040604", "boxOpacity": 0.82 }
+    },
+    {
+      "id": "blueprint", "label": "Blueprint", "hint": "Navy drafting sheet, pale blue accent, tall capitals",
+      "style": { "backdrop": "custom-gradient", "backdropColor": "#17315d", "backdropColor2": "#0c1d3c", "backdropAngle": 180, "padding": 64, "cornerRadius": 4, "shadow": true, "shadowStrength": 0.4, "accentColor": "#8ec5ff", "headingFont": "bebas-neue" },
+      "captions": { "preset": "band", "font": "default", "textColor": "#ffffff", "accentColor": null, "boxColor": "#0a1830", "boxOpacity": 0.8 }
+    },
+    {
+      "id": "mono", "label": "Mono", "hint": "White stage, black caption box, high contrast, no color",
+      "style": { "backdrop": "custom-color", "backdropColor": "#ffffff", "backdropColor2": "#e5e5e5", "backdropAngle": 135, "padding": 64, "cornerRadius": 0, "shadow": true, "shadowStrength": 0.7, "accentColor": "#ffffff", "headingFont": "inter" },
+      "captions": { "preset": "pill", "font": "inter", "textColor": "#ffffff", "accentColor": "#52525b", "boxColor": "#000000", "boxOpacity": 1 }
+    }
+  ]
+}

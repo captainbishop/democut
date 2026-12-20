@@ -34,6 +34,8 @@ from .caption_styles import (
     needs_guard,
 )
 from .ffmpeg_utils import project_media_paths, resolve_ffmpeg
+from .look import FrameLook
+from .themes import DEFAULT_ACCENT, SHADOW_DEFAULT_OPACITY, shadow_opacity
 from .pointer import cursor_renderer
 
 TARGET_FPS = 30
@@ -181,6 +183,7 @@ def _apply_drop_shadow(
     offset_x: int,
     offset_y: int,
     corner_radius: int,
+    opacity: float = SHADOW_DEFAULT_OPACITY,
 ) -> np.ndarray:
     height, width = backdrop.shape[:2]
     radius = min(corner_radius, min(inner_w, inner_h) // 2)
@@ -194,7 +197,7 @@ def _apply_drop_shadow(
         fill=255,
     )
     shadow = shadow.filter(ImageFilter.GaussianBlur(blur))
-    alpha = (np.asarray(shadow, dtype=np.float32) / 255.0) * 0.55
+    alpha = (np.asarray(shadow, dtype=np.float32) / 255.0) * opacity
     result = backdrop.astype(np.float32) * (1.0 - alpha[..., None])
     return np.clip(result, 0.0, 255.0).round().astype(np.uint8)
 
@@ -850,8 +853,12 @@ class _ChapterRenderer:
         offset_y: int,
         height: int,
         at_bottom: bool = False,
+        accent: str | None = None,
+        heading_font: str = "default",
     ) -> None:
         self.chapters = list(chapters)
+        self.accent = hex_to_rgb(accent or DEFAULT_ACCENT)
+        self.heading_font = heading_font
         self.inner_w = inner_w
         self.inner_h = inner_h
         self.offset_x = offset_x
@@ -916,6 +923,10 @@ class _ChapterRenderer:
         blended = _muldiv255(pill_bgr, alpha) + _muldiv255(region, inv_alpha)
         region[:] = np.clip(blended, 0, 255).astype(np.uint8)
 
+    def _title_font(self, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+        """The heading font, or the card's own face while none is chosen."""
+        return _load_look_font(self.heading_font, size, False)
+
     def _render_overlay(self, index: int, title: str) -> Image.Image:
         unit = self.unit
         measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
@@ -923,7 +934,7 @@ class _ChapterRenderer:
 
         title_size = max(13, int(round(28 * unit)))
         number_size = max(11, int(round(21 * unit)))
-        title_font = _load_caption_font(title_size)
+        title_font = self._title_font(title_size)
         number_font = _load_mono_font(number_size)
 
         pad_x = max(10, int(round(18 * unit)))
@@ -954,7 +965,7 @@ class _ChapterRenderer:
         )
         while pill_w > max_pill_w and title_size > 13:
             title_size -= 1
-            title_font = _load_caption_font(title_size)
+            title_font = self._title_font(title_size)
             title_bbox, num_bbox, num_w, text_h, pill_w, pill_h = measure(
                 title_font, number_font
             )
@@ -969,7 +980,7 @@ class _ChapterRenderer:
             width=1,
         )
 
-        # 2px vertical indigo accent bar.
+        # 2px vertical accent bar.
         accent_x = pad_x
         accent_y = pad_y
         draw.rounded_rectangle(
@@ -980,7 +991,7 @@ class _ChapterRenderer:
                 accent_y + text_h - 1,
             ],
             radius=max(1, accent_w // 2),
-            fill=(129, 140, 248, 255),
+            fill=self.accent + (255,),
         )
 
         number_x = pad_x + accent_w + accent_gap
@@ -1243,10 +1254,12 @@ def render_project(
     backdrop = build_backdrop(
         width, height, edl.style, project_dir=project_dir, visual_scale=visual_scale
     )
-    if edl.style.shadow:
+    shadow = shadow_opacity(edl.style.shadowStrength) if edl.style.shadow else 0.0
+    if shadow > 0.0:
         backdrop = _apply_drop_shadow(
-            backdrop, inner_w, inner_h, offset_x, offset_y, corner_radius
+            backdrop, inner_w, inner_h, offset_x, offset_y, corner_radius, shadow
         )
+    frame_look = FrameLook(edl.style.look, inner_w, inner_h)
     corner_mask = _build_corner_mask(inner_w, inner_h, corner_radius)
     corner_patches = _corner_patches(corner_mask)
 
@@ -1260,7 +1273,7 @@ def render_project(
             edl.style.captions.highlightActiveWord,
             size_factor=CAPTION_SIZE_FACTORS.get(edl.style.captions.size, 1.0),
             preset=edl.style.captions.preset,
-            look=caption_look(edl.style.captions),
+            look=caption_look(edl.style.captions, edl.style.accentColor),
         )
 
     pointer_cursor = cursor_renderer(edl, inner_w, inner_h)
@@ -1278,6 +1291,8 @@ def render_project(
                 edl.style.captions.enabled
                 and edl.style.captions.position == "top"
             ),
+            accent=edl.style.accentColor,
+            heading_font=edl.style.headingFont,
         )
 
     ffmpeg = resolve_ffmpeg()
@@ -1423,6 +1438,8 @@ def render_project(
                 raise RuntimeError(f"Failed to read source frame at index {index}")
             next_src_index = index + 1
             last_src_index = index
+            if not frame_look.neutral:
+                frame = frame_look.grade(frame)
             last_frame = frame
             return frame
 
@@ -1461,6 +1478,8 @@ def render_project(
                     flags=cv2.INTER_LINEAR,
                     borderMode=cv2.BORDER_REPLICATE,
                 )
+                if not frame_look.neutral:
+                    warped = frame_look.vignette(warped)
                 if pointer_cursor is not None:
                     pointer_cursor.apply(warped, src_t, (center_x, center_y, scale))
 
