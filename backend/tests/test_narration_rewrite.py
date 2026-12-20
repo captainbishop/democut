@@ -380,8 +380,11 @@ def test_rewrite_changes_the_narration_and_nothing_else(
             line["text"], line["start"], line["start"] + _tone_seconds(line["text"])
         )
         assert [word["text"] for word in said] == line["text"].split()
-        assert [(word["start"], word["end"]) for word in said] == pytest.approx(
-            [(start, end) for _token, start, end in timed]
+        assert [word["start"] for word in said] == pytest.approx(
+            [start for _token, start, _end in timed]
+        )
+        assert [word["end"] for word in said] == pytest.approx(
+            [end for _token, _start, end in timed]
         )
         assert not any(word["cut"] for word in said)
     untouched = [
