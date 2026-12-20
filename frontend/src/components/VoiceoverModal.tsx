@@ -24,6 +24,9 @@ import {
 } from "../api/client";
 import { formatPrecise } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
+import { FloatingArea } from "./motion/FloatingField";
+import PillTabs from "./motion/PillTabs";
+import ProgressButton from "./motion/ProgressButton";
 import VoiceSelect from "./VoiceSelect";
 import { errorText } from "../lib/errors";
 import ErrorText from "./ErrorText";
@@ -687,7 +690,7 @@ export default function VoiceoverModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}
@@ -696,7 +699,7 @@ export default function VoiceoverModal({
         role="dialog"
         aria-modal="true"
         aria-label="Voiceover Studio"
-        className="studio-card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
+        className="modal-sheet studio-card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -717,7 +720,7 @@ export default function VoiceoverModal({
             type="button"
             onClick={requestClose}
             disabled={submitting}
-            className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+            className="studio-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400 max-sm:h-11 max-sm:w-11"
             title={submitting ? "Placing voiceover…" : "Close"}
             aria-label={submitting ? "Placing voiceover" : "Close"}
           >
@@ -727,78 +730,58 @@ export default function VoiceoverModal({
 
         <div className="scrollbar-thin space-y-4 overflow-y-auto p-5">
           {/* Source tabs */}
-          <div
-            role="group"
-            aria-label="Voiceover source"
-            className="flex items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900 p-0.5"
-          >
-            {(
-              [
-                { value: "record", label: "Record Voice" },
-                { value: "elevenlabs", label: "ElevenLabs AI" },
-              ] as const
-            ).map(({ value, label }) => {
-              const active = tab === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  disabled={tabsDisabled}
-                  aria-pressed={active}
-                  onClick={() => setTab(value)}
-                  className={`studio-btn flex-1 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
-                    active
-                      ? "bg-zinc-100 text-zinc-950"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {label}
-                  {value === "record" && !active && (
-                    <span className="ml-1.5 text-[10px] font-normal text-zinc-600">
+          <PillTabs
+            tone="solid"
+            stretch
+            label="Voiceover source"
+            disabled={tabsDisabled}
+            options={[
+              {
+                value: "record",
+                label: (
+                  <>
+                    Record Voice
+                    <span className="ml-1.5 text-[10px] font-normal opacity-60 max-sm:hidden">
                       100% local
                     </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                  </>
+                ),
+              },
+              { value: "elevenlabs", label: "ElevenLabs AI" },
+            ]}
+            value={tab}
+            onChange={setTab}
+            optionClassName="rounded-lg px-3 py-2 text-[12.5px] font-medium max-sm:min-h-11 max-sm:text-[14px]"
+          />
 
           {/* Shared placement selector */}
           <div className="space-y-2">
             <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
               Placement
             </div>
-            <div
-              role="group"
-              aria-label="Voiceover placement"
-              className="flex items-center gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900 p-0.5"
-            >
-              {(
-                [
-                  { value: "auto", label: "Auto-Place" },
-                  { value: "replace", label: "Replace Full" },
-                  { value: "at", label: "At Chapter / Playhead" },
-                ] as const
-              ).map(({ value, label }) => {
-                const active = placement === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    disabled={submitting}
-                    aria-pressed={active}
-                    onClick={() => setPlacement(value)}
-                    className={`studio-btn flex-1 rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
-                      active
-                        ? "bg-zinc-100 font-medium text-zinc-950"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
+            <PillTabs
+              tone="solid"
+              stretch
+              label="Voiceover placement"
+              disabled={submitting}
+              options={[
+                { value: "auto", label: "Auto-Place" },
+                { value: "replace", label: "Replace Full" },
+                {
+                  value: "at",
+                  ariaLabel: "At Chapter / Playhead",
+                  label: (
+                    <>
+                      <span className="max-sm:hidden">At Chapter / Playhead</span>
+                      <span className="sm:hidden">At a point</span>
+                    </>
+                  ),
+                },
+              ]}
+              value={placement}
+              onChange={setPlacement}
+              optionClassName="rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap max-sm:min-h-11 max-sm:px-1.5 max-sm:text-[13px]"
+            />
             {placement === "auto" && (
               <p className="text-[11px] leading-relaxed text-zinc-500">
                 Splits your take on natural pauses and aligns spoken beats onto
@@ -1343,23 +1326,19 @@ export default function VoiceoverModal({
 
               {/* Script */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
-                    Script
-                  </span>
-                  <span className="text-[10px] tabular-nums text-zinc-600">
-                    {script.length.toLocaleString()} chars
-                  </span>
-                </div>
-                <textarea
+                <FloatingArea
+                  label="Script"
+                  hint="What should the AI voice say? It starts from the words you kept."
                   value={script}
                   disabled={submitting}
                   onChange={(event) => setScript(event.target.value)}
                   rows={6}
-                  placeholder="What should the AI voice say? Prefilled from your kept transcript beats…"
                   aria-label="Voiceover script"
-                  className="scrollbar-thin w-full resize-none rounded-xl border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5 text-[13px] leading-relaxed text-zinc-100 outline-none transition-colors placeholder:text-zinc-600 focus:border-zinc-600 disabled:opacity-50"
+                  className="border-zinc-800 bg-zinc-950/60 focus-within:border-zinc-600"
                 />
+                <div className="text-right text-[10px] tabular-nums text-zinc-600">
+                  {script.length.toLocaleString()} chars
+                </div>
               </div>
 
               {/* Transcription engine */}
@@ -1381,21 +1360,24 @@ export default function VoiceoverModal({
                 />
               </div>
 
-              <button
-                type="button"
-                disabled={submitting || !script.trim() || !elevenLabsConnected}
-                onClick={() => void handleGenerate()}
-                className="studio-btn flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Sparkles className="h-4 w-4" />
-                )}
-                {submitting
-                  ? "Generating & placing…"
-                  : "Generate & Place Voiceover"}
-              </button>
+              {/* The main button stays in view at the bottom while the rest scrolls. */}
+              <div className="modal-footer sticky -bottom-5 z-10 -mx-5 flex justify-end border-t border-zinc-800/80 bg-card px-5 py-3">
+                <ProgressButton
+                  type="button"
+                  busy={submitting}
+                  busyLabel="Generating and placing"
+                  progressLabel="Generating the voiceover"
+                  disabled={!script.trim() || !elevenLabsConnected}
+                  onClick={() => void handleGenerate()}
+                  label={
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      Generate &amp; Place Voiceover
+                    </>
+                  }
+                  className="studio-btn rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-12 max-sm:w-full"
+                />
+              </div>
 
               {!elevenlabsConfigured && !sessionKey && (
                 <p className="text-center text-[10.5px] leading-relaxed text-zinc-600">

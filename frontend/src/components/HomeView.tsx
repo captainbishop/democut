@@ -3,10 +3,13 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
 } from "react";
 import {
   AlertCircle,
+  ChevronDown,
+  ChevronUp,
   Folder,
   GitBranch,
   Globe,
@@ -27,7 +30,7 @@ import {
   type ProjectSummary,
 } from "../api/client";
 import type { RepoDemoMode } from "../types/edl";
-import { clamp, type WalkthroughLength } from "../lib/format";
+import { clamp, formatWalkthroughLength, type WalkthroughLength } from "../lib/format";
 import {
   readStoredWalkthroughLength,
   storeWalkthroughLength,
@@ -40,6 +43,53 @@ import WalkthroughLengthPicker from "./WalkthroughLengthPicker";
 import { errorText } from "../lib/errors";
 import ErrorText from "./ErrorText";
 import ProjectsPanel from "./ProjectsPanel";
+import { liveUrlProblem, repoInputProblem } from "../lib/repoInput";
+import { isOpeningStudio } from "../lib/pipelineStages";
+import { setStudioLoading, useStudioRequest } from "../lib/studioBus";
+import { FloatingField } from "./motion/FloatingField";
+import { Glide } from "./motion/Glide";
+import { useReveal, useScrollMemory } from "./motion/hooks";
+import IconSwap from "./motion/IconSwap";
+import OriginPop from "./motion/OriginPop";
+import PillTabs from "./motion/PillTabs";
+import PopBadge from "./motion/PopBadge";
+import ProgressButton from "./motion/ProgressButton";
+import { shakeElement } from "./motion/shake";
+import useMagnetic from "./motion/useMagnetic";
+
+const DEMO_MODES = [
+  {
+    value: "walkthrough",
+    label: "Walkthrough",
+    hint: "Scouts your live app, writes a script that suits the product, then records the take with cursor, typing and zoom",
+  },
+  {
+    value: "product",
+    label: "Slides",
+    hint: "5-beat product showcase from repo screenshots and proof metrics",
+  },
+  {
+    value: "technical",
+    label: "Code Tour",
+    hint: "4-scene architecture, source code, and quickstart walkthrough",
+  },
+] as const;
+
+const WAYS_IN = [
+  { value: "generate", label: "Generate" },
+  { value: "upload", label: "Upload" },
+  { value: "record", label: "Record" },
+] as const;
+
+type WayIn = (typeof WAYS_IN)[number]["value"];
+
+function readMoreOptions(): boolean {
+  try {
+    return window.localStorage.getItem("democut-open-home-options") === "1";
+  } catch {
+    return false;
+  }
+}
 
 interface HomeViewProps {
   health: HealthStatus | null;
@@ -149,6 +199,53 @@ export default function HomeView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const browseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const generateRef = useRef<HTMLButtonElement | null>(null);
+  const repoFieldRef = useRef<HTMLDivElement | null>(null);
+  const liveFieldRef = useRef<HTMLDivElement | null>(null);
+  const dropZoneRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const revealRef = useReveal<HTMLDivElement>();
+  const lastActionRef = useRef<"generate" | "upload" | null>(null);
+  const [moreOpen, setMoreOpen] = useState(readMoreOptions);
+  // On a phone one way of starting shows at a time.
+  const [way, setWay] = useState<WayIn>("generate");
+  const canRecordScreen =
+    typeof navigator !== "undefined" &&
+    typeof navigator.mediaDevices?.getDisplayMedia === "function";
+  const [fieldError, setFieldError] = useState<{
+    field: "repo" | "live";
+    message: string;
+  } | null>(null);
+
+  useMagnetic(generateRef);
+  useScrollMemory(mainRef, "home");
+  useStudioRequest("open-projects", () => setProjectsOpen(true));
+
+  // The Studio's shape covers the page while a finished project opens.
+  useEffect(() => {
+    setStudioLoading(isOpeningStudio(pipeline) ? pipeline : null);
+    return () => setStudioLoading(null);
+  }, [pipeline]);
+
+  // A refusal from the server shakes the thing that was sent.
+  useEffect(() => {
+    if (!error) return;
+    if (lastActionRef.current === "generate") shakeElement(repoFieldRef.current);
+    else if (lastActionRef.current === "upload") shakeElement(dropZoneRef.current);
+    lastActionRef.current = null;
+  }, [error]);
+
+  function toggleMore() {
+    setMoreOpen((open) => {
+      try {
+        window.localStorage.setItem("democut-open-home-options", open ? "0" : "1");
+      } catch {
+        // Without storage the choice lasts for this visit.
+      }
+      return !open;
+    });
+  }
 
   useEffect(() => {
     if (!health?.elevenlabsConfigured || guest) return;
@@ -232,6 +329,8 @@ export default function HomeView({
     !repoUrl.toLowerCase().includes("github.com");
   const showLiveUrlField =
     repoMode === "walkthrough" && repoUrl.trim().length > 0 && !repoIsLiveUrl;
+  // Only a repo demo reports how far along it is.
+  const generating = pipeline !== null && pipelineProgress !== null;
   const progressPercent =
     pipelineProgress === null
       ? null
@@ -247,7 +346,7 @@ export default function HomeView({
 
   return (
     <div className="studio-canvas flex h-full flex-col overflow-hidden text-foreground">
-      <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/60 px-4 backdrop-blur-md sm:px-6">
+      <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/60 px-4 backdrop-blur-md max-sm:h-[calc(3.25rem+env(safe-area-inset-top))] max-sm:px-3 max-sm:pt-[env(safe-area-inset-top)] sm:px-6">
         <div className="flex shrink-0 items-center gap-2.5">
           <DemoMark />
           <span className="text-sm font-semibold tracking-tight text-foreground">
@@ -290,8 +389,8 @@ export default function HomeView({
               className="studio-btn flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[11.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center"
             >
               <Folder className="h-4 w-4" />
-              <span className="hidden sm:inline">Projects</span>
-              <span className="tabular-nums text-foreground/85">{projectCount}</span>
+              <span className="link-sweep hidden sm:inline">Projects</span>
+              <PopBadge value={projectCount} className="tabular-nums text-foreground/85" />
             </button>
           )}
 
@@ -306,7 +405,7 @@ export default function HomeView({
                 onClick={onLogout}
                 title={`Sign out (${user.email})`}
                 aria-label="Sign out"
-                className="studio-btn flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+                className="studio-btn relative flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground after:absolute after:content-[''] hover:bg-secondary hover:text-foreground pointer-coarse:after:-inset-2.5"
               >
                 <LogOut className="h-3 w-3" />
               </button>
@@ -336,6 +435,7 @@ export default function HomeView({
 
           <div className="relative shrink-0">
             <button
+              ref={settingsButtonRef}
               type="button"
               aria-label="Settings"
               aria-expanded={settingsOpen}
@@ -351,7 +451,10 @@ export default function HomeView({
                   className="fixed inset-0 z-10"
                   onClick={() => setSettingsOpen(false)}
                 />
-                <div className="popover-in studio-card absolute right-0 top-[calc(100%+8px)] z-20 w-80 rounded-xl p-3.5">
+                <OriginPop
+                  anchor={settingsButtonRef}
+                  className="studio-card absolute right-0 top-[calc(100%+8px)] z-20 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl p-3.5"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
                       AI engine
@@ -431,31 +534,54 @@ export default function HomeView({
                     Uses your ElevenLabs or cloned voice when generating Repo
                     Demos. {user ? "Saved to your account." : "Sign in to save your cloned voices privately."}
                   </p>
-                </div>
+                </OriginPop>
               </>
             )}
           </div>
         </div>
       </header>
 
-      <main className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-12 sm:py-16">
+      <main ref={mainRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={revealRef}
+          className="mx-auto w-full max-w-3xl space-y-8 px-6 py-12 max-sm:space-y-6 max-sm:px-4 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:pt-7 sm:py-16"
+        >
           <div className="space-y-3 text-center">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-medium text-muted-foreground">
+            <div className="reveal inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-medium text-muted-foreground">
               <Sparkles className="h-3 w-3 text-foreground" />
-              Text-driven studio · Auto-zoom · Voice cloning
+              Text-driven studio · Auto-zoom
+              <span className="max-[400px]:hidden"> · Voice cloning</span>
             </div>
-            <h1 className="text-3xl leading-[1.08] font-semibold tracking-[-0.035em] text-foreground sm:text-[44px]">
+            <h1 style={{ "--i": 1 } as CSSProperties} className="reveal text-[30px] leading-[1.08] font-semibold tracking-[-0.035em] text-foreground sm:text-[44px]">
               Edit screen demos like text.
             </h1>
-            <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-muted-foreground">
+            <p
+              style={{ "--i": 2 } as CSSProperties}
+              className="reveal mx-auto max-w-xl text-[15px] leading-relaxed text-muted-foreground"
+            >
               Drop a recording, record your screen, or paste a GitHub repo.
               Edit by text, auto-zoom active regions, narrate in your cloned voice, and export crisp MP4s.
             </p>
           </div>
 
-          <div className="studio-card space-y-3 rounded-2xl p-4">
+          <div
+            style={{ "--i": 3 } as CSSProperties}
+            className="reveal studio-card flex flex-col gap-3 rounded-2xl p-4 max-sm:p-3"
+          >
+            <PillTabs
+              kind="radio"
+              tone="solid"
+              stretch
+              label="How to start"
+              options={WAYS_IN}
+              value={way}
+              onChange={setWay}
+              disabled={busy}
+              className="sm:hidden"
+              optionClassName="min-h-11 rounded-lg text-[14px]"
+            />
             <div
+              ref={dropZoneRef}
               onDragOver={(event: DragEvent<HTMLDivElement>) => {
                 event.preventDefault();
                 if (!busy) setDragActive(true);
@@ -467,10 +593,13 @@ export default function HomeView({
                 if (busy) return;
                 const file = event.dataTransfer.files?.[0];
                 if (file) {
+                  lastActionRef.current = "upload";
                   requireAccount("edit this recording", () => onFileSelect(file));
                 }
               }}
               className={`rounded-xl border border-dashed px-6 py-7 text-center transition-colors duration-150 ${
+                way === "upload" ? "" : "max-sm:hidden"
+              } ${
                 dragActive
                   ? "border-primary/70 bg-primary/10"
                   : "border-border/90 bg-background/40 hover:border-primary/45 hover:bg-secondary/40"
@@ -485,7 +614,10 @@ export default function HomeView({
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = "";
-                  if (file) onFileSelect(file);
+                  if (file) {
+                    lastActionRef.current = "upload";
+                    onFileSelect(file);
+                  }
                 }}
               />
               <button
@@ -502,8 +634,9 @@ export default function HomeView({
                 }`}
               >
                 <Upload className="mx-auto mb-2.5 h-4 w-4 text-primary/80" />
-                <div className="text-[13px] font-medium text-foreground">
-                  Drop a recording or browse
+                <div className="text-[13px] font-medium text-foreground max-sm:text-[15px]">
+                  <span className="max-sm:hidden">Drop a recording or browse</span>
+                  <span className="sm:hidden">Choose a recording</span>
                 </div>
                 <div className="mt-1 text-[11px] text-muted-foreground">
                   MP4, MOV, WebM, MKV · Normalized to 30fps automatically
@@ -511,21 +644,29 @@ export default function HomeView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => requireAccount("record your screen", onOpenRecorder)}
-                className="studio-btn studio-primary-btn flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                Record Screen + Mic
-              </button>
+            <div className="grid grid-cols-1 gap-3 max-sm:contents sm:grid-cols-2">
+              <div className={`flex flex-col gap-2 ${way === "record" ? "" : "max-sm:hidden"}`}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => requireAccount("record your screen", onOpenRecorder)}
+                  className="studio-btn studio-primary-btn flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-12 max-sm:text-[15px]"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                  Record Screen + Mic
+                </button>
+                {!canRecordScreen && (
+                  <p className="text-center text-[13px] leading-relaxed text-muted-foreground sm:hidden">
+                    This browser cannot record the screen. Record on a computer, or
+                    upload a recording made with your phone.
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => requireAccount("open the sample demo", onLoadSample)}
-                className="studio-btn flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary/75 px-4 py-2.5 text-sm font-medium text-foreground hover:border-primary/40 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                className="studio-btn flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary/75 px-4 py-2.5 text-sm font-medium text-foreground hover:border-primary/40 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 max-sm:order-last max-sm:min-h-12"
               >
                 Load Sample Demo
                 <span className="text-[11px] font-normal text-muted-foreground">
@@ -534,13 +675,33 @@ export default function HomeView({
               </button>
             </div>
 
-            <div className="border-t border-border/70 pt-3">
+            <div
+              className={`border-t border-border/70 pt-3 max-sm:border-t-0 max-sm:pt-0 ${
+                way === "generate" ? "" : "max-sm:hidden"
+              }`}
+            >
               <form
+                noValidate
                 onSubmit={(event) => {
                   event.preventDefault();
                   const trimmed = repoUrl.trim();
-                  if (!trimmed || busy) return;
-                  const cleanLive = liveUrl.trim();
+                  if (busy) return;
+                  const repoProblem = repoInputProblem(repoUrl);
+                  const cleanLive = showLiveUrlField ? liveUrl.trim() : "";
+                  const liveProblem = repoProblem ? null : liveUrlProblem(cleanLive);
+                  if (repoProblem) {
+                    setFieldError({ field: "repo", message: repoProblem });
+                    shakeElement(repoFieldRef.current);
+                    return;
+                  }
+                  if (liveProblem) {
+                    setFieldError({ field: "live", message: liveProblem });
+                    if (!moreOpen) toggleMore();
+                    shakeElement(liveFieldRef.current);
+                    return;
+                  }
+                  setFieldError(null);
+                  lastActionRef.current = "generate";
                   requireAccount("generate a demo", () =>
                     onGenerateRepo(
                       trimmed,
@@ -550,91 +711,120 @@ export default function HomeView({
                     ),
                   );
                 }}
-                className="space-y-2"
+                // A row on a wide screen. On a phone it stacks, with the button
+                // last so it can stay at the bottom edge while the form is in view.
+                className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
               >
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-background/75 px-3 py-2 transition-colors focus-within:border-foreground/40">
-                    {repoIsLiveUrl ? (
-                      <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    )}
-                    <input
+                  <div ref={repoFieldRef} className="min-w-0 rounded-xl">
+                    <FloatingField
                       type="text"
+                      label="Live app URL or GitHub repo"
+                      hint="https://… or owner/repo"
                       value={repoUrl}
                       disabled={busy}
-                      onChange={(event) => setRepoUrl(event.target.value)}
-                      placeholder="Live app URL (https://…) or GitHub repo (owner/repo)…"
-                      aria-label="Live app URL or GitHub repo"
-                      className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      invalid={fieldError?.field === "repo"}
+                      describedBy="home-form-message"
+                      onChange={(event) => {
+                        setRepoUrl(event.target.value);
+                        if (fieldError?.field === "repo") setFieldError(null);
+                      }}
+                      icon={
+                        <IconSwap
+                          shown={repoIsLiveUrl ? "live" : "repo"}
+                          icons={{
+                            repo: <GitBranch className="h-4 w-4" />,
+                            live: <Globe className="h-4 w-4" />,
+                          }}
+                          className="shrink-0 text-muted-foreground"
+                        />
+                      }
                     />
                   </div>
-                  <div
-                    role="group"
-                    aria-label="Demo mode"
-                    className="flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-secondary/70 p-0.5"
-                  >
-                    {(
-                      [
-                        {
-                          value: "walkthrough",
-                          label: "Walkthrough",
-                          tip: "Scouts your live app, writes a script that suits the product, then records the take with cursor, typing and zoom",
-                        },
-                        {
-                          value: "product",
-                          label: "Slides",
-                          tip: "5-beat product showcase from repo screenshots and proof metrics",
-                        },
-                        {
-                          value: "technical",
-                          label: "Code Tour",
-                          tip: "4-scene architecture, source code, and quickstart walkthrough",
-                        },
-                      ] as const
-                    ).map(({ value, label, tip }) => {
-                      const active = repoMode === value;
-                      return (
-                        <button
-                          key={value}
-                          type="button"
-                          disabled={busy}
-                          aria-pressed={active}
-                          title={tip}
-                          onClick={() => setRepoMode(value)}
-                          className={`studio-btn rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
-                            active
-                              ? "bg-foreground font-medium text-background"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <button
+                  <PillTabs
+                    tone="solid"
+                    label="Demo mode"
+                    options={DEMO_MODES}
+                    value={repoMode}
+                    onChange={setRepoMode}
+                    disabled={busy}
+                    className="shrink-0"
+                    optionClassName="flex-1 rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap max-sm:min-h-11 max-sm:text-[14px] sm:flex-none"
+                  />
+                  <ProgressButton
+                    ref={generateRef}
                     type="submit"
+                    label="Generate Demo"
+                    busy={generating}
+                    progress={pipelineProgress}
+                    busyLabel={progressPercent === 100 ? "Opening" : "Generating"}
+                    progressLabel="Demo generation"
                     disabled={busy || repoUrl.trim().length === 0}
-                    className="studio-btn shrink-0 rounded-xl bg-foreground px-4 py-2 text-[13px] font-semibold text-background hover:bg-foreground/85 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="magnetic studio-btn h-12 shrink-0 rounded-xl bg-foreground px-4 text-[13px] font-semibold text-background hover:bg-foreground/85 disabled:cursor-not-allowed disabled:bg-muted-foreground max-sm:sticky max-sm:bottom-3 max-sm:z-10 max-sm:order-last max-sm:w-full max-sm:text-[15px] max-sm:shadow-[0_8px_24px_-8px_rgb(0_0_0_/_0.6)] sm:h-10"
+                  />
+
+                {/* One row holds the options toggle and any message, so neither moves the form. */}
+                <div className="flex min-h-7 items-center justify-between gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1 sm:col-span-3">
+                  {repoMode === "walkthrough" ? (
+                    <button
+                      type="button"
+                      aria-expanded={moreOpen}
+                      aria-controls="home-more-options"
+                      onClick={toggleMore}
+                      className="studio-btn sweep-host flex shrink-0 items-center gap-1 rounded-md py-1 text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
+                    >
+                      <IconSwap
+                        shown={moreOpen ? "up" : "down"}
+                        icons={{
+                          down: <ChevronDown className="h-3.5 w-3.5" />,
+                          up: <ChevronUp className="h-3.5 w-3.5" />,
+                        }}
+                      />
+                      <span className="link-sweep">
+                        {moreOpen ? "Fewer options" : "More options"}
+                      </span>
+                      {!moreOpen && (
+                        <span className="text-muted-foreground/70">
+                          · {formatWalkthroughLength(walkthroughLength)}
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <span
+                    id="home-form-message"
+                    role="alert"
+                    className="min-w-0 text-right text-[11.5px] leading-snug text-rose-300 max-sm:text-left"
                   >
-                    Generate Demo
-                  </button>
+                    {fieldError?.message}
+                  </span>
                 </div>
 
-                {repoMode === "walkthrough" && (
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Glide
+                  open={repoMode === "walkthrough" && moreOpen}
+                  id="home-more-options"
+                  className="sm:col-span-3"
+                >
+                  <div className="flex flex-col gap-2 pb-0.5 sm:flex-row sm:items-center">
                     {showLiveUrlField && (
-                      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border/80 bg-background/50 px-3 py-1.5 transition-colors focus-within:border-foreground/35">
-                        <Globe className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        <input
+                      <div ref={liveFieldRef} className="min-w-0 flex-1 rounded-xl">
+                        <FloatingField
                           type="url"
+                          label="Live app URL to record (optional)"
+                          hint="https://… Left blank, the repo's homepage link is used"
                           value={liveUrl}
                           disabled={busy}
-                          onChange={(event) => setLiveUrl(event.target.value)}
-                          placeholder="Optional live app URL to record (auto-detects GitHub homepage / README link if blank)…"
-                          aria-label="Optional live app URL"
-                          className="min-w-0 flex-1 bg-transparent text-[12px] text-foreground placeholder:text-muted-foreground/60 outline-none disabled:opacity-50"
+                          invalid={fieldError?.field === "live"}
+                          describedBy="home-form-message"
+                          onChange={(event) => {
+                            setLiveUrl(event.target.value);
+                            if (fieldError?.field === "live") setFieldError(null);
+                          }}
+                          icon={<Globe className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                          className="bg-background/50"
                         />
                       </div>
                     )}
@@ -645,7 +835,7 @@ export default function HomeView({
                       className="sm:ml-auto sm:shrink-0"
                     />
                   </div>
-                )}
+                </Glide>
               </form>
             </div>
 
@@ -660,30 +850,7 @@ export default function HomeView({
                   >
                     {pipeline}
                   </span>
-                  {progressPercent !== null && (
-                    <span
-                      aria-hidden="true"
-                      className="shrink-0 tabular-nums text-muted-foreground"
-                    >
-                      {progressPercent}%
-                    </span>
-                  )}
                 </div>
-                {progressPercent !== null && (
-                  <div
-                    role="progressbar"
-                    aria-labelledby="pipeline-message"
-                    aria-valuenow={progressPercent}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-foreground/15"
-                  >
-                    <div
-                      className="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                )}
                 {pipelineHint && (
                   <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                     {pipelineHint}
@@ -703,13 +870,14 @@ export default function HomeView({
         </div>
       </main>
 
-      <footer className="flex h-10 shrink-0 items-center justify-center border-t border-border/60 bg-background/40 text-[11px] text-muted-foreground/75">
+      <footer className="flex h-10 shrink-0 items-center justify-center border-t border-border/60 bg-background/40 text-[11px] text-muted-foreground/75 max-sm:hidden">
         Fireworks Nexus Auto · ElevenLabs Voice Cloning · OpenCV Smoothstep Zoom · 1080p MP4 / GIF
       </footer>
 
       <ProjectsPanel
         open={projectsOpen}
         projects={projects ?? []}
+        loading={projects === null}
         ownerName={user?.name ?? null}
         busy={busy}
         onClose={closeProjects}

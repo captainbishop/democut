@@ -1,6 +1,9 @@
 import { Eye, EyeOff, Plus, Trash2, ZoomIn } from "lucide-react";
 import type { ProjectEDL } from "../../types/edl";
 import { clamp, formatPrecise } from "../../lib/format";
+import { GlideRow, usePresence } from "../motion/Glide";
+import HoldToConfirm from "../motion/HoldToConfirm";
+import IconSwap from "../motion/IconSwap";
 import type { InspectorTabProps } from "./types";
 
 const ICON_BUTTON =
@@ -34,6 +37,8 @@ export default function CameraTab({
     }));
   }
 
+  const rows = usePresence(project.zoomKeyframes, (kf) => kf.id);
+
   return (
     <section className="space-y-3">
       <button
@@ -45,20 +50,20 @@ export default function CameraTab({
         Add zoom at playhead
       </button>
 
-      {project.zoomKeyframes.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-zinc-800 p-3 text-[11px] leading-relaxed text-zinc-500">
           No zoom keyframes yet. Add one at the playhead or turn on{" "}
           <span className="text-zinc-300">Click-to-Zoom</span> on the preview
           and click anywhere.
         </div>
       ) : (
-        <div className="space-y-2">
-          {project.zoomKeyframes.map((kf) => {
+        <div data-diff="zooms">
+          {rows.map(({ item: kf, leaving, entering }) => {
             const selected = kf.id === selectedZoomId;
             return (
+              <GlideRow key={kf.id} leaving={leaving} entering={entering}>
               <div
-                key={kf.id}
-                className={`space-y-2 rounded-xl border p-2.5 transition ${
+                className={`mb-2 space-y-2 rounded-xl border p-2.5 transition ${
                   selected
                     ? "border-zinc-600 bg-zinc-900/80 ring-1 ring-zinc-300/60"
                     : "border-zinc-800/90 bg-zinc-900/30"
@@ -94,11 +99,13 @@ export default function CameraTab({
                     title={kf.enabled ? "Disable keyframe" : "Enable keyframe"}
                     className={`${ICON_BUTTON} text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100`}
                   >
-                    {kf.enabled ? (
-                      <Eye className="h-3.5 w-3.5" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5" />
-                    )}
+                    <IconSwap
+                      shown={kf.enabled ? "on" : "off"}
+                      icons={{
+                        on: <Eye className="h-3.5 w-3.5" />,
+                        off: <EyeOff className="h-3.5 w-3.5" />,
+                      }}
+                    />
                   </button>
                   <button
                     type="button"
@@ -131,8 +138,19 @@ export default function CameraTab({
                   Focus {Math.round(kf.targetX * 100)}% / {Math.round(kf.targetY * 100)}%
                 </div>
               </div>
+              </GlideRow>
             );
           })}
+          {project.zoomKeyframes.length > 1 && (
+            <HoldToConfirm
+              label="Remove all zooms"
+              armedLabel="Press again to remove all"
+              onConfirm={() => onUpdate((edl) => ({ ...edl, zoomKeyframes: [] }))}
+              className="studio-btn h-7 w-full rounded-lg border border-zinc-800/80 text-[10.5px] font-medium text-zinc-400 outline-none hover:border-zinc-700 hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-300 data-[armed]:border-rose-400/50 data-[armed]:text-rose-200 pointer-coarse:h-10"
+            >
+              Remove all zooms
+            </HoldToConfirm>
+          )}
         </div>
       )}
     </section>

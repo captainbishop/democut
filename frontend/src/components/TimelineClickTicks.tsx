@@ -31,7 +31,7 @@ function TimelineClickTicks({ track, duration, onSeek }: TimelineClickTicksProps
               event.stopPropagation();
               onSeek(click.t);
             }}
-            className="group absolute bottom-0 z-[11] flex h-4 w-3 -translate-x-1/2 cursor-pointer items-end justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-50"
+            className="group absolute bottom-0 z-[11] flex h-4 w-3 -translate-x-1/2 after:absolute after:-inset-x-1 after:-top-1.5 after:bottom-0 after:content-[''] pointer-coarse:after:-inset-x-2.5 pointer-coarse:after:-top-6 cursor-pointer items-end justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-50"
             style={{ left: `${clamp(click.t / duration, 0, 1) * 100}%` }}
           >
             <span className="pointer-events-none h-1.5 w-0.5 rounded-full bg-zinc-300/70 transition-[height,background-color] group-hover:h-3 group-hover:bg-zinc-50" />

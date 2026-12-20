@@ -7,7 +7,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { AlertCircle, Loader2, Search, Trash2, X } from "lucide-react";
+import { AlertCircle, Loader2, Trash2, X } from "lucide-react";
 import type { ProjectSummary } from "../api/client";
 import { formatClock } from "../lib/format";
 import {
@@ -18,10 +18,19 @@ import {
   sortProjectsNewestFirst,
 } from "../lib/projects";
 import ErrorText from "./ErrorText";
+import { rubberBand, sampleVelocity, type MotionSample } from "../lib/motion/spring";
+import { GlideRow, usePresence } from "./motion/Glide";
+import HoldToConfirm from "./motion/HoldToConfirm";
+import { useScrollMemory } from "./motion/hooks";
+import SearchExpand from "./motion/SearchExpand";
+import { Handoff, Skeleton } from "./motion/Skeleton";
+import useSheetSpring from "./motion/useSheetSpring";
 
 interface ProjectsPanelProps {
   open: boolean;
   projects: ProjectSummary[];
+  /** True until the list has arrived, to show placeholders in its shape. */
+  loading?: boolean;
   /** Signed-in user's name for the title, or null on a local instance. */
   ownerName: string | null;
   /** Opening a project waits while another job runs. */
@@ -51,6 +60,7 @@ function prefersReducedMotion(): boolean {
 export default function ProjectsPanel({
   open,
   projects,
+  loading = false,
   ownerName,
   busy,
   onClose,
@@ -70,6 +80,12 @@ export default function ProjectsPanel({
     message: string;
   } | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  // On a phone the sheet can be dragged down by its grabber to close it.
+  const [dragY, setDragY] = useState<number | null>(null);
+  const sheetDrag = useRef<{ startY: number; samples: MotionSample[] } | null>(null);
+  const draggedShut = useRef(false);
+  const spring = useSheetSpring();
   // Selector of the control to focus once the list has re-rendered.
   const focusAfterRenderRef = useRef<string | null>(null);
 
@@ -77,11 +93,15 @@ export default function ProjectsPanel({
   const visible = useMemo(() => filterProjects(sorted, query), [sorted, query]);
   const showFilter = projects.length > PROJECT_FILTER_THRESHOLD;
   const filtering = query.trim().length > 0;
+  const rows = usePresence(visible, (project) => project.projectId);
+  useScrollMemory(listRef, open ? "projects" : null, rows.length > 0);
 
   // Set while rendering so the panel stays in place for its closing animation.
   if (open !== wasOpen) {
     setWasOpen(open);
-    setClosing(!open && !prefersReducedMotion());
+    // A sheet dragged off the screen has already left. It needs no closing animation.
+    setClosing(!open && !prefersReducedMotion() && !draggedShut.current);
+    draggedShut.current = false;
   }
 
   useEffect(() => {
@@ -116,7 +136,7 @@ export default function ProjectsPanel({
   const cancelConfirm = useCallback(() => {
     setConfirmId((current) => {
       if (current) {
-        focusAfterRenderRef.current = `[data-delete="${CSS.escape(current)}"]`;
+        focusAfterRenderRef.current = `[data-delete="${CSS.escape(current)}"] button`;
       }
       return null;
     });
@@ -178,13 +198,35 @@ export default function ProjectsPanel({
     setConfirmId(null);
     if (message) {
       setDeleteError({ projectId, message });
-      focusAfterRenderRef.current = `[data-delete="${CSS.escape(projectId)}"]`;
+      focusAfterRenderRef.current = `[data-delete="${CSS.escape(projectId)}"] button`;
       return;
     }
     // The deleted row is gone, so focus moves to the row that took its place.
     focusAfterRenderRef.current = neighbour
       ? `[data-open="${CSS.escape(neighbour.projectId)}"]`
       : NO_ROW;
+  }
+
+  function endSheetDrag() {
+    const state = sheetDrag.current;
+    sheetDrag.current = null;
+    if (!state || dragY === null) return;
+    const height = panelRef.current?.offsetHeight ?? 400;
+    const velocity = sampleVelocity(state.samples);
+    const closes = dragY + velocity * 0.18 > height * 0.35;
+    spring.run(
+      dragY,
+      closes ? height : 0,
+      velocity,
+      setDragY,
+      () => {
+        if (closes) {
+          draggedShut.current = true;
+          onClose();
+        }
+        setDragY(null);
+      },
+    );
   }
 
   const title = ownerName ? `${ownerName}'s projects` : "Projects";
@@ -212,11 +254,38 @@ export default function ProjectsPanel({
         aria-labelledby={titleId}
         tabIndex={-1}
         data-closing={closing || undefined}
+        style={
+          dragY !== null
+            ? { transform: `translateY(${dragY}px)`, animation: "none" }
+            : undefined
+        }
         className={`sheet-panel flex w-full flex-col overflow-hidden rounded-t-2xl border-t border-border bg-card text-card-foreground shadow-2xl outline-none sm:h-full sm:max-h-none sm:w-[400px] sm:rounded-none sm:border-l sm:border-t-0 ${
-          showFilter ? "h-[85dvh]" : "max-h-[85dvh]"
+          showFilter || loading ? "h-[85dvh]" : "max-h-[85dvh]"
         }`}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/80 py-3 pl-5 pr-3">
+        <div
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            if (event.button !== 0 || deletingId) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            spring.stop();
+            sheetDrag.current = { startY: event.clientY - (dragY ?? 0), samples: [] };
+          }}
+          onPointerMove={(event) => {
+            const state = sheetDrag.current;
+            if (!state) return;
+            state.samples.push({ t: event.timeStamp, x: event.clientY });
+            if (state.samples.length > 8) state.samples.shift();
+            // Downward it follows the finger. Upward it resists.
+            setDragY(rubberBand(event.clientY - state.startY, 0, 4000, 36));
+          }}
+          onPointerUp={endSheetDrag}
+          onPointerCancel={endSheetDrag}
+          className="flex h-5 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing sm:hidden"
+        >
+          <span className="h-1 w-9 rounded-full bg-foreground/20" />
+        </div>
+        <div className="relative flex shrink-0 items-center justify-between gap-3 border-b border-border/80 py-3 pl-5 pr-3 max-sm:pt-1">
           <div className="min-w-0">
             <h2
               id={titleId}
@@ -231,52 +300,60 @@ export default function ProjectsPanel({
               {summary}
             </p>
           </div>
-          <button
-            type="button"
-            data-panel-close
-            onClick={onClose}
-            title="Close"
-            aria-label="Close projects"
-            className={`studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground pointer-coarse:h-10 pointer-coarse:w-10 ${FOCUS_RING}`}
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {showFilter && (
+              <SearchExpand
+                value={query}
+                onChange={setQuery}
+                label="Filter projects by name"
+                placeholder="Filter by name"
+                // Opens over the title, up to the close button, so the list below stays put.
+                openWidth="calc(100% - 4rem)"
+                className="absolute right-[3.25rem] top-1/2 -translate-y-1/2 bg-card max-sm:top-[calc(50%-0.25rem)]"
+              />
+            )}
+            {showFilter && <span aria-hidden="true" className="w-7 pointer-coarse:w-10" />}
+            <button
+              type="button"
+              data-panel-close
+              onClick={onClose}
+              title="Close"
+              aria-label="Close projects"
+              className={`studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground pointer-coarse:h-11 pointer-coarse:w-11 ${FOCUS_RING}`}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        {showFilter && (
-          <div className="shrink-0 border-b border-border/80 px-4 py-3">
-            <div className="flex h-9 items-center gap-2 rounded-xl border border-border bg-background/75 pl-3 pr-1 transition-colors focus-within:border-foreground/40 pointer-coarse:h-11 pointer-coarse:pr-0.5">
-              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <input
-                type="text"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Filter by name"
-                aria-label="Filter projects by name"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/60 pointer-coarse:text-base"
-              />
-              {query.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    focusAfterRenderRef.current = "input";
-                  }}
-                  aria-label="Clear filter"
-                  className={`studio-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground pointer-coarse:h-10 pointer-coarse:w-10 ${FOCUS_RING}`}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {visible.length > 0 ? (
-          <ul className="scrollbar-thin min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
-            {visible.map((project) => {
+        {loading ? (
+          <Handoff
+            ready={false}
+            className="min-h-0 flex-1"
+            skeleton={
+              <div className="divide-y divide-border/70">
+                {[68, 52, 74, 46, 60, 56].map((width, index) => (
+                  <div key={index} className="space-y-2.5 px-5 py-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <Skeleton className="h-3.5" />
+                      <Skeleton className="h-3 w-12" />
+                    </div>
+                    <div style={{ width: `${width}%` }}>
+                      <Skeleton className="h-3" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            }
+          >
+            {null}
+          </Handoff>
+        ) : rows.length > 0 ? (
+          <ul
+            ref={listRef}
+            className="stagger scrollbar-thin min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
+          >
+            {rows.map(({ item: project, leaving, entering }) => {
               const confirming = confirmId === project.projectId;
               const deleting = deletingId === project.projectId;
               const date = formatProjectDate(project.updatedAt);
@@ -287,7 +364,8 @@ export default function ProjectsPanel({
 
               if (confirming) {
                 return (
-                  <li key={project.projectId} className="bg-secondary/40 px-5 py-3">
+                  <GlideRow as="li" key={project.projectId} leaving={leaving}>
+                    <div className="bg-secondary/40 px-5 py-3">
                     <div
                       title={project.filename}
                       className="truncate text-[13px] font-medium text-foreground"
@@ -317,12 +395,13 @@ export default function ProjectsPanel({
                         {deleting ? "Deleting…" : "Delete"}
                       </button>
                     </div>
-                  </li>
+                    </div>
+                  </GlideRow>
                 );
               }
 
               return (
-                <li key={project.projectId}>
+                <GlideRow as="li" key={project.projectId} leaving={leaving} entering={entering}>
                   <div className="flex items-center">
                     <button
                       type="button"
@@ -363,15 +442,19 @@ export default function ProjectsPanel({
                         {countLabel(project.zoomCount, "zoom")}
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      data-delete={project.projectId}
-                      aria-label={`Delete ${project.filename}`}
-                      onClick={() => requestDelete(project.projectId)}
-                      className={`studio-btn mr-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-rose-300 pointer-coarse:h-10 pointer-coarse:w-10 ${FOCUS_RING}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {/* Holding deletes at once. A plain press asks first. */}
+                    <span data-delete={project.projectId} className="mr-3 flex">
+                      <HoldToConfirm
+                        label={`Delete ${project.filename}`}
+                        title="Hold to delete, or press to be asked first"
+                        disabled={deletingId !== null}
+                        onConfirm={() => void confirmDelete(project.projectId)}
+                        onShortPress={() => requestDelete(project.projectId)}
+                        className={`studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-rose-300 pointer-coarse:h-11 pointer-coarse:w-11 ${FOCUS_RING}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </HoldToConfirm>
+                    </span>
                   </div>
                   {failed && (
                     <div
@@ -382,7 +465,7 @@ export default function ProjectsPanel({
                       <ErrorText text={failed} />
                     </div>
                   )}
-                </li>
+                </GlideRow>
               );
             })}
           </ul>

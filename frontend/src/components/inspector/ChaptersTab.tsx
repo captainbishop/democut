@@ -1,6 +1,10 @@
 import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import type { ChapterMarker } from "../../types/edl";
 import { formatPrecise } from "../../lib/format";
+import { FloatingField } from "../motion/FloatingField";
+import { GlideRow, usePresence } from "../motion/Glide";
+import HoldToConfirm from "../motion/HoldToConfirm";
+import IconSwap from "../motion/IconSwap";
 import type { InspectorTabProps } from "./types";
 
 const CHAPTER_DURATIONS = [1.2, 1.8, 2.4, 3.0, 4.0];
@@ -36,6 +40,10 @@ export default function ChaptersTab({
     updateChapter(ch.id, { durationSec: next });
   }
 
+  const sorted = [...project.chapters].sort((a, b) => a.time - b.time);
+  const numbers = new Map(sorted.map((ch, index) => [ch.id, index]));
+  const rows = usePresence(sorted, (ch) => ch.id);
+
   return (
     <section className="space-y-3">
       <button
@@ -47,20 +55,20 @@ export default function ChaptersTab({
         Add chapter at playhead
       </button>
 
-      {project.chapters.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-zinc-800 p-3 text-[11px] leading-relaxed text-zinc-500">
           No chapters yet. Add one at the playhead or press{" "}
           <span className="text-zinc-300">C</span> to place a minimalist chapter
           title card.
         </div>
       ) : (
-        <div className="space-y-2">
-          {[...project.chapters]
-            .sort((a, b) => a.time - b.time)
-            .map((ch, index) => (
+        <div data-diff="chapters">
+          {rows.map(({ item: ch, leaving, entering }) => {
+            const index = Math.max(0, numbers.get(ch.id) ?? 0);
+            return (
+              <GlideRow key={ch.id} leaving={leaving} entering={entering}>
               <div
-                key={ch.id}
-                className={`space-y-2 rounded-xl border border-zinc-800/90 bg-zinc-900/30 p-2.5 transition ${
+                className={`mb-2 space-y-2 rounded-xl border border-zinc-800/90 bg-zinc-900/30 p-2.5 transition ${
                   ch.enabled ? "" : "opacity-50"
                 }`}
               >
@@ -93,11 +101,13 @@ export default function ChaptersTab({
                     title={ch.enabled ? "Disable chapter" : "Enable chapter"}
                     className={`${ICON_BUTTON} text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100`}
                   >
-                    {ch.enabled ? (
-                      <Eye className="h-3.5 w-3.5" />
-                    ) : (
-                      <EyeOff className="h-3.5 w-3.5" />
-                    )}
+                    <IconSwap
+                      shown={ch.enabled ? "on" : "off"}
+                      icons={{
+                        on: <Eye className="h-3.5 w-3.5" />,
+                        off: <EyeOff className="h-3.5 w-3.5" />,
+                      }}
+                    />
                   </button>
                   <button
                     type="button"
@@ -109,16 +119,28 @@ export default function ChaptersTab({
                   </button>
                 </div>
 
-                <input
+                <FloatingField
                   type="text"
+                  label={`Chapter ${index + 1} title`}
                   value={ch.title}
                   onChange={(event) => updateChapter(ch.id, { title: event.target.value })}
-                  placeholder="Chapter title"
-                  aria-label={`Chapter ${index + 1} title`}
-                  className="w-full rounded-md border border-zinc-800/80 bg-zinc-950/50 px-2 py-1 text-[11.5px] text-zinc-100 outline-none transition-colors placeholder:text-zinc-600 focus:border-zinc-600 pointer-coarse:min-h-10 pointer-coarse:text-[16px]"
+                  className="h-10 rounded-md border-zinc-800/80 bg-zinc-950/50 px-2 focus-within:border-zinc-600 pointer-coarse:h-12"
+                  inputClassName="text-[11.5px] text-zinc-100"
                 />
               </div>
-            ))}
+              </GlideRow>
+            );
+          })}
+          {project.chapters.length > 1 && (
+            <HoldToConfirm
+              label="Clear chapters"
+              armedLabel="Press again to clear"
+              onConfirm={() => onUpdate((edl) => ({ ...edl, chapters: [] }))}
+              className="studio-btn h-7 w-full rounded-lg border border-zinc-800/80 text-[10.5px] font-medium text-zinc-400 outline-none hover:border-zinc-700 hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-300 data-[armed]:border-rose-400/50 data-[armed]:text-rose-200 pointer-coarse:h-10"
+            >
+              Clear chapters
+            </HoldToConfirm>
+          )}
         </div>
       )}
     </section>

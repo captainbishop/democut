@@ -73,6 +73,36 @@ export function settleSheetHeight(
   return stepSheetHeight(from, moved > 0 ? 1 : -1);
 }
 
+/** Speed, in pixels per second, above which letting go counts as a flick. */
+export const SHEET_FLICK_SPEED = 450;
+
+/**
+ * Where the sheet rests after a drag, taking the speed of the release into
+ * account. `velocity` is in pixels per second and positive when the sheet
+ * was growing. A flick sends it to the next height that way. A slow release
+ * settles as `settleSheetHeight` does.
+ */
+export function settleSheetWithVelocity(
+  from: SheetHeight,
+  pixels: number,
+  velocity: number,
+  viewport: number,
+): SheetHeight {
+  if (Math.abs(velocity) < SHEET_FLICK_SPEED) {
+    return settleSheetHeight(from, pixels, viewport);
+  }
+  const stops = SHEET_HEIGHTS.map((height) => sheetPixels(height, viewport));
+  if (velocity > 0) {
+    const above = stops.findIndex((stop) => stop > pixels + 1);
+    return SHEET_HEIGHTS[above === -1 ? SHEET_HEIGHTS.length - 1 : above];
+  }
+  let below = 0;
+  stops.forEach((stop, index) => {
+    if (stop < pixels - 1) below = index;
+  });
+  return SHEET_HEIGHTS[below];
+}
+
 /** The height to show after a tab is picked: a closed sheet opens. */
 export function sheetAfterTabPick(height: SheetHeight): SheetHeight {
   return height === "collapsed" ? "half" : height;

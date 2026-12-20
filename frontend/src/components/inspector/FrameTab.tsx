@@ -24,7 +24,7 @@ export default function FrameTab({ project, onUpdate }: InspectorTabProps) {
 
   return (
     <section className="space-y-4">
-      <div className="space-y-1.5">
+      <div className="space-y-1.5" data-diff="aspectRatio">
         <span className={FIELD_LABEL}>Aspect ratio</span>
         <Segmented
           label="Aspect ratio"
@@ -37,6 +37,7 @@ export default function FrameTab({ project, onUpdate }: InspectorTabProps) {
       <BackdropPicker projectId={project.projectId} style={style} onChange={update} />
 
       <SliderRow
+        mark="padding"
         label="Padding"
         value={style.padding}
         readout={`${style.padding}px`}
@@ -47,6 +48,7 @@ export default function FrameTab({ project, onUpdate }: InspectorTabProps) {
       />
 
       <SliderRow
+        mark="cornerRadius"
         label="Corner radius"
         value={style.cornerRadius}
         readout={`${style.cornerRadius}px`}
@@ -57,6 +59,7 @@ export default function FrameTab({ project, onUpdate }: InspectorTabProps) {
       />
 
       <Panel
+        mark="shadow"
         title="Drop shadow"
         action={
           <ToggleSwitch

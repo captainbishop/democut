@@ -15,6 +15,9 @@ import {
   lookVignetteCss,
   matchLookPreset,
 } from "../../engine/look";
+import PickerDeck from "../motion/DepthCarousel";
+import { Disclosure } from "../motion/Glide";
+import HoldToConfirm from "../motion/HoldToConfirm";
 import { FIELD_LABEL, SliderRow } from "./controls";
 import type { InspectorTabProps } from "./types";
 
@@ -48,53 +51,45 @@ export default function LookTab({ project, onUpdate }: InspectorTabProps) {
 
   return (
     <section className="space-y-4">
-      <div className="space-y-1.5">
-        <div className="flex min-h-6 items-center justify-between gap-2">
-          <span className={FIELD_LABEL}>Looks</span>
-          {!lookIsNeutral(look) && (
-            <button
-              type="button"
-              onClick={() => setLook({ ...NEUTRAL_LOOK })}
-              className="studio-btn flex min-h-6 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/50 px-1.5 text-[10.5px] font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800 pointer-coarse:min-h-10 pointer-coarse:px-3"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Reset look
-            </button>
-          )}
-        </div>
-        <div
-          role="group"
-          aria-label="Looks"
-          className="grid grid-cols-3 gap-1.5 sm:max-lg:grid-cols-6"
-        >
-          {LOOK_PRESETS.map((preset) => {
-            const selected = matched?.id === preset.id;
+      <div className="space-y-1.5" data-diff="look">
+        <PickerDeck
+          id="looks"
+          label="Looks"
+          gridClassName="grid grid-cols-3 gap-1.5 sm:max-lg:grid-cols-6"
+          cardWidth="w-[36%] sm:max-lg:w-[22%]"
+          heading={
+            <>
+              <span className={FIELD_LABEL}>Looks</span>
+              {!lookIsNeutral(look) && (
+                <HoldToConfirm
+                  label="Reset look"
+                  armedLabel="Again to reset"
+                  onConfirm={() => setLook({ ...NEUTRAL_LOOK })}
+                  className="studio-btn flex min-h-6 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/50 px-1.5 text-[10.5px] font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800 data-[armed]:border-rose-400/50 data-[armed]:text-rose-200 pointer-coarse:min-h-10 pointer-coarse:px-3"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset look
+                </HoldToConfirm>
+              )}
+            </>
+          }
+          items={LOOK_PRESETS.map((preset) => {
             const tint = lookTintCss(preset.look);
             const vignette = lookVignetteCss(preset.look);
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                title={preset.hint}
-                aria-label={`${preset.label} look`}
-                aria-pressed={selected}
-                onClick={() => setLook({ ...preset.look })}
-                className="studio-btn group flex min-w-0 flex-col items-center gap-1 rounded-lg outline-none"
-              >
+            return {
+              key: preset.id,
+              ariaLabel: `${preset.label} look`,
+              title: preset.hint,
+              caption: preset.label,
+              selected: matched?.id === preset.id,
+              card: (
                 <span
                   aria-hidden="true"
-                  className={`relative block h-9 w-full overflow-hidden rounded-lg border transition-colors [isolation:isolate] group-focus-visible:ring-2 group-focus-visible:ring-zinc-300 pointer-coarse:h-10 ${
-                    selected
-                      ? "border-zinc-300 ring-1 ring-zinc-300/50"
-                      : "border-zinc-800 group-hover:border-zinc-600"
-                  }`}
+                  className="relative block h-11 w-full [isolation:isolate]"
                 >
                   <span
                     className="absolute inset-0"
-                    style={{
-                      background: SWATCH_SCENE,
-                      filter: lookFilterCss(preset.look),
-                    }}
+                    style={{ background: SWATCH_SCENE, filter: lookFilterCss(preset.look) }}
                   />
                   {tint && (
                     <span
@@ -106,20 +101,24 @@ export default function LookTab({ project, onUpdate }: InspectorTabProps) {
                     <span className="absolute inset-0" style={{ background: vignette }} />
                   )}
                 </span>
-                <span
-                  className={`max-w-full truncate text-[9.5px] leading-none ${
-                    selected ? "text-zinc-200" : "text-zinc-500"
-                  }`}
-                >
-                  {preset.label}
-                </span>
-              </button>
-            );
+              ),
+            };
           })}
-        </div>
+          onPick={(id) => {
+            const preset = LOOK_PRESETS.find((item) => item.id === id);
+            if (preset) setLook({ ...preset.look });
+          }}
+        />
       </div>
 
-      <div className="space-y-3">
+      {/* The presets cover most needs. The sliders fold away under them. */}
+      <Disclosure
+        label="Adjust by hand"
+        storageKey="look-adjust"
+        defaultOpen={matched === null}
+        buttonClassName="text-[11px] font-medium text-zinc-300"
+      >
+      <div className="space-y-3 pt-2">
         {LOOK_FIELDS.map((field) => {
           const [low, high] = lookRange(field);
           const percent = Math.round(look[field] * 100);
@@ -138,6 +137,7 @@ export default function LookTab({ project, onUpdate }: InspectorTabProps) {
           );
         })}
       </div>
+      </Disclosure>
 
       <p className="text-[10.5px] leading-relaxed text-zinc-500">
         The look changes the recording and leaves the backdrop as it is.

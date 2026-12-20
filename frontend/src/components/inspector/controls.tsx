@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
+import PillTabs from "../motion/PillTabs";
 
 export const FIELD_LABEL = "text-[11px] text-zinc-400";
 
-/** Buttons side by side where one is always chosen. */
+/** Buttons side by side where one is always chosen. The highlight slides between them. */
 export function Segmented<T extends string | number>({
   label,
   options,
@@ -20,33 +21,15 @@ export function Segmented<T extends string | number>({
   disabled?: boolean;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="grid gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5"
-      style={{
-        gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))`,
-      }}
-    >
-      {options.map((option) => {
-        const active = option.value === value;
-        return (
-          <button
-            key={String(option.value)}
-            type="button"
-            title={option.hint}
-            aria-pressed={active}
-            disabled={disabled}
-            onClick={() => onChange(option.value)}
-            className={`studio-btn min-h-7 rounded-md px-1 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed pointer-coarse:min-h-10 ${
-              active ? "bg-zinc-800 text-zinc-50" : "text-zinc-500 hover:text-zinc-200"
-            }`}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+    <PillTabs
+      label={label}
+      options={options}
+      value={value}
+      onChange={onChange}
+      columns={columns ?? options.length}
+      disabled={disabled}
+      optionClassName="min-h-7 px-1 text-[11px] font-medium tabular-nums pointer-coarse:min-h-10"
+    />
   );
 }
 
@@ -64,7 +47,10 @@ export function SliderRow({
   onChange,
   resetTo,
   disabled = false,
+  mark,
 }: {
+  /** The key the last-edit marks know this control by. */
+  mark?: string;
   label: string;
   value: number;
   readout: string;
@@ -77,7 +63,7 @@ export function SliderRow({
 }) {
   const canReset = resetTo !== undefined && value !== resetTo && !disabled;
   return (
-    <div className={`space-y-1 ${disabled ? "opacity-40" : ""}`}>
+    <div data-diff={mark} className={`space-y-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <span className={FIELD_LABEL}>{label}</span>
         <span className="flex items-center gap-1">
@@ -119,13 +105,18 @@ export function Panel({
   title,
   action,
   children,
+  mark,
 }: {
+  mark?: string;
   title: string;
   action?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div className="space-y-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3">
+    <div
+      data-diff={mark}
+      className="space-y-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3"
+    >
       <div className="flex min-h-5 items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-zinc-300">{title}</span>
         {action}

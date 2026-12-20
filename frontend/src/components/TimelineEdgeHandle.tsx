@@ -1,7 +1,9 @@
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
+import {
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
+import { tiltRelease, tiltTrack } from "./motion/hooks";
 import { formatPrecise } from "../lib/format";
 import type { RangeEdge } from "../lib/timeline";
 
@@ -39,6 +41,8 @@ export default function TimelineEdgeHandle({
   onDragEnd,
   onNudge,
 }: TimelineEdgeHandleProps) {
+  const gripRef = useRef<HTMLDivElement | null>(null);
+
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.stopPropagation();
@@ -49,6 +53,7 @@ export default function TimelineEdgeHandle({
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     event.stopPropagation();
+    tiltTrack(gripRef.current, event.clientX);
     onDrag(event.clientX, event.altKey);
   }
 
@@ -56,6 +61,7 @@ export default function TimelineEdgeHandle({
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     event.stopPropagation();
     event.currentTarget.releasePointerCapture(event.pointerId);
+    tiltRelease(gripRef.current);
     onDragEnd();
   }
 
@@ -92,12 +98,14 @@ export default function TimelineEdgeHandle({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onKeyDown={handleKeyDown}
-      className={`group/edge pointer-events-auto absolute top-0 bottom-0 z-[9] flex w-3 cursor-ew-resize touch-none items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-50 ${position} ${
+      // Wider than it looks, so it can be caught without pixel hunting.
+      className={`group/edge pointer-events-auto absolute top-0 bottom-0 z-[9] flex w-3 cursor-ew-resize touch-none items-center justify-center outline-none after:absolute after:-inset-x-1.5 after:inset-y-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-50 pointer-coarse:after:-inset-x-4 ${position} ${
         active ? "bg-zinc-50/20" : "hover:bg-zinc-50/10"
       }`}
     >
       <div
-        className={`h-6 w-[3px] rounded-full transition-transform group-hover/edge:scale-y-110 ${gripClass}`}
+        ref={gripRef}
+        className={`h-6 w-[3px] origin-top rounded-full transition-transform group-hover/edge:scale-y-110 pointer-coarse:h-9 pointer-coarse:w-1 ${gripClass}`}
       />
     </div>
   );

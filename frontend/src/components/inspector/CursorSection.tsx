@@ -16,6 +16,8 @@ import {
   type CursorPart,
 } from "../../engine/pointer";
 import CursorGlyph from "../CursorGlyph";
+import HoldToConfirm from "../motion/HoldToConfirm";
+import { PillGlide } from "../motion/PillTabs";
 import ToggleSwitch from "../ToggleSwitch";
 
 interface CursorSectionProps {
@@ -62,7 +64,7 @@ function pressed(active: boolean): string {
 }
 
 /** The box a shape's parts fill, outline included, as an SVG viewBox. */
-function glyphViewBox(parts: CursorPart[]): string {
+export function glyphViewBox(parts: CursorPart[]): string {
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
@@ -219,6 +221,7 @@ export default function CursorSection({ project, onUpdate }: CursorSectionProps)
   return (
     <div
       data-cursor-section
+      data-diff="cursor"
       className="space-y-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-3"
     >
       <div className="flex items-center justify-between">
@@ -246,8 +249,9 @@ export default function CursorSection({ project, onUpdate }: CursorSectionProps)
         <div
           role="group"
           aria-label="Cursor shape"
-          className="grid grid-cols-4 gap-0.5 rounded-lg bg-zinc-950/60 p-0.5"
+          className="relative isolate grid grid-cols-4 gap-0.5 rounded-lg bg-zinc-950/60 p-0.5"
         >
+          <PillGlide className="-z-10 rounded-md bg-zinc-800" />
           {CURSOR_SHAPES.map((shape) => {
             const selected = cursor.shape === shape.id;
             const preview = cursorLook({
@@ -262,9 +266,9 @@ export default function CursorSection({ project, onUpdate }: CursorSectionProps)
                 aria-pressed={selected}
                 aria-label={`${shape.label} cursor`}
                 onClick={() => update({ shape: shape.id })}
-                className={`studio-btn flex flex-col items-center gap-0.5 rounded-md pb-1 pt-1.5 text-[10px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-zinc-300 disabled:cursor-not-allowed pointer-coarse:py-2 ${pressed(
-                  selected,
-                )}`}
+                className={`studio-btn flex flex-col items-center gap-0.5 rounded-md pb-1 pt-1.5 text-[10px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-zinc-300 disabled:cursor-not-allowed pointer-coarse:py-2 ${
+                  selected ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-200"
+                }`}
               >
                 <svg
                   aria-hidden="true"
@@ -324,8 +328,9 @@ export default function CursorSection({ project, onUpdate }: CursorSectionProps)
           <div
             role="group"
             aria-label="Click effect"
-            className="flex gap-0.5 rounded-lg bg-zinc-950/60 p-0.5"
+            className="relative isolate flex gap-0.5 rounded-lg bg-zinc-950/60 p-0.5"
           >
+            <PillGlide className="-z-10 rounded-md bg-zinc-800" />
             {CLICK_EFFECT_IDS.map((effect) => (
               <button
                 key={effect}
@@ -333,9 +338,11 @@ export default function CursorSection({ project, onUpdate }: CursorSectionProps)
                 disabled={disabled}
                 aria-pressed={cursor.clickEffect === effect}
                 onClick={() => update({ clickEffect: effect })}
-                className={`${TEXT_BUTTON} px-2 text-[10.5px] ${pressed(
-                  cursor.clickEffect === effect,
-                )}`}
+                className={`${TEXT_BUTTON} px-2 text-[10.5px] ${
+                  cursor.clickEffect === effect
+                    ? "text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-200"
+                }`}
               >
                 {EFFECT_LABELS[effect]}
               </button>
@@ -389,14 +396,15 @@ export default function CursorSection({ project, onUpdate }: CursorSectionProps)
         </div>
 
         {isCustom && (
-          <button
-            type="button"
+          <HoldToConfirm
+            label="Reset cursor"
+            armedLabel="Press again to reset"
             disabled={disabled}
-            onClick={() => update({ ...CURSOR_DEFAULTS, visible: cursor.visible })}
-            className={`${TEXT_BUTTON} w-full border border-zinc-800/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100`}
+            onConfirm={() => update({ ...CURSOR_DEFAULTS, visible: cursor.visible })}
+            className={`${TEXT_BUTTON} w-full border border-zinc-800/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100 data-[armed]:border-rose-400/50 data-[armed]:text-rose-200`}
           >
             Reset cursor
-          </button>
+          </HoldToConfirm>
         )}
       </div>
     </div>

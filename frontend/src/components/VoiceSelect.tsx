@@ -8,6 +8,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Loader2, Sparkles } from "lucide-react";
+import { Skeleton } from "./motion/Skeleton";
+import { useOrigin } from "./motion/OriginPop";
 import type { ElevenLabsVoice } from "../types/edl";
 
 interface VoiceSelectProps {
@@ -158,6 +160,8 @@ export default function VoiceSelect({
     }
   };
 
+  useOrigin(menuRef, triggerRef, open && pos !== null);
+
   return (
     <div className="relative">
       <button
@@ -176,7 +180,15 @@ export default function VoiceSelect({
             : "rounded-xl px-3.5 py-2.5 text-[13px]"
         }`}
       >
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+        {/* While the voices load, a bar the size of a name holds the place. */}
+        <span className="handoff min-w-0 flex-1 items-center">
+        <span data-shown={loading} aria-hidden="true" className="flex items-center">
+          <Skeleton className="h-3.5 w-36" />
+        </span>
+        <span
+          data-shown={!loading}
+          className="flex min-w-0 flex-1 items-center gap-1.5 truncate"
+        >
           {selectedVoice?.category === "cloned" && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-secondary px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-wider text-foreground">
               <Sparkles className="h-2.5 w-2.5" />
@@ -191,6 +203,7 @@ export default function VoiceSelect({
               · {selectedVoice.description}
             </span>
           )}
+        </span>
         </span>
         {loading ? (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
@@ -218,7 +231,7 @@ export default function VoiceSelect({
               bottom: pos.bottom,
               maxHeight: pos.maxHeight,
             }}
-            className="scrollbar-thin z-[70] overflow-y-auto rounded-xl border border-border bg-popover p-1 text-foreground shadow-2xl shadow-black/80"
+            className="origin-pop scrollbar-thin z-[70] overflow-y-auto rounded-xl border border-border bg-popover p-1 text-foreground shadow-2xl shadow-black/80"
           >
             {voices.length === 0 ? (
               <div className="px-3 py-2.5 text-xs text-muted-foreground">

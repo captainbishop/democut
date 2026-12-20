@@ -10,6 +10,7 @@ import {
   captionWordStates,
   type CaptionPresetSpec,
 } from "../engine/captionStyles";
+import PickerDeck from "./motion/DepthCarousel";
 
 interface CaptionPresetPickerProps {
   value: CaptionPreset;
@@ -101,46 +102,29 @@ export default function CaptionPresetPicker({
   onChange,
 }: CaptionPresetPickerProps) {
   return (
-    <div
-      role="group"
-      aria-label="Caption style"
-      className="grid grid-cols-3 gap-1.5"
-    >
-      {CAPTION_PRESETS.map((spec) => {
-        const selected = value === spec.id;
-        return (
-          <button
-            key={spec.id}
-            type="button"
-            title={HINTS[spec.id]}
-            aria-label={`${spec.label} captions`}
-            aria-pressed={selected}
-            disabled={disabled}
-            onClick={() => onChange(spec.id)}
-            className="studio-btn group flex min-w-0 flex-col items-center gap-1 rounded-lg outline-none disabled:cursor-not-allowed"
-          >
-            <span
-              aria-hidden="true"
-              className={`block w-full overflow-hidden rounded-lg border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-zinc-300 ${
-                selected
-                  ? "border-zinc-300 ring-1 ring-zinc-300/50"
-                  : "border-zinc-800 group-hover:border-zinc-600"
-              }`}
-            >
-              <span className="keep-dark flex h-9 items-end justify-center bg-gradient-to-br from-zinc-600 to-zinc-800">
-                <Miniature spec={spec} />
-              </span>
-            </span>
-            <span
-              className={`text-[9px] leading-none ${
-                selected ? "text-zinc-200" : "text-zinc-500"
-              }`}
-            >
-              {spec.label}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <PickerDeck
+      id="captions"
+      label="Caption style"
+      disabled={disabled}
+      gridClassName="grid grid-cols-3 gap-1.5"
+      cardWidth="w-[38%] sm:max-lg:w-[22%]"
+      heading={<span className="text-[11px] text-zinc-400">Style</span>}
+      items={CAPTION_PRESETS.map((spec) => ({
+        key: spec.id,
+        ariaLabel: `${spec.label} captions`,
+        title: HINTS[spec.id],
+        caption: spec.label,
+        selected: value === spec.id,
+        card: (
+          <span className="keep-dark flex h-11 items-end justify-center bg-gradient-to-br from-zinc-600 to-zinc-800">
+            <Miniature spec={spec} />
+          </span>
+        ),
+      }))}
+      onPick={(id) => {
+        const spec = CAPTION_PRESETS.find((item) => item.id === id);
+        if (spec) onChange(spec.id);
+      }}
+    />
   );
 }

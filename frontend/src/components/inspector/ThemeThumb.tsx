@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { VideoStyle } from "../../types/edl";
 import { backdropCss } from "../../engine/backdrops";
 import { captionFontStack } from "../../engine/captionFonts";
 import {
@@ -42,8 +43,8 @@ function cqw(value: number): string {
   return `${Math.round(value * 100) / 100}cqw`;
 }
 
-function CaptionSample({ theme }: { theme: Theme }) {
-  const style = useMemo(() => themePreviewStyle(theme), [theme]);
+/** A two-word caption drawn the way `style` draws captions, sized to its container. */
+export function CaptionSample({ style }: { style: VideoStyle }) {
   const spec = captionPreset(style.captions.preset);
   const look = captionLook(style.captions, style.accentColor);
   const font = captionFontStack(look.font);
@@ -185,7 +186,7 @@ export default function ThemeThumb({ theme }: { theme: Theme }) {
           Intro
         </span>
       </span>
-      <CaptionSample theme={theme} />
+      <CaptionSample style={style} />
     </span>
   );
 }

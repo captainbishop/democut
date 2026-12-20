@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   Crosshair,
+  Ellipsis,
   MousePointerClick,
   Pause,
   Play,
@@ -34,6 +35,9 @@ import {
 import { cardAtSourceTime, resolveCards } from "../engine/titleCards";
 import { clamp, formatPrecise } from "../lib/format";
 import CaptionOverlay from "./CaptionOverlay";
+import IconSwap from "./motion/IconSwap";
+import { PillGlide } from "./motion/PillTabs";
+import PreviewFocus from "./PreviewFocus";
 import LookOverlay from "./LookOverlay";
 import PointerOverlay from "./PointerOverlay";
 import TitleCardOverlay from "./TitleCardOverlay";
@@ -92,6 +96,8 @@ export default function PreviewStage({
   const [zoomScale, setZoomScale] = useState(1);
   const [clickToZoom, setClickToZoom] = useState(false);
   const [muted, setMuted] = useState(false);
+  // On a phone the less used controls of the bar sit in a small menu.
+  const [moreOpen, setMoreOpen] = useState(false);
   const [speedIndex, setSpeedIndex] = useState(0);
   const [flash, setFlash] = useState<{ x: number; y: number; id: number } | null>(
     null,
@@ -445,7 +451,7 @@ export default function PreviewStage({
   return (
     <section
       ref={stageRef}
-      className="relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-zinc-950 p-6"
+      className="studio-preview relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-zinc-950 p-6"
       style={{ paddingBottom: barRoom }}
     >
       <div
@@ -562,6 +568,8 @@ export default function PreviewStage({
               </div>
             )}
 
+            <PreviewFocus project={project} videoRef={videoRef} bypassEdits={bypassEdits} />
+
             {flash && (
               <div
                 className="absolute pointer-events-none z-10 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-indigo-300 bg-indigo-400/20 animate-ping"
@@ -624,13 +632,17 @@ export default function PreviewStage({
             type="button"
             onClick={onTogglePlay}
             title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-            className="studio-btn h-9 w-9 shrink-0 rounded-xl bg-zinc-100 hover:bg-zinc-50 text-zinc-950 flex items-center justify-center pointer-coarse:h-10 pointer-coarse:w-10"
+            aria-label={isPlaying ? "Pause" : "Play"}
+            // The control used most is the largest on the bar.
+            className="studio-btn h-10 w-10 shrink-0 rounded-xl bg-zinc-100 hover:bg-zinc-50 text-zinc-950 flex items-center justify-center pointer-coarse:h-11 pointer-coarse:w-11"
           >
-            {isPlaying ? (
-              <Pause className="h-4 w-4" />
-            ) : (
-              <Play className="h-4 w-4 translate-x-px" />
-            )}
+            <IconSwap
+              shown={isPlaying ? "pause" : "play"}
+              icons={{
+                play: <Play className="h-[18px] w-[18px] translate-x-px" />,
+                pause: <Pause className="h-[18px] w-[18px]" />,
+              }}
+            />
           </button>
 
           <button
@@ -646,13 +658,16 @@ export default function PreviewStage({
             type="button"
             onClick={toggleMute}
             title={muted ? "Unmute" : "Mute"}
-            className={BAR_ICON_BUTTON}
+            aria-label={muted ? "Unmute" : "Mute"}
+            className={`${BAR_ICON_BUTTON} max-lg:hidden`}
           >
-            {muted ? (
-              <VolumeX className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
-            )}
+            <IconSwap
+              shown={muted ? "off" : "on"}
+              icons={{
+                on: <Volume2 className="h-4 w-4" />,
+                off: <VolumeX className="h-4 w-4" />,
+              }}
+            />
           </button>
 
           <button
@@ -663,46 +678,76 @@ export default function PreviewStage({
             title={
               style.captions.enabled ? "Hide captions (S)" : "Show captions (S)"
             }
-            className={`${BAR_ICON_BUTTON} ${
+            className={`${BAR_ICON_BUTTON} max-lg:hidden ${
               style.captions.enabled ? "" : "text-zinc-500"
             }`}
           >
-            <span
-              aria-hidden="true"
-              className={`rounded-[4px] border px-[3px] py-px text-[9.5px] font-semibold leading-none tracking-wide ${
-                style.captions.enabled
-                  ? "border-zinc-100 bg-zinc-100 text-zinc-950"
-                  : "border-current"
-              }`}
-            >
-              CC
-            </span>
+            <IconSwap
+              shown={style.captions.enabled ? "on" : "off"}
+              icons={{
+                on: (
+                  <span className="rounded-[4px] border border-zinc-100 bg-zinc-100 px-[3px] py-px text-[9.5px] font-semibold leading-none tracking-wide text-zinc-950">
+                    CC
+                  </span>
+                ),
+                off: (
+                  <span className="rounded-[4px] border border-current px-[3px] py-px text-[9.5px] font-semibold leading-none tracking-wide">
+                    CC
+                  </span>
+                ),
+              }}
+            />
           </button>
 
-          <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
+          <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800 max-lg:hidden" />
 
           <div className="px-1 shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-zinc-300">
             {formatPrecise(displayTime)}
             <span className="text-zinc-600"> / </span>
             {formatPrecise(displayTotal)}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMoreOpen((open) => !open)}
+            aria-expanded={moreOpen}
+            aria-label="More playback controls"
+            className={`${BAR_ICON_BUTTON} lg:hidden ${moreOpen ? "bg-zinc-800 text-zinc-50" : ""}`}
+          >
+            <Ellipsis className="h-4 w-4" />
+          </button>
         </div>
 
         {/* On a second row the divider keeps its space on both sides, so the
             row stays centered and the bar does not flip between layouts. */}
         <div
-          className={`flex items-center gap-1.5 whitespace-nowrap ${
-            barWrapped ? "pr-[15px]" : ""
-          }`}
+          className={`flex items-center gap-1.5 whitespace-nowrap max-lg:absolute max-lg:bottom-[calc(100%+8px)] max-lg:right-0 max-lg:max-w-[calc(100vw-20px)] max-lg:flex-wrap max-lg:justify-end max-lg:rounded-2xl max-lg:border max-lg:border-zinc-800 max-lg:bg-zinc-900 max-lg:p-1.5 max-lg:shadow-xl max-lg:shadow-black/50 ${
+            moreOpen ? "origin-pop [--origin:100%_100%]" : "max-lg:hidden"
+          } ${barWrapped ? "lg:pr-[15px]" : ""}`}
         >
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={muted ? "Unmute" : "Mute"}
+            className={`${BAR_ICON_BUTTON} lg:hidden`}
+          >
+            <IconSwap
+              shown={muted ? "off" : "on"}
+              icons={{
+                on: <Volume2 className="h-4 w-4" />,
+                off: <VolumeX className="h-4 w-4" />,
+              }}
+            />
+          </button>
           <div
-            className={`mx-1 h-5 w-px shrink-0 bg-zinc-800 ${
+            className={`mx-1 h-5 w-px shrink-0 bg-zinc-800 max-lg:hidden ${
               barWrapped ? "invisible" : ""
             }`}
           />
 
           {/* Original / Edited A/B toggle */}
-          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950/60 p-0.5 pointer-coarse:border-0 pointer-coarse:p-0">
+          <div className="relative isolate flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950/60 p-0.5 pointer-coarse:border-0 pointer-coarse:p-0">
+            <PillGlide className="-z-10 rounded-md bg-zinc-800" />
             <button
               type="button"
               onClick={() => {
@@ -711,9 +756,7 @@ export default function PreviewStage({
               aria-pressed={!bypassEdits}
               title="Edited playback (B to toggle)"
               className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:px-2.5 ${
-                !bypassEdits
-                  ? "bg-zinc-800 text-zinc-50"
-                  : "text-zinc-500 hover:text-zinc-300"
+                !bypassEdits ? "text-zinc-50" : "text-zinc-500 hover:text-zinc-300"
               }`}
             >
               Edited
@@ -726,9 +769,7 @@ export default function PreviewStage({
               aria-pressed={bypassEdits}
               title="Original raw playback (B to toggle)"
               className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:px-2.5 ${
-                bypassEdits
-                  ? "bg-zinc-800 text-zinc-50"
-                  : "text-zinc-500 hover:text-zinc-300"
+                bypassEdits ? "text-zinc-50" : "text-zinc-500 hover:text-zinc-300"
               }`}
             >
               Original
@@ -767,7 +808,7 @@ export default function PreviewStage({
           >
             <MousePointerClick className="h-3.5 w-3.5" />
             {/* The label shows once the bar has room for it on one row. */}
-            <span className="hidden min-[1340px]:inline">Click-to-Zoom</span>
+            <span className="hidden max-lg:inline min-[1340px]:inline">Click-to-Zoom</span>
           </button>
         </div>
       </div>

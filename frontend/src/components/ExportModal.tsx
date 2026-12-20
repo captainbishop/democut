@@ -25,6 +25,11 @@ import {
   previewBoxStyle,
 } from "../lib/exportPresets";
 import ErrorText from "./ErrorText";
+import IconSwap from "./motion/IconSwap";
+import { PillGlide } from "./motion/PillTabs";
+import ProgressButton from "./motion/ProgressButton";
+import { Handoff, Skeleton } from "./motion/Skeleton";
+import useMagnetic from "./motion/useMagnetic";
 
 interface ExportModalProps {
   open: boolean;
@@ -112,6 +117,14 @@ export default function ExportModal({
   const [job, setJob] = useState<ExportJobStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const primaryRef = useRef<HTMLButtonElement | null>(null);
+  const downloadRef = useRef<HTMLAnchorElement | null>(null);
+  useMagnetic(primaryRef, open);
+
+  // The download takes the place of the progress, and the focus with it.
+  useEffect(() => {
+    if (phase === "completed") downloadRef.current?.focus();
+  }, [phase]);
 
   // Hide closes the dialog while a render is still running. Reopening it for
   // the same project picks that render back up.
@@ -212,7 +225,6 @@ export default function ExportModal({
     setPhase("select");
   };
 
-  const progress = Math.round((job?.progress ?? 0) * 100);
   const isGif = isGifPreset(job?.preset ?? preset);
   const gifNote = gifLengthNote(editedDuration);
   const isRendering = phase === "rendering";
@@ -221,9 +233,15 @@ export default function ExportModal({
   const fileSize = formatFileSize(job?.fileSizeBytes);
   const previewStyle = previewBoxStyle(aspectRatio);
 
+  const SECONDARY =
+    "studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 max-sm:min-h-11 max-sm:px-3.5 max-sm:text-[14px]";
+  const PRIMARY =
+    "magnetic studio-btn flex items-center justify-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-50 max-sm:min-h-12 max-sm:flex-1 max-sm:px-4 max-sm:text-[15px]";
+  const showPreview = phase === "rendering" || (phase === "completed" && Boolean(job?.outputUrl));
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isRendering) onClose();
       }}
@@ -232,7 +250,7 @@ export default function ExportModal({
         role="dialog"
         aria-modal="true"
         aria-label="Export"
-        className="studio-card flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl"
+        className="modal-sheet studio-card flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
           <div className="min-w-0">
@@ -256,7 +274,7 @@ export default function ExportModal({
                 if (!isRendering) onClose();
               }}
               disabled={isRendering}
-              className="studio-btn h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
+              className="studio-btn h-7 w-7 rounded-lg flex items-center justify-center text-zinc-400 hover:bg-zinc-800 hover:text-zinc-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-zinc-400 max-sm:h-11 max-sm:w-11"
               title={isRendering ? "Wait for the render to finish" : "Close"}
               aria-label={isRendering ? "Wait for the render to finish" : "Close"}
             >
@@ -265,220 +283,217 @@ export default function ExportModal({
           </div>
         </div>
 
-        <div className="min-h-0 overflow-y-auto p-5 space-y-4">
-          {phase === "select" ? (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                {PRESET_OPTIONS.map((option) => {
-                  const Icon = option.icon;
-                  const selected = preset === option.id;
-                  const note = isGifPreset(option.id) ? gifNote : null;
-                  const blocked = note?.blocked ?? false;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => setPreset(option.id)}
-                      aria-pressed={selected}
-                      disabled={blocked}
-                      className={`studio-btn w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left disabled:cursor-not-allowed ${
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
+          {phase === "select" && (
+            <div role="group" aria-label="Export format" className="relative isolate space-y-2">
+              <PillGlide className="-z-10 rounded-xl bg-zinc-900/80 ring-1 ring-zinc-400/40" />
+              {PRESET_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                const selected = preset === option.id;
+                const note = isGifPreset(option.id) ? gifNote : null;
+                const blocked = note?.blocked ?? false;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setPreset(option.id)}
+                    aria-pressed={selected}
+                    disabled={blocked}
+                    className={`studio-btn w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left disabled:cursor-not-allowed ${
+                      selected
+                        ? "border-zinc-600"
+                        : blocked
+                          ? "border-zinc-800 bg-zinc-900/30"
+                          : "border-zinc-800 hover:border-zinc-700"
+                    }`}
+                  >
+                    <span
+                      className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center border transition-colors ${
                         selected
-                          ? "border-zinc-600 bg-zinc-900/80 ring-1 ring-zinc-400/30"
-                          : blocked
-                            ? "border-zinc-800 bg-zinc-900/30"
-                            : "border-zinc-800 bg-zinc-900/30 hover:border-zinc-700 hover:bg-zinc-900/60"
+                          ? "border-zinc-600 bg-zinc-800 text-zinc-100"
+                          : "border-zinc-800 bg-zinc-900 text-zinc-400"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold ${
+                          blocked ? "text-zinc-500" : "text-zinc-100"
+                        }`}
+                      >
+                        {option.title}
+                        <span className="rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-400">
+                          {RESOLUTIONS[option.id][aspectRatio]}
+                        </span>
+                      </span>
+                      <span
+                        className={`block text-[11px] mt-0.5 leading-relaxed ${
+                          blocked ? "text-zinc-500" : "text-zinc-400"
+                        }`}
+                      >
+                        {option.description}
+                      </span>
+                      {note && (
+                        <span className="block text-[11px] text-amber-300 mt-1 leading-relaxed">
+                          {note.text}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`h-4 w-4 shrink-0 rounded-full border flex items-center justify-center transition-colors ${
+                        selected ? "border-zinc-200 bg-zinc-100" : "border-zinc-600"
                       }`}
                     >
                       <span
-                        className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center border ${
-                          selected
-                            ? "border-zinc-600 bg-zinc-800 text-zinc-100"
-                            : "border-zinc-800 bg-zinc-900 text-zinc-400"
+                        className={`h-1.5 w-1.5 rounded-full bg-zinc-950 transition-transform duration-200 ${
+                          selected ? "scale-100" : "scale-0"
                         }`}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span
-                          className={`flex items-center gap-2 text-xs font-semibold ${
-                            blocked ? "text-zinc-500" : "text-zinc-100"
-                          }`}
-                        >
-                          {option.title}
-                          <span className="rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-400">
-                            {RESOLUTIONS[option.id][aspectRatio]}
-                          </span>
-                        </span>
-                        <span
-                          className={`block text-[11px] mt-0.5 leading-relaxed ${
-                            blocked ? "text-zinc-500" : "text-zinc-400"
-                          }`}
-                        >
-                          {option.description}
-                        </span>
-                        {note && (
-                          <span className="block text-[11px] text-amber-300 mt-1 leading-relaxed">
-                            {note.text}
-                          </span>
-                        )}
-                      </span>
-                      <span
-                        className={`h-4 w-4 shrink-0 rounded-full border flex items-center justify-center ${
-                          selected
-                            ? "border-zinc-200 bg-zinc-100"
-                            : "border-zinc-600"
-                        }`}
-                      >
-                        {selected && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-zinc-950" />
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleStart()}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-50"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Start Export
-                </button>
-              </div>
+                      />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          ) : phase === "error" ? (
-            <div className="space-y-3">
-              <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-3 text-xs text-rose-200">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
-                <ErrorText text={error ?? ""} />
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={handleExportAnother}
-                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-                >
-                  Export Another Format
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleStart()}
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-50"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Retry
-                </button>
-              </div>
+          )}
+
+          {phase === "error" && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-3 text-xs text-rose-200"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+              <ErrorText text={error ?? ""} />
             </div>
-          ) : phase === "completed" && job?.outputUrl ? (
+          )}
+
+          {showPreview && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3.5 py-2.5 text-xs text-emerald-200">
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  Export complete. Ready to download.
+              <div
+                aria-live="polite"
+                className={`flex min-h-10 items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs transition-colors ${
+                  phase === "completed"
+                    ? "border-emerald-500/30 bg-emerald-950/30 text-emerald-200"
+                    : "border-zinc-800 bg-zinc-900/50 text-zinc-300"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <IconSwap
+                    shown={phase === "completed" ? "done" : "busy"}
+                    icons={{
+                      busy: <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />,
+                      done: <CheckCircle2 className="h-4 w-4 text-emerald-400" />,
+                    }}
+                    className="shrink-0"
+                  />
+                  <span className="min-w-0 break-words">
+                    {phase === "completed" ? "Export complete. Ready to download." : message}
+                  </span>
                 </span>
-                {fileSize && (
+                {phase === "completed" && fileSize && (
                   <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-100">
                     {fileSize}
                   </span>
                 )}
               </div>
-              {isGif ? (
-                <img
-                  src={job.outputUrl}
-                  alt="Preview of the exported GIF"
-                  className="mx-auto block rounded-xl border border-zinc-800 bg-black object-contain"
-                  style={previewStyle}
-                />
-              ) : (
-                <video
-                  src={job.outputUrl}
-                  controls
-                  className="mx-auto block rounded-xl border border-zinc-800 bg-black object-contain"
-                  style={previewStyle}
-                />
-              )}
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={handleExportAnother}
-                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-                >
-                  Export Another Format
-                </button>
-                {!isGif && (
-                  <>
-                    <a
-                      href={`/api/projects/${projectId}/subtitles?format=srt`}
-                      download
-                      title="Download time-remapped SRT subtitles"
-                      className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
-                    >
-                      SRT
-                    </a>
-                    <a
-                      href={`/api/projects/${projectId}/subtitles?format=vtt`}
-                      download
-                      title="Download time-remapped WebVTT subtitles"
-                      className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
-                    >
-                      VTT
-                    </a>
-                  </>
-                )}
-                <a
-                  href={job.outputUrl}
-                  download
-                  className="studio-btn flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-50"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  {isGif ? "Download GIF" : "Download MP4"}
-                </a>
-              </div>
+              {/* The placeholder has the shape of the finished file, which fades in over it. */}
+              <Handoff
+                ready={phase === "completed"}
+                className="justify-items-center"
+                skeleton={
+                  <div className="relative mx-auto overflow-hidden rounded-xl" style={previewStyle}>
+                    <Skeleton className="absolute inset-0 rounded-xl" />
+                  </div>
+                }
+              >
+                {job?.outputUrl &&
+                  (isGif ? (
+                    <img
+                      src={job.outputUrl}
+                      alt="Preview of the exported GIF"
+                      className="mx-auto block rounded-xl border border-zinc-800 bg-black object-contain"
+                      style={previewStyle}
+                    />
+                  ) : (
+                    <video
+                      src={job.outputUrl}
+                      controls
+                      playsInline
+                      className="mx-auto block rounded-xl border border-zinc-800 bg-black object-contain"
+                      style={previewStyle}
+                    />
+                  ))}
+              </Handoff>
             </div>
+          )}
+        </div>
+
+        {/* The main button keeps one place in every step: bottom right. */}
+        <div className="modal-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-800/80 px-5 py-3">
+          {phase === "select" && (
+            <button type="button" onClick={onClose} className={SECONDARY}>
+              Cancel
+            </button>
+          )}
+          {phase === "rendering" && (
+            <button type="button" onClick={onClose} className={SECONDARY}>
+              Hide
+            </button>
+          )}
+          {(phase === "error" || phase === "completed") && (
+            <button type="button" onClick={handleExportAnother} className={SECONDARY}>
+              Export Another Format
+            </button>
+          )}
+          {phase === "completed" && !isGif && (
+            <>
+              <a
+                href={`/api/projects/${projectId}/subtitles?format=srt`}
+                download
+                title="Download time-remapped SRT subtitles"
+                className={`${SECONDARY} inline-flex items-center font-medium`}
+              >
+                SRT
+              </a>
+              <a
+                href={`/api/projects/${projectId}/subtitles?format=vtt`}
+                download
+                title="Download time-remapped WebVTT subtitles"
+                className={`${SECONDARY} inline-flex items-center font-medium`}
+              >
+                VTT
+              </a>
+            </>
+          )}
+          {phase === "completed" && job?.outputUrl ? (
+            <a ref={downloadRef} href={job.outputUrl} download className={PRIMARY}>
+              <Download className="h-3.5 w-3.5" />
+              {isGif ? "Download GIF" : "Download MP4"}
+            </a>
           ) : (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-2 text-zinc-300">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
-                    {message}
-                  </span>
-                  <span className="tabular-nums text-zinc-400">{progress}%</span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label="Export progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                  className="h-2 w-full overflow-hidden rounded-full bg-zinc-900 border border-zinc-800"
-                >
-                  <div
-                    className="h-full rounded-full bg-zinc-100 transition-[width] duration-500"
-                    style={{ width: `${Math.max(progress, starting ? 4 : 0)}%` }}
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-end">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="studio-btn rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-                >
-                  Hide
-                </button>
-              </div>
-            </div>
+            <ProgressButton
+              ref={primaryRef}
+              type="button"
+              busy={isRendering}
+              progress={starting ? null : (job?.progress ?? 0)}
+              progressLabel="Export progress"
+              busyLabel="Rendering"
+              onClick={() => void handleStart()}
+              label={
+                phase === "error" ? (
+                  <>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Retry
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5" />
+                    Start Export
+                  </>
+                )
+              }
+              className={PRIMARY}
+            />
           )}
         </div>
       </div>

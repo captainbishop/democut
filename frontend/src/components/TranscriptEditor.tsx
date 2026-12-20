@@ -6,16 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import {
-  Check,
-  Copy,
-  MicOff,
-  RotateCcw,
-  Scissors,
-  Search,
-  X,
-  Zap,
-} from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, MicOff, RotateCcw, Scissors, Zap } from "lucide-react";
 import type { CutSegment, ProjectEDL, TranscriptWord } from "../types/edl";
 import {
   syncWordsWithCuts,
@@ -23,6 +14,18 @@ import {
   toggleCutsByReason,
   toggleWordRangeCut,
 } from "../engine/playback";
+import { useEdlDiff } from "../lib/studioBus";
+import {
+  firstMatchFrom,
+  matchCountLabel,
+  matchingWordIds,
+  stepMatch,
+} from "../lib/transcriptSearch";
+import HoldToConfirm from "./motion/HoldToConfirm";
+import { useScrollMemory } from "./motion/hooks";
+import IconSwap from "./motion/IconSwap";
+import PopBadge from "./motion/PopBadge";
+import SearchExpand, { type SearchExpandHandle } from "./motion/SearchExpand";
 
 interface TranscriptEditorProps {
   project: ProjectEDL;
@@ -69,11 +72,14 @@ export default function TranscriptEditor({
 }: TranscriptEditorProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // Which match Enter last stepped to, or -1 before the first step.
+  const [matchIndex, setMatchIndex] = useState(-1);
+  const searchRef = useRef<SearchExpandHandle | null>(null);
+  const diff = useEdlDiff();
+  const changedWords = useMemo(() => new Set(diff.wordIds), [diff]);
   const [copied, setCopied] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const silenceMode = project.style.silenceMode ?? "cut";
   const silenceSpeed = project.style.silenceSpeed ?? 2.5;
@@ -109,13 +115,48 @@ export default function TranscriptEditor({
     [project.cuts],
   );
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const searchMatchCount = useMemo(() => {
-    if (!normalizedQuery) return 0;
-    return sortedWords.filter((word) =>
-      word.text.toLowerCase().includes(normalizedQuery),
-    ).length;
-  }, [sortedWords, normalizedQuery]);
+  const matchIds = useMemo(() => matchingWordIds(sortedWords, query), [sortedWords, query]);
+  const matchSet = useMemo(() => new Set(matchIds), [matchIds]);
+  const currentMatchId = matchIndex >= 0 ? (matchIds[matchIndex] ?? null) : null;
+  useScrollMemory(scrollRef, `transcript:${project.projectId}`);
+
+  // A new query starts the stepping over.
+  useEffect(() => setMatchIndex(-1), [query]);
+
+  /** Go to the next or previous match, show it and move the playhead there. */
+  function stepSearch(direction: 1 | -1) {
+    if (matchIds.length === 0) return;
+    const next =
+      matchIndex < 0 && direction === 1
+        ? firstMatchFrom(sortedWords, matchIds, currentTime)
+        : stepMatch(matchIndex, matchIds.length, direction);
+    setMatchIndex(next);
+    const word = sortedWords.find((item) => item.id === matchIds[next]);
+    if (!word) return;
+    onSeek(word.start);
+    scrollRef.current
+      ?.querySelector<HTMLElement>(`[data-word-id="${CSS.escape(word.id)}"]`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  // "/" and Ctrl or Cmd+F open the search from anywhere in the Studio.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (shortcutsDisabled) return;
+      const find = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f";
+      const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (!find && !slash) return;
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target !== null &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (slash && typing) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [shortcutsDisabled]);
 
   const activeWordId = useMemo(() => {
     const active = sortedWords.find(
@@ -151,16 +192,6 @@ export default function TranscriptEditor({
     );
     if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [activeWordId]);
-
-  // Focus the inline search input when opened.
-  useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus();
-  }, [searchOpen]);
-
-  function closeSearch() {
-    setSearchOpen(false);
-    setQuery("");
-  }
 
   useEffect(
     () => () => {
@@ -299,9 +330,8 @@ export default function TranscriptEditor({
 
     const isActive = word.id === activeWordId;
     const isSelected = selectedIds.includes(word.id);
-    const isSearchHit =
-      normalizedQuery.length > 0 &&
-      word.text.toLowerCase().includes(normalizedQuery);
+    const isSearchHit = matchSet.has(word.id);
+    const isCurrentHit = word.id === currentMatchId;
     const kindClass =
       word.kind === "filler"
         ? "text-amber-300/90 decoration-amber-400/60"
@@ -314,17 +344,20 @@ export default function TranscriptEditor({
         key={word.id}
         type="button"
         data-word-id={word.id}
+        data-word-marked={changedWords.has(word.id) ? "" : undefined}
         onClick={(event) => handleWordClick(event, word, i)}
         title={`${word.start.toFixed(2)}s – ${word.end.toFixed(2)}s${
           word.cut ? ` · cut (${word.cutReason ?? "manual"})` : ""
         }`}
         className={[
-          "inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded-md text-left text-[13.5px] leading-6 cursor-pointer align-baseline",
+          "inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded-md text-left text-[13.5px] leading-6 cursor-pointer align-baseline pointer-coarse:mb-1.5 pointer-coarse:px-2 pointer-coarse:py-1.5",
           isActive
             ? "bg-zinc-100 text-zinc-950 font-semibold"
-            : isSearchHit
-              ? "bg-amber-400/20 text-amber-100"
-              : kindClass,
+            : isCurrentHit
+              ? "bg-amber-400/45 text-amber-50 ring-1 ring-amber-300/80"
+              : isSearchHit
+                ? "bg-amber-400/20 text-amber-100"
+                : kindClass,
           word.cut && !isActive ? "line-through opacity-40" : "",
           isSelected && !isActive
             ? "ring-1 ring-zinc-400/70 bg-zinc-800/80 text-zinc-100"
@@ -348,9 +381,9 @@ export default function TranscriptEditor({
   const isEmpty = sortedWords.length === 0;
 
   return (
-    <aside className="flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-zinc-800/80 bg-zinc-950">
+    <aside className="studio-transcript flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-zinc-800/80 bg-zinc-950">
       <div className="shrink-0 px-3.5 pt-3 pb-2.5 border-b border-zinc-800/70 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="relative flex min-h-7 items-center justify-between gap-2 pointer-coarse:min-h-10">
           <div className="flex items-baseline gap-2 min-w-0">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
               Transcript
@@ -364,15 +397,16 @@ export default function TranscriptEditor({
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {enabledCutCount > 0 && (
-              <button
-                type="button"
-                onClick={restoreAllCuts}
-                title="Restore all cuts"
-                className="studio-btn flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-medium text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200 transition-colors"
+              <HoldToConfirm
+                label="Restore all cuts"
+                onConfirm={restoreAllCuts}
+                armedLabel="Again to restore"
+                className="studio-btn flex items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-medium text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200 transition-colors data-[armed]:text-rose-300"
               >
                 <RotateCcw className="h-3 w-3" />
                 Restore all
-              </button>
+                <PopBadge value={enabledCutCount} className="tabular-nums opacity-70" />
+              </HoldToConfirm>
             )}
             <button
               type="button"
@@ -380,36 +414,69 @@ export default function TranscriptEditor({
               disabled={!cleanTranscript}
               aria-label={copied ? "Clean transcript copied" : "Copy clean transcript"}
               title={copied ? "Copied!" : "Copy clean transcript"}
-              className={`studio-btn flex h-6 w-6 items-center justify-center rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`studio-btn flex h-6 w-6 items-center justify-center rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:h-9 pointer-coarse:w-9 ${
                 copied
                   ? "text-emerald-300"
                   : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
               }`}
             >
-              {copied ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
+              <IconSwap
+                shown={copied ? "done" : "copy"}
+                icons={{
+                  copy: <Copy className="h-3.5 w-3.5" />,
+                  done: <Check className="h-3.5 w-3.5" />,
+                }}
+              />
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (searchOpen) closeSearch();
-                else setSearchOpen(true);
-              }}
-              aria-label="Search transcript"
-              aria-pressed={searchOpen}
-              title="Search transcript"
-              className={`studio-btn flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
-                searchOpen
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
-              }`}
-            >
-              <Search className="h-3.5 w-3.5" />
-            </button>
+            {/* Keeps the room the closed search icon takes. */}
+            <span aria-hidden="true" className="w-7 pointer-coarse:w-10" />
           </div>
+          <SearchExpand
+            ref={searchRef}
+            value={query}
+            onChange={setQuery}
+            label="Search transcript"
+            title="Search transcript (/)"
+            placeholder="Search words"
+            className="absolute right-0 top-1/2 -translate-y-1/2 bg-zinc-950"
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              stepSearch(event.shiftKey ? -1 : 1);
+            }}
+            trailing={
+              <span className="flex shrink-0 items-center gap-0.5">
+                <span
+                  aria-live="polite"
+                  className="px-1 text-[10px] tabular-nums text-zinc-500"
+                >
+                  {matchCountLabel(query, matchIndex, matchIds.length)}
+                </span>
+                {matchIds.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Previous match"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => stepSearch(-1)}
+                      className="studio-btn flex h-6 w-5 items-center justify-center rounded text-zinc-400 hover:text-zinc-100 pointer-coarse:h-9 pointer-coarse:w-7"
+                    >
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next match"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => stepSearch(1)}
+                      className="studio-btn flex h-6 w-5 items-center justify-center rounded text-zinc-400 hover:text-zinc-100 pointer-coarse:h-9 pointer-coarse:w-7"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </span>
+            }
+          />
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -455,46 +522,11 @@ export default function TranscriptEditor({
                   }`}
                 />
                 {chip.label}
-                <span className="tabular-nums opacity-60">{count}</span>
+                <PopBadge value={count} className="tabular-nums opacity-60" />
               </button>
             );
           })}
         </div>
-
-        {searchOpen && (
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5">
-            <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (query) setQuery("");
-                  else closeSearch();
-                }
-              }}
-              placeholder="Search words…"
-              className="min-w-0 flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-600 outline-none"
-            />
-            <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
-              {normalizedQuery
-                ? `${searchMatchCount} ${searchMatchCount === 1 ? "match" : "matches"}`
-                : "0"}
-            </span>
-            <button
-              type="button"
-              onClick={closeSearch}
-              aria-label="Clear search"
-              className="studio-btn flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        )}
 
         {selectedWords.length > 0 && (
           <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5">

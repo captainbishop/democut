@@ -52,6 +52,8 @@ import TimelineCardLane from "./TimelineCardLane";
 import TimelineCutPopover from "./TimelineCutPopover";
 import TimelineEdgeHandle from "./TimelineEdgeHandle";
 import TimelineFloat from "./TimelineFloat";
+import TimelineMarks from "./TimelineMarks";
+import { tiltRelease, tiltTrack } from "./motion/hooks";
 import TimelineRangeBar from "./TimelineRangeBar";
 import TimelineRuler from "./TimelineRuler";
 import TimelineScrollbar from "./TimelineScrollbar";
@@ -658,6 +660,7 @@ export default function TimelineBar({
     }
     const t = round3(snap(timeFromPointer(event), drag.snapPoints, event.altKey));
     drag.time = t;
+    tiltTrack(event.currentTarget, event.clientX);
     setDragReadout({ time: t, text: `${chapter.title} · ${formatPrecise(t)}` });
     onPreviewEdit((edl) => retimeChapter(edl, chapter.id, t, false));
   }
@@ -670,6 +673,7 @@ export default function TimelineBar({
     if (!drag || drag.id !== chapter.id) return;
     event.stopPropagation();
     chapterDragRef.current = null;
+    tiltRelease(event.currentTarget);
     endDragFeedback();
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -820,6 +824,7 @@ export default function TimelineBar({
     }
     drag.lastStart = round3(start);
     drag.lastEnd = round3(end);
+    tiltTrack(event.currentTarget, event.clientX);
     onPreviewZoom(kf.id, drag.lastStart, drag.lastEnd);
   }
 
@@ -831,6 +836,7 @@ export default function TimelineBar({
     if (!drag || drag.id !== kf.id) return;
     event.stopPropagation();
     zoomDragRef.current = null;
+    tiltRelease(event.currentTarget);
     setZoomDragView(null);
     setSnapGuide(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -902,10 +908,10 @@ export default function TimelineBar({
   const inView = (span: TimeRange) =>
     viewportX(span.end) >= 0 && viewportX(span.start) <= viewportWidth;
   const toolButtonClass =
-    "studio-btn flex h-6 w-6 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 transition-colors";
+    "studio-btn flex h-6 w-6 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 transition-colors pointer-coarse:h-9 pointer-coarse:w-9";
 
   return (
-    <footer className="shrink-0 border-t border-zinc-800/80 bg-zinc-950/95 px-4 pt-2 pb-1">
+    <footer className="studio-timeline shrink-0 border-t border-zinc-800/80 bg-zinc-950/95 px-4 pt-2 pb-1 max-lg:px-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 mb-1.5 text-[10px] text-zinc-500">
         <span className="flex items-center gap-1.5">
           <Clock className="h-3 w-3" />
@@ -922,7 +928,7 @@ export default function TimelineBar({
             aria-pressed={selectMode}
             aria-label="Select range"
             title="Select a range by dragging on the timeline (or hold Shift and drag)"
-            className={`studio-btn flex h-6 items-center gap-1 rounded-md border px-1.5 text-[10px] font-medium transition-colors ${
+            className={`studio-btn flex h-6 items-center gap-1 rounded-md border px-1.5 text-[10px] font-medium transition-colors pointer-coarse:h-9 pointer-coarse:px-2.5 ${
               selectMode
                 ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
                 : "border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
@@ -967,7 +973,7 @@ export default function TimelineBar({
             type="button"
             onClick={onAddZoomAtPlayhead}
             title="Add zoom keyframe at playhead (Z)"
-            className="studio-btn flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1 text-[10px] font-medium text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 transition-colors"
+            className="studio-btn flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1 text-[10px] font-medium text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 transition-colors pointer-coarse:h-9 pointer-coarse:px-2.5"
           >
             <Plus className="h-3 w-3" />
             Zoom
@@ -978,7 +984,7 @@ export default function TimelineBar({
       <div className="relative">
         {/* Readouts and action bars sit outside the scrolling area so its
             edges cannot clip them. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[98px]">
+        <div className="tl-overlay pointer-events-none absolute inset-x-0 top-0 z-30 h-[98px]">
           {readout && (
             <TimelineFloat
               x={viewportX(readout.time)}
@@ -1051,9 +1057,9 @@ export default function TimelineBar({
           aria-label="Timeline"
           tabIndex={-1}
           onScroll={handleScroll}
-          className={`${
+          className={`tl-viewport ${
             (project.cards ?? []).length > 0
-              ? "h-[126px] pointer-coarse:h-[138px]"
+              ? "tl-viewport--cards h-[126px]"
               : "h-[98px]"
           } overflow-x-auto overflow-y-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
         >
@@ -1067,7 +1073,7 @@ export default function TimelineBar({
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               onPointerLeave={() => setHoverTime(null)}
-              className={`relative h-20 w-full rounded-xl border border-zinc-800/80 bg-zinc-900/60 overflow-hidden select-none touch-none ${
+              className={`tl-track relative h-20 w-full rounded-xl border border-zinc-800/80 bg-zinc-900/60 overflow-hidden select-none touch-none ${
                 selectMode ? "cursor-crosshair" : "cursor-ew-resize"
               }`}
             >
@@ -1206,7 +1212,7 @@ export default function TimelineBar({
                     onPointerUp={(event) => handleZoomPointerUp(event, kf)}
                     onPointerCancel={(event) => handleZoomPointerUp(event, kf)}
                     onKeyDown={(event) => handleZoomKeyDown(event, kf)}
-                    className={`group absolute top-1.5 z-10 h-4 rounded-full border px-2.5 text-[9px] font-semibold leading-none text-white shadow transition touch-none cursor-grab active:cursor-grabbing ${
+                    className={`group absolute top-1.5 z-10 h-4 rounded-full border px-2.5 text-[9px] font-semibold leading-none text-white shadow transition touch-none cursor-grab active:cursor-grabbing pointer-coarse:top-6 pointer-coarse:h-7 ${
                       isManual
                         ? "bg-cyan-500/70 border-cyan-300/50"
                         : "bg-zinc-500/90 border-zinc-400/50"
@@ -1221,7 +1227,7 @@ export default function TimelineBar({
                     {/* Left edge handle */}
                     <div
                       data-zoom-handle="start"
-                      className={`absolute left-0 top-0 bottom-0 w-2 flex items-center justify-center rounded-l-full cursor-ew-resize ${
+                      className={`absolute left-0 top-0 bottom-0 w-2 flex items-center justify-center rounded-l-full cursor-ew-resize pointer-coarse:w-4 ${
                         dragMode === "start" ? "bg-white/25" : ""
                       }`}
                     >
@@ -1236,7 +1242,7 @@ export default function TimelineBar({
                     {/* Right edge handle */}
                     <div
                       data-zoom-handle="end"
-                      className={`absolute right-0 top-0 bottom-0 w-2 flex items-center justify-center rounded-r-full cursor-ew-resize ${
+                      className={`absolute right-0 top-0 bottom-0 w-2 flex items-center justify-center rounded-r-full cursor-ew-resize pointer-coarse:w-4 ${
                         dragMode === "end" ? "bg-white/25" : ""
                       }`}
                     >
@@ -1295,7 +1301,8 @@ export default function TimelineBar({
                     }}
                     onKeyDown={(event) => handleChapterKeyDown(event, ch)}
                     aria-label={`Chapter ${number}: ${ch.title}, ${formatPrecise(ch.time)}`}
-                    className="group absolute top-0 z-[12] flex h-5 w-4 -translate-x-1/2 cursor-grab touch-none items-start justify-center rounded-sm outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-50"
+                    // The marker is small. Its hit area reaches further on every side.
+                    className="group absolute top-0 z-[12] flex h-5 w-4 -translate-x-1/2 cursor-grab touch-none items-start justify-center rounded-sm outline-none after:absolute after:-inset-x-1.5 after:-bottom-1 after:top-0 after:content-[''] active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-50 pointer-coarse:after:-inset-x-3.5 pointer-coarse:after:-bottom-4"
                     style={{ left: `${pct}%` }}
                   >
                     <span
@@ -1315,6 +1322,14 @@ export default function TimelineBar({
                   </button>
                 );
               })}
+
+              <TimelineMarks
+                project={project}
+                duration={duration}
+                selectedZoomId={selectedZoomId}
+                selectedCutId={selectedCut?.id ?? null}
+                selectedChapterId={selectedChapterId}
+              />
 
               <TimelineClickTicks
                 track={project.pointer}

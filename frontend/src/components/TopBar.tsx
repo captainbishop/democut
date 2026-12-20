@@ -1,12 +1,17 @@
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
   Clapperboard,
   Download,
+  Ellipsis,
+  Keyboard,
   Loader2,
   LogOut,
   Mic,
+  Moon,
   Redo2,
+  Sun,
   Undo2,
   User as UserIcon,
 } from "lucide-react";
@@ -14,7 +19,13 @@ import type { AuthUser, ProjectEDL } from "../types/edl";
 import { formatClock } from "../lib/format";
 import { generationDetails, generationLabel } from "../lib/generation";
 import type { Theme } from "../lib/theme";
-import ThemeToggle from "./ThemeToggle";
+import ThemeToggle, { toggleThemeFrom } from "./ThemeToggle";
+import OriginPop from "./motion/OriginPop";
+import PopBadge from "./motion/PopBadge";
+import useMagnetic from "./motion/useMagnetic";
+
+const MENU_ITEM =
+  "studio-btn flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-[14px] text-foreground outline-none hover:bg-secondary focus-visible:bg-secondary";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
@@ -97,17 +108,42 @@ export default function TopBar({
   const receiptDetails = generation
     ? generationDetails(generation, rawDuration)
     : [];
+  const exportRef = useRef<HTMLButtonElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useMagnetic(exportRef);
+
+  // The phone menu closes on Escape and hands focus back to its button.
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>("button")?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [menuOpen]);
+
+  function pick(action: () => void) {
+    setMenuOpen(false);
+    action();
+  }
 
   return (
-    <header className="h-12 shrink-0 min-w-0 border-b border-border/80 bg-background/95 px-3.5 flex items-center gap-3 backdrop-blur-sm">
+    <header className="relative z-[32] h-12 shrink-0 min-w-0 border-b border-border/80 bg-background/95 px-3.5 flex items-center gap-3 backdrop-blur-sm max-lg:gap-2 max-lg:px-2 max-lg:pt-[env(safe-area-inset-top)] max-lg:h-[calc(3rem+env(safe-area-inset-top))]">
       <button
         type="button"
         onClick={onHome}
         title="Back to home"
-        className="studio-btn flex shrink-0 items-center gap-2 rounded-lg px-1.5 py-1 text-sm font-semibold tracking-tight text-foreground hover:bg-secondary"
+        aria-label="Back to home"
+        className="studio-btn flex shrink-0 items-center gap-2 rounded-lg px-1.5 py-1 text-sm font-semibold tracking-tight text-foreground hover:bg-secondary max-lg:h-10 max-lg:min-w-10 max-lg:justify-center"
       >
         <DemoMark />
-        <span>DemoCut</span>
+        <span className="max-sm:sr-only">DemoCut</span>
         <span className="hidden sm:inline rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           Studio
         </span>
@@ -159,13 +195,14 @@ export default function TopBar({
           className="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-800/80 bg-zinc-900/40 px-2.5 py-1 text-[11px] font-medium tabular-nums text-zinc-400"
           title={`Target duration ${formatClock(target)}`}
         >
-          <span className="text-zinc-300">{formatClock(rawDuration)}</span>
-          <span className="text-zinc-600">→</span>
+          <span className="text-zinc-300 max-sm:hidden">{formatClock(rawDuration)}</span>
+          <span className="text-zinc-600 max-sm:hidden">→</span>
           <span className="text-zinc-300">{formatClock(editedDuration)}</span>
           <span className="text-zinc-600">·</span>
-          <span className={onTarget ? "text-emerald-400" : "text-amber-400"}>
-            {deltaLabel}
-          </span>
+          <PopBadge
+            value={deltaLabel}
+            className={onTarget ? "text-emerald-400" : "text-amber-400"}
+          />
         </div>
 
         <div className="hidden lg:flex items-center gap-1.5 text-[11px] text-zinc-500 min-w-[68px] justify-end">
@@ -195,7 +232,7 @@ export default function TopBar({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5">
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-0.5 max-lg:hidden">
           <button
             type="button"
             onClick={onUndo}
@@ -218,14 +255,16 @@ export default function TopBar({
           </button>
         </div>
 
-        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        <span className="flex max-lg:hidden">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </span>
 
         <button
           type="button"
           onClick={onShowShortcuts}
           title="Keyboard shortcuts (?)"
           aria-label="Keyboard shortcuts"
-          className="studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800/80 bg-zinc-900/40 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
+          className="studio-btn flex h-8 w-8 shrink-0 max-lg:hidden items-center justify-center rounded-lg border border-zinc-800/80 bg-zinc-900/40 text-xs font-medium text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
         >
           ?
         </button>
@@ -234,7 +273,7 @@ export default function TopBar({
           type="button"
           onClick={onOpenVoiceover}
           title="Voiceover Studio (V)"
-          className="studio-btn flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground/85 hover:bg-secondary hover:text-foreground"
+          className="studio-btn flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground/85 hover:bg-secondary hover:text-foreground max-lg:hidden"
         >
           <Mic className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="hidden md:inline">Voiceover</span>
@@ -263,14 +302,88 @@ export default function TopBar({
           </button>
         )}
 
+        {/* On a phone the secondary actions fold into one menu. */}
+        <div className="relative shrink-0 lg:hidden">
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-label="More actions"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+            className="studio-btn flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+          >
+            <Ellipsis className="h-5 w-5" />
+          </button>
+          {menuOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+              <OriginPop
+                ref={menuRef}
+                anchor={menuButtonRef}
+                role="menu"
+                aria-label="More actions"
+                className="studio-card absolute right-0 top-[calc(100%+6px)] z-20 w-60 rounded-xl p-1.5"
+              >
+                <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => pick(onOpenVoiceover)}>
+                  <Mic className="h-4 w-4 text-muted-foreground" />
+                  Voiceover
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={MENU_ITEM}
+                  onClick={(event) => {
+                    toggleThemeFrom(event.currentTarget, onToggleTheme);
+                    setMenuOpen(false);
+                  }}
+                >
+                  {theme === "dark" ? (
+                    <Sun className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <Moon className="h-4 w-4 text-muted-foreground" />
+                  )}
+                  {theme === "dark" ? "Light mode" : "Dark mode"}
+                </button>
+                <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => pick(onShowShortcuts)}>
+                  <Keyboard className="h-4 w-4 text-muted-foreground" />
+                  Shortcuts
+                </button>
+                <div className="my-1 border-t border-border/80" />
+                {user ? (
+                  <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => pick(onLogout)}>
+                    <LogOut className="h-4 w-4 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">Sign out {user.name}</span>
+                  </button>
+                ) : (
+                  <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => pick(onOpenAuth)}>
+                    <UserIcon className="h-4 w-4 text-muted-foreground" />
+                    Sign in
+                  </button>
+                )}
+                <p className="px-3 pb-1.5 pt-1 text-[12px] text-muted-foreground">
+                  {saveState === "saved"
+                    ? "All changes saved"
+                    : saveState === "error"
+                      ? "Saving failed. Check your connection."
+                      : "Saving…"}
+                </p>
+              </OriginPop>
+            </>
+          )}
+        </div>
+
         <button
+          ref={exportRef}
           type="button"
           onClick={onExport}
           title="Export (E)"
-          className="studio-btn studio-primary-btn flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+          className="magnetic studio-btn studio-primary-btn flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold max-lg:h-10 max-lg:px-3.5 max-lg:text-[13px]"
         >
-          <Download className="h-3.5 w-3.5" />
-          Export
+          <span className="magnetic-label inline-flex items-center gap-1.5">
+            <Download className="h-3.5 w-3.5" />
+            Export
+          </span>
         </button>
       </div>
     </header>

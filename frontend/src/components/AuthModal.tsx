@@ -1,8 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AlertCircle, Lock, Mail, User, X } from "lucide-react";
 import { loginUser, registerUser, type AuthUser } from "../api/client";
 import { errorText } from "../lib/errors";
 import ErrorText from "./ErrorText";
+import { FloatingField } from "./motion/FloatingField";
+import { Glide } from "./motion/Glide";
+import PillTabs from "./motion/PillTabs";
+import ProgressButton from "./motion/ProgressButton";
+import { shakeElement } from "./motion/shake";
 
 interface AuthModalProps {
   open: boolean;
@@ -25,6 +30,7 @@ export default function AuthModal({
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -68,12 +74,13 @@ export default function AuthModal({
         errorText(err, "We couldn't sign you in.\nCheck your email and password and try again."),
       );
       setSubmitting(false);
+      shakeElement(cardRef.current);
     }
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
       onMouseDown={(event) => {
         if (!required && !submitting && event.target === event.currentTarget) {
           onClose();
@@ -81,12 +88,13 @@ export default function AuthModal({
       }}
     >
       <div
+        ref={cardRef}
         role="dialog"
         aria-modal="true"
         aria-label={mode === "login" ? "Sign in to DemoCut" : "Create DemoCut account"}
-        className="studio-card w-full max-w-md overflow-hidden rounded-2xl"
+        className="modal-sheet studio-card flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-2xl"
       >
-        <div className="flex items-center justify-between border-b border-border/80 px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/80 px-5 py-4">
           <div>
             <h2 className="text-sm font-semibold tracking-tight text-foreground">
               {mode === "login" ? "Sign in to DemoCut" : "Create your workspace"}
@@ -101,124 +109,109 @@ export default function AuthModal({
               onClick={onClose}
               disabled={submitting}
               aria-label="Close"
-              className="studio-btn flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40"
+              className="studio-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40 max-sm:h-11 max-sm:w-11"
             >
               <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
-        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4 p-5">
-          <div
-            role="group"
-            aria-label="Account mode"
-            className="flex items-center gap-0.5 rounded-xl border border-border bg-secondary/60 p-0.5"
-          >
-            {(
-              [
+        <form
+          onSubmit={(event) => void handleSubmit(event)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="scrollbar-thin min-h-0 flex-1 space-y-3.5 overflow-y-auto p-5">
+            <PillTabs
+              tone="solid"
+              label="Account mode"
+              stretch
+              disabled={submitting}
+              options={[
                 { value: "login", label: "Sign In" },
                 { value: "register", label: "Create Account" },
-              ] as const
-            ).map(({ value, label }) => {
-              const active = mode === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  disabled={submitting}
-                  aria-pressed={active}
-                  onClick={() => {
-                    setMode(value);
-                    setError(null);
-                  }}
-                  className={`studio-btn flex-1 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                    active
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+              ]}
+              value={mode}
+              onChange={(value) => {
+                setMode(value);
+                setError(null);
+              }}
+              optionClassName="rounded-lg px-3 py-1.5 text-xs font-medium max-sm:min-h-10 max-sm:text-[14px]"
+            />
 
-          {mode === "register" && (
-            <div className="space-y-1.5">
-              <label className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                Name
-              </label>
-              <div className="flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 focus-within:border-primary/70">
-                <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <input
+            <Glide open={mode === "register"}>
+              <div className="pb-0.5">
+                <FloatingField
                   type="text"
+                  label="Name"
+                  autoComplete="name"
                   value={name}
                   disabled={submitting}
                   maxLength={80}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="Your name"
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/60 outline-none"
+                  icon={<User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
                 />
               </div>
-            </div>
-          )}
+            </Glide>
 
-          <div className="space-y-1.5">
-            <label className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-              Email
-            </label>
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 focus-within:border-primary/70">
-              <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                disabled={submitting}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@company.com"
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/60 outline-none"
-              />
-            </div>
-          </div>
+            <FloatingField
+              type="email"
+              required
+              label="Email"
+              hint="you@company.com"
+              autoComplete="email"
+              value={email}
+              disabled={submitting}
+              invalid={error !== null}
+              describedBy={error ? "auth-error" : undefined}
+              onChange={(event) => setEmail(event.target.value)}
+              icon={<Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+            />
 
-          <div className="space-y-1.5">
-            <label className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-              Password
-            </label>
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-background/80 px-3 py-2 focus-within:border-primary/70">
-              <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <input
-                type="password"
-                required
-                minLength={mode === "register" ? 8 : 1}
-                autoComplete={mode === "register" ? "new-password" : "current-password"}
-                value={password}
-                disabled={submitting}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={
-                  mode === "register" ? "At least 8 characters" : "Enter password"
-                }
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground/60 outline-none"
-              />
+            <FloatingField
+              type="password"
+              required
+              label={mode === "register" ? "Password, at least 8 characters" : "Password"}
+              minLength={mode === "register" ? 8 : 1}
+              autoComplete={mode === "register" ? "new-password" : "current-password"}
+              value={password}
+              disabled={submitting}
+              invalid={error !== null}
+              describedBy={error ? "auth-error" : undefined}
+              onChange={(event) => setPassword(event.target.value)}
+              icon={<Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+            />
+
+            <div id="auth-error" role="alert">
+              {error && (
+                <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2.5 text-xs text-rose-200">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  <ErrorText text={error} />
+                </div>
+              )}
             </div>
           </div>
 
-          {error && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2.5 text-xs text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <ErrorText text={error} />
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting || !email.trim() || !password}
-            className="studio-btn studio-primary-btn flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {mode === "login" ? "Sign In" : "Create Account"}
-          </button>
+          <div className="modal-footer flex shrink-0 items-center justify-end gap-2 border-t border-border/80 px-5 py-3">
+            {!required && (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={submitting}
+                className="studio-btn rounded-xl border border-border bg-secondary/70 px-4 py-2 text-[13px] font-medium text-foreground hover:bg-secondary disabled:opacity-50 max-sm:min-h-12"
+              >
+                Cancel
+              </button>
+            )}
+            <ProgressButton
+              type="submit"
+              busy={submitting}
+              busyLabel={mode === "login" ? "Signing in" : "Creating account"}
+              progressLabel="Signing in"
+              label={mode === "login" ? "Sign In" : "Create Account"}
+              disabled={!email.trim() || !password}
+              className="studio-btn studio-primary-btn min-w-32 rounded-xl px-4 py-2 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-12 max-sm:flex-1 max-sm:text-[15px]"
+            />
+          </div>
         </form>
       </div>
     </div>

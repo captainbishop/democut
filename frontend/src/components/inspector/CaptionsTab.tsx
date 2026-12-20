@@ -1,6 +1,7 @@
 import type { CaptionStyle } from "../../types/edl";
 import CaptionPresetPicker from "../CaptionPresetPicker";
 import CaptionStyleControls from "../CaptionStyleControls";
+import { Disclosure } from "../motion/Glide";
 import ToggleSwitch from "../ToggleSwitch";
 import { Panel, Segmented } from "./controls";
 import { patchCaptions, type InspectorTabProps } from "./types";
@@ -19,6 +20,7 @@ export default function CaptionsTab({ project, onUpdate }: InspectorTabProps) {
   return (
     <section className="space-y-4">
       <Panel
+        mark="captions.enabled"
         title="Captions"
         action={
           <ToggleSwitch
@@ -28,14 +30,14 @@ export default function CaptionsTab({ project, onUpdate }: InspectorTabProps) {
           />
         }
       >
-        <div className={`transition-opacity ${faded}`}>
+        <div data-diff="captions.preset" className={`transition-opacity ${faded}`}>
           <CaptionPresetPicker
             value={captions.preset ?? "pill"}
             disabled={!captions.enabled}
             onChange={(preset) => update({ preset })}
           />
         </div>
-        <div className={`transition-opacity ${faded}`}>
+        <div data-diff="captions.position" className={`transition-opacity ${faded}`}>
           <Segmented
             label="Caption position"
             options={POSITIONS}
@@ -44,12 +46,24 @@ export default function CaptionsTab({ project, onUpdate }: InspectorTabProps) {
             onChange={(position) => update({ position })}
           />
         </div>
-        <CaptionStyleControls
-          captions={captions}
-          accent={project.style.accentColor}
-          disabled={!captions.enabled}
-          onChange={update}
-        />
+        {/* Font, size and colors fold away until they are wanted. */}
+        <div data-diff="captions.style">
+          <Disclosure
+            label="Fine-tune"
+            summary="Font, size, colors"
+            storageKey="caption-fine-tune"
+            buttonClassName="text-[11px] font-medium text-zinc-300"
+          >
+            <div className="pt-2">
+              <CaptionStyleControls
+                captions={captions}
+                accent={project.style.accentColor}
+                disabled={!captions.enabled}
+                onChange={update}
+              />
+            </div>
+          </Disclosure>
+        </div>
       </Panel>
     </section>
   );

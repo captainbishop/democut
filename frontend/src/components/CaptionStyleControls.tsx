@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import {
   CAPTION_LOOK_DEFAULTS,
   type CaptionFont,
@@ -13,6 +13,10 @@ import {
   captionPreset,
 } from "../engine/captionStyles";
 import { captionFontStack, useCaptionFontFaces } from "../engine/captionFonts";
+import { Glide } from "./motion/Glide";
+import HoldToConfirm from "./motion/HoldToConfirm";
+import IconSwap from "./motion/IconSwap";
+import { PillGlide } from "./motion/PillTabs";
 import ToggleSwitch from "./ToggleSwitch";
 
 interface CaptionStyleControlsProps {
@@ -105,9 +109,9 @@ function ColorRow({
           aria-label={`${label}: use the style's own`}
           title="Use the color this style comes with"
           onClick={onDefault}
-          className={`${TEXT_BUTTON} ${pressed(isDefault)}`}
+          className={`${TEXT_BUTTON} sweep-host ${pressed(isDefault)}`}
         >
-          Default
+          <span className="link-sweep">Default</span>
         </button>
       </div>
       <div
@@ -235,21 +239,23 @@ export default function CaptionStyleControls({
             >
               {chosenFont?.label ?? "Default"}
             </span>
-            <ChevronDown
-              aria-hidden="true"
-              className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform ${
-                fontsOpen ? "rotate-180" : ""
-              }`}
+            <IconSwap
+              shown={fontsOpen ? "up" : "down"}
+              icons={{
+                down: <ChevronDown className="h-3.5 w-3.5" />,
+                up: <ChevronUp className="h-3.5 w-3.5" />,
+              }}
+              className="shrink-0 text-zinc-500"
             />
           </span>
         </button>
-        {fontsOpen && (
+        <Glide open={fontsOpen} id={fontListId}>
           <div
-            id={fontListId}
             role="group"
             aria-label="Caption font"
-            className="mt-1 grid gap-0.5 rounded-lg bg-zinc-950/60 p-0.5"
+            className="relative isolate mt-1 grid gap-0.5 rounded-lg bg-zinc-950/60 p-0.5"
           >
+            <PillGlide className="-z-10 rounded-md bg-zinc-800" />
             {fontOptions.map((option) => {
               const selected = (captions.font ?? "default") === option.id;
               return (
@@ -261,9 +267,9 @@ export default function CaptionStyleControls({
                   aria-label={`${option.label} font`}
                   title={option.hint}
                   onClick={() => onChange({ font: option.id })}
-                  className={`studio-btn flex h-8 items-center justify-between gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-zinc-300 disabled:cursor-not-allowed pointer-coarse:h-10 ${pressed(
-                    selected,
-                  )}`}
+                  className={`studio-btn flex h-8 items-center justify-between gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-zinc-300 disabled:cursor-not-allowed pointer-coarse:h-10 ${
+                    selected ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-200"
+                  }`}
                 >
                   <span
                     className="truncate text-[13px] leading-none"
@@ -281,7 +287,7 @@ export default function CaptionStyleControls({
               );
             })}
           </div>
-        )}
+        </Glide>
       </div>
 
       <div className="space-y-1">
@@ -290,7 +296,8 @@ export default function CaptionStyleControls({
             Text size
             <span className="ml-1.5 tabular-nums text-zinc-400">{percent}%</span>
           </span>
-          <div className="flex gap-0.5 rounded-lg bg-zinc-950/60 p-0.5">
+          <div className="relative isolate flex gap-0.5 rounded-lg bg-zinc-950/60 p-0.5">
+            <PillGlide className="-z-10 rounded-md bg-zinc-800" />
             {SIZES.map((item) => {
               const active = size === item.value && scale === 1;
               return (
@@ -301,7 +308,9 @@ export default function CaptionStyleControls({
                   aria-pressed={active}
                   aria-label={`${item.value} captions`}
                   onClick={() => onChange({ size: item.value, scale: 1 })}
-                  className={`${TEXT_BUTTON} w-7 text-[10.5px] pointer-coarse:w-10 ${pressed(active)}`}
+                  className={`${TEXT_BUTTON} w-7 text-[10.5px] pointer-coarse:w-10 ${
+                    active ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-200"
+                  }`}
                 >
                   {item.label}
                 </button>
@@ -403,15 +412,16 @@ export default function CaptionStyleControls({
         />
       </div>
 
-      <button
-        type="button"
+      <HoldToConfirm
+        label="Reset caption style"
+        armedLabel="Press again to reset"
         disabled={disabled || !isCustom}
-        title="Put font, size, colors and capitals back. The style, position and on/off stay."
-        onClick={() => onChange({ ...CAPTION_LOOK_DEFAULTS })}
-        className="studio-btn h-7 w-full rounded-lg border border-zinc-800/80 text-[10.5px] font-medium text-zinc-400 outline-none hover:border-zinc-700 hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-zinc-800/80 disabled:hover:text-zinc-400 pointer-coarse:h-10"
+        title="Hold to put font, size, colors and capitals back. The style, position and on/off stay."
+        onConfirm={() => onChange({ ...CAPTION_LOOK_DEFAULTS })}
+        className="studio-btn h-7 w-full rounded-lg border border-zinc-800/80 text-[10.5px] font-medium text-zinc-400 outline-none hover:border-zinc-700 hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-zinc-800/80 disabled:hover:text-zinc-400 data-[armed]:border-rose-400/50 data-[armed]:text-rose-200 pointer-coarse:h-10"
       >
         Reset caption style
-      </button>
+      </HoldToConfirm>
     </div>
   );
 }

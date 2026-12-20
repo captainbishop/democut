@@ -29,7 +29,7 @@ export default function TimelineRangeBar({
       viewportWidth={viewportWidth}
       role="toolbar"
       label="Selected range"
-      className="pointer-events-auto bottom-1.5 flex items-center gap-0.5 rounded-lg border border-zinc-700 bg-zinc-950 py-0.5 pl-2 pr-0.5 text-[10.5px] tabular-nums text-zinc-300 shadow-lg"
+      className="origin-pop pointer-events-auto bottom-1.5 flex [--origin:50%_100%] items-center gap-0.5 rounded-lg border border-zinc-700 bg-zinc-950 py-0.5 pl-2 pr-0.5 text-[10.5px] tabular-nums text-zinc-300 shadow-lg"
     >
       <span className="mr-1 hidden whitespace-nowrap sm:inline">
         {formatPrecise(range.start)} – {formatPrecise(range.end)}

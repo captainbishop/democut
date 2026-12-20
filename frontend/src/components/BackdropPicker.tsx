@@ -12,6 +12,9 @@ import {
 import { removeBackdropImage, uploadBackdropImage } from "../api/client";
 import { errorText } from "../lib/errors";
 import ErrorText from "./ErrorText";
+import HoldToConfirm from "./motion/HoldToConfirm";
+import { PillGlide } from "./motion/PillTabs";
+import { shakeElement } from "./motion/shake";
 
 type Tab = "gradient" | "solid" | "custom";
 type CustomKind = "custom-color" | "custom-gradient" | "custom-image";
@@ -92,6 +95,7 @@ export default function BackdropPicker({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const uploadRowRef = useRef<HTMLDivElement | null>(null);
   const imageUrl = style.backdropImage
     ? backdropImageUrl({ ...style, backdrop: "custom-image" }, projectId)
     : null;
@@ -112,6 +116,7 @@ export default function BackdropPicker({
           "That image couldn't be used.\nTry a PNG, JPG or WebP image under 8MB.",
         ),
       );
+      shakeElement(uploadRowRef.current);
     } finally {
       setUploading(false);
     }
@@ -177,14 +182,15 @@ export default function BackdropPicker({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-diff="backdrop">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-zinc-400">Backdrop</span>
         <div
           role="group"
           aria-label="Backdrop type"
-          className="flex items-center gap-0.5 rounded-md border border-zinc-800/80 bg-zinc-900/40 p-0.5"
+          className="relative isolate flex items-center gap-0.5 rounded-md border border-zinc-800/80 bg-zinc-900/40 p-0.5"
         >
+          <PillGlide className="-z-10 rounded bg-zinc-800" />
           {TABS.map((item) => (
             <button
               key={item.key}
@@ -192,9 +198,7 @@ export default function BackdropPicker({
               aria-pressed={tab === item.key}
               onClick={() => setTab(item.key)}
               className={`studio-btn rounded px-1.5 py-0.5 text-[10px] font-medium pointer-coarse:min-h-10 pointer-coarse:px-3 ${
-                tab === item.key
-                  ? "bg-zinc-800 text-zinc-50"
-                  : "text-zinc-500 hover:text-zinc-200"
+                tab === item.key ? "text-zinc-50" : "text-zinc-500 hover:text-zinc-200"
               }`}
             >
               {item.label}
@@ -209,7 +213,8 @@ export default function BackdropPicker({
         </div>
       ) : (
         <div className="space-y-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/30 p-2.5">
-          <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-zinc-950/60 p-0.5">
+          <div className="relative isolate grid grid-cols-3 gap-0.5 rounded-lg bg-zinc-950/60 p-0.5">
+            <PillGlide className="-z-10 rounded-md bg-zinc-800" />
             {CUSTOM_KINDS.map((kind) => {
               const active = style.backdrop === kind.key;
               const disabled = kind.key === "custom-image" && !style.backdropImage;
@@ -226,9 +231,7 @@ export default function BackdropPicker({
                     onChange(seedCustom(kind.key));
                   }}
                   className={`studio-btn rounded-md py-1 text-[10.5px] font-medium pointer-coarse:min-h-10 ${
-                    active
-                      ? "bg-zinc-800 text-zinc-100"
-                      : "text-zinc-500 hover:text-zinc-200"
+                    active ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-200"
                   }`}
                 >
                   {kind.label}
@@ -325,7 +328,7 @@ export default function BackdropPicker({
               if (file) void handleImage(file);
             }}
           />
-          <div className="flex gap-1.5">
+          <div ref={uploadRowRef} className="flex gap-1.5 rounded-lg">
             <button
               type="button"
               disabled={uploading}
@@ -340,20 +343,21 @@ export default function BackdropPicker({
               {style.backdropImage ? "Replace image" : "Upload image"}
             </button>
             {style.backdropImage && (
-              <button
-                type="button"
-                onClick={() => void handleRemoveImage()}
-                title="Remove image"
-                aria-label="Remove backdrop image"
-                className="studio-btn flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-zinc-800 text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300 pointer-coarse:h-10 pointer-coarse:w-10"
+              <HoldToConfirm
+                label="Remove backdrop image"
+                onConfirm={() => void handleRemoveImage()}
+                className="studio-btn flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-zinc-800 text-zinc-500 hover:bg-rose-500/15 hover:text-rose-300 data-[armed]:border-rose-400/60 data-[armed]:bg-rose-500/15 data-[armed]:text-rose-200 pointer-coarse:h-10 pointer-coarse:w-10"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              </HoldToConfirm>
             )}
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-950/40 px-2.5 py-2 text-[11px] text-rose-200">
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-500/30 bg-rose-950/40 px-2.5 py-2 text-[11px] text-rose-200"
+            >
               <ErrorText text={error} />
             </div>
           )}

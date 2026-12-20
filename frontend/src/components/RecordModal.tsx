@@ -376,7 +376,7 @@ export default function RecordModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}
@@ -391,7 +391,7 @@ export default function RecordModal({
         role="dialog"
         aria-modal="true"
         aria-label="Record Screen"
-        className="studio-card w-full max-w-2xl overflow-hidden rounded-2xl"
+        className="modal-sheet studio-card w-full max-w-2xl overflow-y-auto rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-zinc-800/80 px-5 py-3.5">
           <div className="flex items-center gap-2.5">

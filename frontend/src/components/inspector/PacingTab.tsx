@@ -1,5 +1,6 @@
 import type { VideoStyle } from "../../types/edl";
 import { clamp } from "../../lib/format";
+import { Glide } from "../motion/Glide";
 import { FIELD_LABEL, Segmented, SliderRow } from "./controls";
 import { patchStyle, type InspectorTabProps } from "./types";
 
@@ -27,7 +28,7 @@ export default function PacingTab({
 
   return (
     <section className="space-y-4">
-      <div className="space-y-1.5">
+      <div className="space-y-1.5" data-diff="targetDurationSec">
         <span className={FIELD_LABEL}>Target duration</span>
         <Segmented
           label="Target duration"
@@ -37,7 +38,7 @@ export default function PacingTab({
         />
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-1.5" data-diff="silenceMode">
         <span className={FIELD_LABEL}>Pauses</span>
         <Segmented
           label="Pauses"
@@ -45,31 +46,20 @@ export default function PacingTab({
           value={silenceMode}
           onChange={(mode) => update({ silenceMode: mode })}
         />
-        {silenceMode === "speedup" ? (
-          <div className="grid grid-cols-3 gap-1.5 pt-1">
-            {SILENCE_SPEEDS.map((speed) => {
-              const active = Math.abs(silenceSpeed - speed) < 0.01;
-              return (
-                <button
-                  key={speed}
-                  type="button"
-                  onClick={() => update({ silenceSpeed: speed })}
-                  aria-pressed={active}
-                  className={`studio-btn min-h-8 rounded-lg border text-[11px] font-medium tabular-nums transition-colors pointer-coarse:min-h-10 ${
-                    active
-                      ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
-                      : "border-zinc-800/80 bg-zinc-900/30 text-zinc-500 hover:border-zinc-700 hover:text-zinc-200"
-                  }`}
-                >
-                  {speed}×
-                </button>
-              );
-            })}
+        <Glide open={silenceMode === "speedup"}>
+          <div className="pt-1">
+            <Segmented
+              label="Fast-forward speed"
+              options={SILENCE_SPEEDS.map((speed) => ({ value: speed, label: `${speed}×` }))}
+              value={SILENCE_SPEEDS.find((speed) => Math.abs(silenceSpeed - speed) < 0.01) ?? -1}
+              onChange={(speed) => update({ silenceSpeed: speed })}
+            />
           </div>
-        ) : null}
+        </Glide>
       </div>
 
       <SliderRow
+        mark="silenceThreshold"
         label="Silence threshold"
         value={silenceThreshold}
         readout={`${silenceThreshold.toFixed(1)}s`}

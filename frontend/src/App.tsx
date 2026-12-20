@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, X } from "lucide-react";
 import type {
   ChapterMarker,
@@ -44,9 +44,7 @@ import type { SheetHeight } from "./lib/inspectorSheet";
 import CommandBar from "./components/CommandBar";
 import TimelineBar from "./components/TimelineBar";
 import ExportModal from "./components/ExportModal";
-import RecordModal from "./components/RecordModal";
 import ShortcutsModal from "./components/ShortcutsModal";
-import VoiceoverModal from "./components/VoiceoverModal";
 import AuthModal from "./components/AuthModal";
 import AuthGate from "./components/AuthGate";
 import StudioTooltip from "./components/StudioTooltip";
@@ -55,6 +53,16 @@ import { ApiError, errorText, isSignInError } from "./lib/errors";
 import { hasAppliedEdit } from "./lib/commandReceipt";
 import { formatWalkthroughLength } from "./lib/format";
 import ErrorText from "./components/ErrorText";
+import MobileActionBar from "./components/MobileActionBar";
+import CommandPalette from "./components/motion/CommandPalette";
+import { homeCommands, studioCommands } from "./components/motion/paletteCommands";
+import { applyTheme, themeById } from "./engine/themes";
+import { ANALYZING_SAMPLE, LOADING_SAMPLE, OPENING_PROJECT } from "./lib/pipelineStages";
+import { requestStudio, showEdlDiff } from "./lib/studioBus";
+
+// The two largest dialogs load on their own, after the page is up.
+const RecordModal = lazy(() => import("./components/RecordModal"));
+const VoiceoverModal = lazy(() => import("./components/VoiceoverModal"));
 
 const REPO_JOB_POLL_MS = 1500;
 const REPO_JOB_MAX_RETRIES = 5;
@@ -110,6 +118,8 @@ export default function App() {
   const [inspectorSheet, setInspectorSheet] = useState<SheetHeight>("collapsed");
   const sheetOpen = inspectorSheet !== "collapsed";
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // On a phone the space under the preview shows the timeline or the transcript.
+  const [mobileView, setMobileView] = useState<"timeline" | "transcript">("timeline");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const dirtyRef = useRef(false);
@@ -761,11 +771,11 @@ export default function App() {
     dirtyRef.current = false;
     setSaveState("saved");
     try {
-      setPipeline("Loading sample demo…");
+      setPipeline(LOADING_SAMPLE);
       const loaded = await loadSampleProject();
       let edl = loaded;
       if (loaded.status !== "ready") {
-        setPipeline("Analyzing sample recording…");
+        setPipeline(ANALYZING_SAMPLE);
         edl = await analyzeProject(loaded.projectId, { useFireworks });
       }
       if (edl.status === "error") {
@@ -951,6 +961,7 @@ export default function App() {
       if (hasAppliedEdit(response.actions)) {
         markDirty();
         commitEdl(response.edl);
+        showEdlDiff(proj, response.edl);
       }
       return response;
     },
@@ -963,7 +974,7 @@ export default function App() {
       dirtyRef.current = false;
       setSaveState("saved");
       try {
-        setPipeline("Opening project…");
+        setPipeline(OPENING_PROJECT);
         const edl = await openProject(projectId);
         if (edl.status === "error") {
           throw new Error(edl.errorMessage || "Project failed to open");
@@ -1104,6 +1115,66 @@ export default function App() {
   const anyModalOpen =
     exportOpen || shortcutsOpen || voiceoverOpen || authModalOpen || gateReason !== null;
 
+  const paletteCommands = useMemo(
+    () =>
+      project
+        ? studioCommands({
+            isPlaying,
+            canUndo,
+            canRedo,
+            captionsOn: project.style.captions.enabled,
+            appTheme: theme,
+            currentThemeId: project.style.theme,
+            aspectRatio: project.style.aspectRatio,
+            onTogglePlay: togglePlay,
+            onUndo: handleUndo,
+            onRedo: handleRedo,
+            onExport: handleExport,
+            onToggleCaptions: handleToggleCaptions,
+            onShowTab: (tab) => requestStudio("inspector-tab", { tab }),
+            onApplyTheme: (id) => {
+              const picked = themeById(id);
+              if (picked) {
+                updateProject((edl) => ({ ...edl, style: applyTheme(edl.style, picked) }));
+              }
+            },
+            onSetAspectRatio: (aspectRatio) =>
+              updateProject((edl) => ({ ...edl, style: { ...edl.style, aspectRatio } })),
+            onAddChapter: handleAddChapterAtPlayhead,
+            onAddZoom: handleAddZoomAtPlayhead,
+            onVoiceover: () => setVoiceoverOpen(true),
+            onHome: handleNewProject,
+            onToggleAppTheme: toggleTheme,
+            onShowShortcuts: () => setShortcutsOpen(true),
+          })
+        : homeCommands({
+            appTheme: theme,
+            onToggleAppTheme: toggleTheme,
+            hasProjects: true,
+            onOpenProjects: () => requestStudio("open-projects"),
+            onLoadSample: () => requireAccount("open the sample demo", () => void handleLoadSample()),
+          }),
+    [
+      project,
+      isPlaying,
+      canUndo,
+      canRedo,
+      theme,
+      togglePlay,
+      handleUndo,
+      handleRedo,
+      handleExport,
+      handleToggleCaptions,
+      updateProject,
+      handleAddChapterAtPlayhead,
+      handleAddZoomAtPlayhead,
+      handleNewProject,
+      toggleTheme,
+      requireAccount,
+      handleLoadSample,
+    ],
+  );
+
   if (!project) {
     return (
       <div className="h-screen w-screen overflow-hidden bg-background text-foreground">
@@ -1141,11 +1212,13 @@ export default function App() {
           onError={setError}
         />
 
-        <RecordModal
-          open={recordOpen}
-          onClose={() => setRecordOpen(false)}
-          onRecorded={handleRecorded}
-        />
+        <Suspense fallback={null}>
+          <RecordModal
+            open={recordOpen}
+            onClose={() => setRecordOpen(false)}
+            onRecorded={handleRecorded}
+          />
+        </Suspense>
 
         <AuthGate
           open={gateReason !== null}
@@ -1162,6 +1235,11 @@ export default function App() {
           onAuthenticated={handleAuthenticated}
         />
 
+        <CommandPalette
+          commands={paletteCommands}
+          disabled={busy || recordOpen || authModalOpen || gateReason !== null}
+        />
+
         <StudioTooltip />
       </div>
     );
@@ -1169,10 +1247,11 @@ export default function App() {
 
   return (
     <div
-      className={`h-screen w-screen overflow-hidden flex flex-col bg-background text-foreground max-lg:relative max-lg:h-dvh ${
+      data-mobile-view={mobileView}
+      className={`studio-root h-screen w-screen overflow-hidden flex flex-col bg-background text-foreground max-lg:relative max-lg:h-dvh ${
         sheetOpen
-          ? "max-lg:pb-[50dvh]"
-          : "max-lg:pb-[calc(76px+env(safe-area-inset-bottom))]"
+          ? "max-lg:pb-[calc(50dvh+52px)]"
+          : "max-lg:pb-[calc(128px+env(safe-area-inset-bottom))]"
       }`}
     >
       <TopBar
@@ -1215,7 +1294,7 @@ export default function App() {
       )}
 
       <div
-        className={`flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_272px] xl:grid-cols-[310px_minmax(0,1fr)_310px] overflow-y-auto lg:overflow-hidden ${
+        className={`studio-grid flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_272px] xl:grid-cols-[310px_minmax(0,1fr)_310px] overflow-y-auto lg:overflow-hidden ${
           sheetOpen ? "max-lg:[&>section]:min-h-0" : ""
         }`}
       >
@@ -1260,7 +1339,7 @@ export default function App() {
 
       {/* An open sheet covers these, so they leave the layout and keep their size. */}
       <div
-        className={`contents ${
+        className={`studio-lower contents ${
           sheetOpen
             ? "max-lg:invisible max-lg:absolute max-lg:inset-x-0 max-lg:bottom-0 max-lg:block"
             : ""
@@ -1294,6 +1373,35 @@ export default function App() {
         />
       </div>
 
+      <MobileActionBar
+        isPlaying={isPlaying}
+        onTogglePlay={togglePlay}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        captionsOn={project.style.captions.enabled}
+        onToggleCaptions={handleToggleCaptions}
+        view={mobileView}
+        onView={(view) => {
+          setMobileView(view);
+          setInspectorSheet("collapsed");
+        }}
+        onCommand={() => {
+          setMobileView("timeline");
+          setInspectorSheet("collapsed");
+          requestStudio("focus-command");
+        }}
+      />
+
+      <CommandPalette
+        commands={paletteCommands}
+        disabled={anyModalOpen}
+        onEditWithText={(text) =>
+          text ? requestStudio("run-command", { text }) : requestStudio("focus-command")
+        }
+      />
+
       <ExportModal
         open={exportOpen}
         projectId={project.projectId}
@@ -1308,17 +1416,19 @@ export default function App() {
         onClose={() => setShortcutsOpen(false)}
       />
 
-      <VoiceoverModal
-        open={voiceoverOpen}
-        project={project}
-        currentTime={currentTime}
-        useFireworks={useFireworks}
-        elevenlabsConfigured={Boolean(health?.elevenlabsConfigured)}
-        preferredVoiceId={elevenlabsVoiceId}
-        onVoiceChange={handleChangeElevenLabsVoice}
-        onClose={() => setVoiceoverOpen(false)}
-        onPlaced={handleVoiceoverPlaced}
-      />
+      <Suspense fallback={null}>
+        <VoiceoverModal
+          open={voiceoverOpen}
+          project={project}
+          currentTime={currentTime}
+          useFireworks={useFireworks}
+          elevenlabsConfigured={Boolean(health?.elevenlabsConfigured)}
+          preferredVoiceId={elevenlabsVoiceId}
+          onVoiceChange={handleChangeElevenLabsVoice}
+          onClose={() => setVoiceoverOpen(false)}
+          onPlaced={handleVoiceoverPlaced}
+        />
+      </Suspense>
 
       <AuthGate
         open={gateReason !== null}
