@@ -12,7 +12,7 @@ import zlib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Sequence
+from typing import Callable, Literal, Sequence
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -1601,8 +1601,19 @@ def create_repo_demo_project(
     use_elevenlabs: bool = False,
     elevenlabs_voice_id: str | None = None,
     live_url: str | None = None,
+    target_duration_sec: int = 60,
+    progress: Callable[[str, float, str], None] | None = None,
 ) -> ProjectEDL:
-    """Inspect a repository (or live app URL) and generate a ready-to-edit demo project."""
+    """Inspect a repository (or live app URL) and generate a ready-to-edit demo project.
+
+    ``target_duration_sec`` sets the length a walkthrough aims for. ``progress``
+    receives a stage name, a fraction from 0 to 1 and a message as work moves on.
+    """
+
+    def report(stage: str, fraction: float, message: str) -> None:
+        if progress is not None:
+            progress(stage, fraction, message)
+
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1630,8 +1641,11 @@ def create_repo_demo_project(
                 use_elevenlabs=use_elevenlabs,
                 elevenlabs_voice_id=elevenlabs_voice_id,
                 allow_local=False,
+                target_duration_sec=target_duration_sec,
+                progress=progress,
             )
 
+        report("inspecting", 0.03, "Reading the repository")
         snapshot = inspect_repo(repo_url, clone_temp / "repo")
         local_candidate = Path(repo_url.strip()).expanduser()
         repo_root = (
@@ -1653,9 +1667,12 @@ def create_repo_demo_project(
                 use_fireworks=use_fireworks,
                 use_elevenlabs=use_elevenlabs,
                 elevenlabs_voice_id=elevenlabs_voice_id,
+                target_duration_sec=target_duration_sec,
+                progress=progress,
             )
             if walkthrough is not None:
                 return walkthrough
+            report("building", 0.3, "No live site found for this repo, building a Slides demo instead")
             # Fall back to offline Product Demo when the repo has no live site or static web app.
             from .product_demo import build_product_demo_project
 
@@ -1675,6 +1692,8 @@ def create_repo_demo_project(
         if mode == "product":
             from .product_demo import build_product_demo_project
 
+            report("building", 0.3, "Building the product demo")
+
             return build_product_demo_project(
                 proj_dir,
                 project_id,
@@ -1687,6 +1706,7 @@ def create_repo_demo_project(
                 use_elevenlabs=use_elevenlabs,
                 elevenlabs_voice_id=elevenlabs_voice_id,
             )
+        report("building", 0.3, "Building the code tour")
         display_name = (title or "").strip() or snapshot.name
         narrations = _build_narrations(snapshot, display_name)
 

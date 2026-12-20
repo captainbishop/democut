@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import logging
 import threading
 import uuid
 from pathlib import Path
-from typing import Literal
+from typing import Any, Callable, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -52,6 +53,7 @@ from .models import (  # noqa: E402  (imports must follow .env loading)
     ExportRequest,
     ProjectEDL,
     ProjectSummary,
+    RepoDemoJob,
     RepoDemoRequest,
     SourceMedia,
     WaveformData,
@@ -785,12 +787,16 @@ def create_sample(
         ) from exc
 
 
-@app.post("/api/projects/from-repo", response_model=ProjectEDL)
-def create_from_repo(
-    request: RepoDemoRequest,
-    http_request: Request,
-    user: AuthUser | None = Depends(_require_user_if_hosted),
-) -> ProjectEDL:
+logger = logging.getLogger(__name__)
+
+REPO_JOBS: dict[str, RepoDemoJob] = {}
+_REPO_JOB_OWNERS: dict[str, str | None] = {}
+_REPO_JOB_LOCK = threading.Lock()
+_REPO_JOB_LIMIT = 200
+
+
+def _check_repo_demo_allowed(request: RepoDemoRequest, http_request: Request, user: AuthUser | None) -> str | None:
+    """Apply the quota, rate limit and voice ownership rules. Returns the voice to narrate with."""
     _enforce_project_quota(user)
     enforce_rate_limit(
         http_request,
@@ -809,27 +815,143 @@ def create_from_repo(
             raise HTTPException(
                 status_code=403, detail="You do not own this cloned voice"
             )
+    return voice_id
+
+
+def _build_repo_demo(
+    request: RepoDemoRequest,
+    user: AuthUser | None,
+    voice_id: str | None,
+    progress: Callable[[str, float, str], None] | None = None,
+) -> ProjectEDL:
+    edl = create_repo_demo_project(
+        DATA_DIR,
+        request.repoUrl,
+        request.title,
+        request.backdrop,
+        mode=request.mode,
+        use_fireworks=request.useFireworks,
+        use_elevenlabs=request.useElevenLabs,
+        elevenlabs_voice_id=voice_id,
+        live_url=request.liveUrl,
+        target_duration_sec=request.targetDurationSec,
+        progress=progress,
+    )
+    if user is not None:
+        auth_store.assign_project_owner(edl.projectId, user.id)
+    return edl
+
+
+@app.post("/api/projects/from-repo", response_model=ProjectEDL)
+def create_from_repo(
+    request: RepoDemoRequest,
+    http_request: Request,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    voice_id = _check_repo_demo_allowed(request, http_request, user)
     try:
-        edl = create_repo_demo_project(
-            DATA_DIR,
-            request.repoUrl,
-            request.title,
-            request.backdrop,
-            mode=request.mode,
-            use_fireworks=request.useFireworks,
-            use_elevenlabs=request.useElevenLabs,
-            elevenlabs_voice_id=voice_id,
-            live_url=request.liveUrl,
-        )
-        if user is not None:
-            auth_store.assign_project_owner(edl.projectId, user.id)
-        return edl
+        return _build_repo_demo(request, user, voice_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500, detail=f"Failed to generate repo demo: {exc}"
         ) from exc
+
+
+def _update_repo_job(job_id: str, **changes: Any) -> None:
+    with _REPO_JOB_LOCK:
+        job = REPO_JOBS.get(job_id)
+        if job is not None:
+            REPO_JOBS[job_id] = job.model_copy(update=changes)
+
+
+def _repo_demo_worker(
+    job_id: str,
+    request: RepoDemoRequest,
+    user: AuthUser | None,
+    voice_id: str | None,
+) -> None:
+    def progress(stage: str, fraction: float, message: str) -> None:
+        with _REPO_JOB_LOCK:
+            job = REPO_JOBS.get(job_id)
+            if job is None:
+                return
+            # Progress only moves forward, whatever order the stages report in.
+            REPO_JOBS[job_id] = job.model_copy(
+                update={
+                    "status": "running",
+                    "stage": stage,
+                    "message": message,
+                    "progress": max(job.progress, min(0.99, fraction)),
+                }
+            )
+
+    _update_repo_job(job_id, status="running", stage="starting", message="Starting", progress=0.01)
+    try:
+        edl = _build_repo_demo(request, user, voice_id, progress)
+    except ValueError as exc:
+        _update_repo_job(job_id, status="failed", stage="failed", message="Generation failed", error=str(exc))
+        return
+    except Exception as exc:
+        logger.exception("Repo demo job %s failed", job_id)
+        _update_repo_job(
+            job_id,
+            status="failed",
+            stage="failed",
+            message="Generation failed",
+            error=f"Failed to generate repo demo: {exc}",
+        )
+        return
+    _update_repo_job(
+        job_id,
+        status="completed",
+        stage="done",
+        message="Opening the studio",
+        progress=1.0,
+        projectId=edl.projectId,
+    )
+
+
+@app.post("/api/projects/from-repo/start", response_model=RepoDemoJob)
+def start_repo_demo(
+    request: RepoDemoRequest,
+    http_request: Request,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> RepoDemoJob:
+    """Start generating a demo in the background and return a job to poll."""
+    voice_id = _check_repo_demo_allowed(request, http_request, user)
+    job = RepoDemoJob(jobId=uuid.uuid4().hex[:12])
+    with _REPO_JOB_LOCK:
+        # Finished jobs are only needed until the client has read them once or twice.
+        if len(REPO_JOBS) >= _REPO_JOB_LIMIT:
+            for old_id in [jid for jid, old in REPO_JOBS.items() if old.status in ("completed", "failed")]:
+                REPO_JOBS.pop(old_id, None)
+                _REPO_JOB_OWNERS.pop(old_id, None)
+        REPO_JOBS[job.jobId] = job
+        _REPO_JOB_OWNERS[job.jobId] = user.id if user is not None else None
+    threading.Thread(
+        target=_repo_demo_worker,
+        args=(job.jobId, request, user, voice_id),
+        daemon=True,
+        name=f"repo-demo-{job.jobId}",
+    ).start()
+    return job
+
+
+@app.get("/api/projects/from-repo/jobs/{job_id}", response_model=RepoDemoJob)
+def get_repo_demo_job(
+    job_id: str,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> RepoDemoJob:
+    with _REPO_JOB_LOCK:
+        job = REPO_JOBS.get(job_id)
+        owner = _REPO_JOB_OWNERS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Demo job '{job_id}' not found")
+    if owner is not None and (user is None or user.id != owner):
+        raise HTTPException(status_code=403, detail="You do not have access to this demo job")
+    return job
 
 
 @app.get("/api/voiceover/voices")

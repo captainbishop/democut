@@ -124,6 +124,18 @@ class WaveformData(BaseModel):
     peaks: list[float] = Field(default_factory=list)
 
 
+class GenerationReceipt(BaseModel):
+    """Who directed a generated walkthrough, and how."""
+
+    engine: Literal["nexus", "local"]
+    model: Optional[str] = None
+    latencyMs: Optional[int] = None
+    style: str = ""
+    targetDurationSec: int = 60
+    plannedSteps: int = 0
+    recordedSteps: int = 0
+
+
 class ProjectEDL(BaseModel):
     projectId: str
     source: SourceMedia
@@ -135,6 +147,7 @@ class ProjectEDL(BaseModel):
     style: VideoStyle = Field(default_factory=VideoStyle)
     status: Literal["ingested", "analyzing", "ready", "error"] = "ingested"
     errorMessage: Optional[str] = None
+    generation: Optional[GenerationReceipt] = None
 
 
 class ProjectSummary(BaseModel):
@@ -161,9 +174,20 @@ class RepoDemoRequest(BaseModel):
     backdrop: BackdropPreset = "midnight-indigo"
     mode: Literal["walkthrough", "product", "technical"] = "product"
     liveUrl: Optional[str] = None
+    targetDurationSec: int = Field(default=60, ge=20, le=180)
     useFireworks: bool = True
     useElevenLabs: bool = False
     elevenlabsVoiceId: Optional[str] = None
+
+
+class RepoDemoJob(BaseModel):
+    jobId: str
+    status: Literal["queued", "running", "completed", "failed"] = "queued"
+    stage: str = "queued"
+    message: str = "Queued"
+    progress: float = Field(ge=0.0, le=1.0, default=0.0)
+    projectId: Optional[str] = None
+    error: Optional[str] = None
 
 
 class ElevenLabsVoiceoverRequest(BaseModel):
