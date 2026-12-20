@@ -9,6 +9,7 @@ import {
   type ExportPreset,
   type ProjectEDL,
   type ProjectSummary,
+  type RepoDemoJob,
   type RepoDemoMode,
   type VoiceoverMode,
   type VoicesResponse,
@@ -19,6 +20,7 @@ export type {
   AuthMeResponse,
   AuthUser,
   ProjectSummary,
+  RepoDemoJob,
   VoiceoverMode,
   VoicesResponse,
   ElevenLabsVoice,
@@ -167,6 +169,40 @@ export function loadSampleProject(): Promise<ProjectEDL> {
   }).then(normalizeProjectEdl);
 }
 
+export interface RepoDemoOptions {
+  repoUrl: string;
+  mode?: RepoDemoMode;
+  liveUrl?: string;
+  useFireworks?: boolean;
+  backdrop?: string;
+  useElevenLabs?: boolean;
+  elevenlabsVoiceId?: string;
+  /** Walkthrough length to aim for, in seconds (20 to 180). */
+  targetDurationSec?: number;
+}
+
+function repoDemoBody(opts: RepoDemoOptions): string {
+  return JSON.stringify({
+    repoUrl: opts.repoUrl,
+    mode: opts.mode ?? "walkthrough",
+    ...(opts.liveUrl ? { liveUrl: opts.liveUrl } : {}),
+    ...(opts.useFireworks !== undefined
+      ? { useFireworks: opts.useFireworks }
+      : {}),
+    ...(opts.backdrop ? { backdrop: opts.backdrop } : {}),
+    ...(opts.useElevenLabs !== undefined
+      ? { useElevenLabs: opts.useElevenLabs }
+      : {}),
+    ...(opts.elevenlabsVoiceId
+      ? { elevenlabsVoiceId: opts.elevenlabsVoiceId }
+      : {}),
+    ...(opts.targetDurationSec !== undefined
+      ? { targetDurationSec: opts.targetDurationSec }
+      : {}),
+  });
+}
+
+/** Builds the demo in one request and resolves once the project is ready. */
 export function generateRepoDemo(
   repoUrl: string,
   mode: RepoDemoMode = "walkthrough",
@@ -175,20 +211,37 @@ export function generateRepoDemo(
   useElevenLabs?: boolean,
   elevenlabsVoiceId?: string,
   liveUrl?: string,
+  targetDurationSec?: number,
 ): Promise<ProjectEDL> {
   return request<ProjectEDL>("/api/projects/from-repo", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+    body: repoDemoBody({
       repoUrl,
       mode,
-      ...(liveUrl ? { liveUrl } : {}),
-      ...(useFireworks !== undefined ? { useFireworks } : {}),
-      ...(backdrop ? { backdrop } : {}),
-      ...(useElevenLabs !== undefined ? { useElevenLabs } : {}),
-      ...(elevenlabsVoiceId ? { elevenlabsVoiceId } : {}),
+      liveUrl,
+      useFireworks,
+      backdrop,
+      useElevenLabs,
+      elevenlabsVoiceId,
+      targetDurationSec,
     }),
   }).then(normalizeProjectEdl);
+}
+
+/** Starts the demo build in the background. Follow it with `getRepoDemoJob`. */
+export function startRepoDemo(opts: RepoDemoOptions): Promise<RepoDemoJob> {
+  return request<RepoDemoJob>("/api/projects/from-repo/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: repoDemoBody(opts),
+  });
+}
+
+export function getRepoDemoJob(jobId: string): Promise<RepoDemoJob> {
+  return request<RepoDemoJob>(
+    `/api/projects/from-repo/jobs/${encodeURIComponent(jobId)}`,
+  );
 }
 
 export function runDirectorCommand(

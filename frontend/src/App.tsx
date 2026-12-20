@@ -7,14 +7,15 @@ import type {
   ExportJobStatus,
   ExportPreset,
   ProjectEDL,
+  RepoDemoJob,
   RepoDemoMode,
   ZoomKeyframe,
 } from "./types/edl";
 import {
   analyzeProject,
   checkHealth,
-  generateRepoDemo,
   getAuthMe,
+  getRepoDemoJob,
   loadSampleProject,
   logoutUser,
   openProject,
@@ -22,6 +23,7 @@ import {
   runDirectorCommand,
   saveEdl,
   startExport,
+  startRepoDemo,
   updateUserPreferences,
   uploadRecording,
   type AuthUser,
@@ -49,7 +51,19 @@ import AuthGate from "./components/AuthGate";
 import StudioTooltip from "./components/StudioTooltip";
 import { useTheme } from "./lib/theme";
 import { ApiError, errorText, isSignInError } from "./lib/errors";
+import { formatWalkthroughLength } from "./lib/format";
 import ErrorText from "./components/ErrorText";
+
+const REPO_JOB_POLL_MS = 1500;
+const REPO_JOB_MAX_RETRIES = 5;
+const REPO_JOB_STARTING = "Starting…";
+const REPO_DEMO_FAILED =
+  "We couldn't build a demo from that link.\nMake sure the repo is public or the site opens in a normal browser, then try again.";
+
+/** Dropped connections and server hiccups are worth another try; a refused request is not. */
+function isTransientError(err: unknown): boolean {
+  return !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
+}
 
 export default function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -66,6 +80,9 @@ export default function App() {
     redo,
   } = useEdlHistory();
   const [pipeline, setPipeline] = useState<string | null>(null);
+  const [pipelineProgress, setPipelineProgress] = useState<number | null>(null);
+  const [pipelineHint, setPipelineHint] = useState<string | null>(null);
+  const [repoJobId, setRepoJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [useFireworks, setUseFireworks] = useState(false);
   const [useElevenLabs, setUseElevenLabs] = useState(false);
@@ -676,32 +693,42 @@ export default function App() {
     }
   }, [promptSignIn, resetHistory, useFireworks]);
 
-  const handleGenerateRepo = useCallback(
-    async (
-      repoUrl: string,
-      mode: RepoDemoMode = "walkthrough",
-      liveUrl?: string,
-    ) => {
-      setError(null);
-      dirtyRef.current = false;
-      setSaveState("saved");
+  const showRepoJob = useCallback((job: RepoDemoJob) => {
+    setPipeline(job.message || REPO_JOB_STARTING);
+    setPipelineProgress(job.progress);
+  }, []);
+
+  const clearRepoJob = useCallback(() => {
+    setRepoJobId(null);
+    setPipeline(null);
+    setPipelineProgress(null);
+    setPipelineHint(null);
+  }, []);
+
+  const failRepoJob = useCallback(
+    (err: unknown, fallback: string = REPO_DEMO_FAILED) => {
+      clearRepoJob();
+      if (isSignInError(err)) {
+        promptSignIn();
+        return;
+      }
+      setError(errorText(err, fallback));
+    },
+    [clearRepoJob, promptSignIn],
+  );
+
+  /** Close out a job that has stopped: open its project, or report why it failed. */
+  const settleRepoJob = useCallback(
+    async (job: RepoDemoJob, isStale: () => boolean = () => false) => {
+      if (job.status === "failed" || !job.projectId) {
+        clearRepoJob();
+        setError(job.error || REPO_DEMO_FAILED);
+        return;
+      }
+      showRepoJob(job);
       try {
-        setPipeline(
-          mode === "walkthrough"
-            ? "Launching headless browser, recording live walkthrough & narrating…"
-            : mode === "product"
-              ? "Inspecting repo screenshots & generating product demo…"
-              : "Inspecting repo & generating code tour…",
-        );
-        const edl = await generateRepoDemo(
-          repoUrl,
-          mode,
-          useFireworks,
-          undefined,
-          useElevenLabs,
-          elevenlabsVoiceId || undefined,
-          liveUrl,
-        );
+        const edl = await openProject(job.projectId);
+        if (isStale()) return;
         if (edl.status === "error") {
           throw new Error(edl.errorMessage || "Repo demo generation failed");
         }
@@ -711,20 +738,111 @@ export default function App() {
         setBypassEdits(false);
         setDirectorTab("frame");
         resetHistory(edl);
+        clearRepoJob();
       } catch (err) {
-        if (isSignInError(err)) {
-          promptSignIn();
-          return;
-        }
-        setError(
-          errorText(err, "We couldn't build a demo from that link.\nMake sure the repo is public or the site opens in a normal browser, then try again."),
+        if (isStale()) return;
+        failRepoJob(
+          err,
+          "Your demo is ready, but it couldn't be opened.\nOpen it from your projects list below.",
         );
-      } finally {
-        setPipeline(null);
       }
     },
-    [elevenlabsVoiceId, promptSignIn, resetHistory, useElevenLabs, useFireworks],
+    [clearRepoJob, failRepoJob, resetHistory, showRepoJob],
   );
+
+  const handleGenerateRepo = useCallback(
+    async (
+      repoUrl: string,
+      mode: RepoDemoMode = "walkthrough",
+      liveUrl?: string,
+      targetDurationSec?: number,
+    ) => {
+      const walkthroughLength =
+        mode === "walkthrough" ? targetDurationSec : undefined;
+      setError(null);
+      dirtyRef.current = false;
+      setSaveState("saved");
+      setPipeline(REPO_JOB_STARTING);
+      setPipelineProgress(0);
+      setPipelineHint(
+        walkthroughLength !== undefined
+          ? `A ${formatWalkthroughLength(walkthroughLength)} walkthrough usually takes a few minutes to scout, script and record.`
+          : null,
+      );
+      try {
+        const job = await startRepoDemo({
+          repoUrl,
+          mode,
+          liveUrl,
+          useFireworks,
+          useElevenLabs,
+          elevenlabsVoiceId: elevenlabsVoiceId || undefined,
+          targetDurationSec: walkthroughLength,
+        });
+        if (job.status === "completed" || job.status === "failed") {
+          await settleRepoJob(job);
+          return;
+        }
+        showRepoJob(job);
+        // The polling effect takes over once the job id is in state.
+        setRepoJobId(job.jobId);
+      } catch (err) {
+        failRepoJob(err);
+      }
+    },
+    [
+      elevenlabsVoiceId,
+      failRepoJob,
+      settleRepoJob,
+      showRepoJob,
+      useElevenLabs,
+      useFireworks,
+    ],
+  );
+
+  // Follow the running job until it finishes. One timer chain per job id, torn
+  // down on unmount or when the job changes.
+  useEffect(() => {
+    if (!repoJobId) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    let failures = 0;
+
+    const poll = () => {
+      timer = window.setTimeout(async () => {
+        let job: RepoDemoJob;
+        try {
+          job = await getRepoDemoJob(repoJobId);
+        } catch (err) {
+          if (cancelled) return;
+          failures += 1;
+          if (isTransientError(err) && failures <= REPO_JOB_MAX_RETRIES) {
+            poll();
+            return;
+          }
+          failRepoJob(
+            err,
+            "We lost track of your demo while it was being built.\nCheck your projects list in a minute, or try again.",
+          );
+          return;
+        }
+        if (cancelled) return;
+        failures = 0;
+        if (job.status === "completed" || job.status === "failed") {
+          void settleRepoJob(job, () => cancelled);
+          return;
+        }
+        showRepoJob(job);
+        poll();
+      }, REPO_JOB_POLL_MS);
+    };
+
+    poll();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [repoJobId, failRepoJob, settleRepoJob, showRepoJob]);
 
   const handleRunCommand = useCallback(
     async (instruction: string): Promise<CommandResponse | null> => {
@@ -901,6 +1019,8 @@ export default function App() {
           onToggleTheme={toggleTheme}
           busy={busy}
           pipeline={pipeline}
+          pipelineProgress={pipelineProgress}
+          pipelineHint={pipelineHint}
           error={error}
           useFireworks={useFireworks}
           onToggleFireworks={handleToggleFireworks}
@@ -919,8 +1039,8 @@ export default function App() {
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}
-          onGenerateRepo={(repoUrl, mode, liveUrl) =>
-            void handleGenerateRepo(repoUrl, mode, liveUrl)
+          onGenerateRepo={(repoUrl, mode, liveUrl, targetDurationSec) =>
+            void handleGenerateRepo(repoUrl, mode, liveUrl, targetDurationSec)
           }
           onOpenProject={(projectId) => void handleOpenProject(projectId)}
           onError={setError}

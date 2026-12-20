@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Check,
+  Clapperboard,
   Download,
   Loader2,
   LogOut,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import type { AuthUser, ProjectEDL } from "../types/edl";
 import { formatClock } from "../lib/format";
+import { generationDetails, generationLabel } from "../lib/generation";
 import type { Theme } from "../lib/theme";
 import ThemeToggle from "./ThemeToggle";
 
@@ -90,6 +92,11 @@ export default function TopBar({
   const deltaLabel = `${deltaPct > 0 ? "+" : ""}${Math.round(deltaPct)}%`;
   const target = project.style.targetDurationSec;
   const onTarget = editedDuration <= target;
+  const generation = project.generation ?? null;
+  const receiptLabel = generation ? generationLabel(generation) : "";
+  const receiptDetails = generation
+    ? generationDetails(generation, rawDuration)
+    : [];
 
   return (
     <header className="h-12 shrink-0 min-w-0 border-b border-border/80 bg-background/95 px-3.5 flex items-center gap-3 backdrop-blur-sm">
@@ -108,11 +115,43 @@ export default function TopBar({
 
       <div className="hidden md:block h-5 w-px shrink-0 bg-zinc-800" />
 
-      <div
-        className="min-w-0 flex-1 truncate text-xs text-zinc-400"
-        title={project.source.filename}
-      >
-        {project.source.filename}
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <div
+          className="min-w-0 truncate text-xs text-zinc-400"
+          title={project.source.filename}
+        >
+          {project.source.filename}
+        </div>
+
+        {generation && (
+          <span
+            role="note"
+            tabIndex={0}
+            aria-label={receiptLabel}
+            aria-describedby={
+              receiptDetails.length > 0 ? "generation-receipt-details" : undefined
+            }
+            title={[receiptLabel, ...receiptDetails].join("\n")}
+            className="my-1 mr-1 inline-flex shrink-0 cursor-default items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-1.5 py-0.5 text-[10px] font-medium tracking-[0.04em] text-zinc-400 lg:px-2"
+          >
+            <Clapperboard
+              aria-hidden="true"
+              className={`h-3 w-3 shrink-0 ${
+                generation.engine === "nexus" ? "text-emerald-400" : ""
+              }`}
+            />
+            <span className="hidden lg:inline">{receiptLabel}</span>
+          </span>
+        )}
+        {generation && receiptDetails.length > 0 && (
+          <span id="generation-receipt-details" className="sr-only">
+            {receiptDetails.map((line) => (
+              <span key={line} className="block">
+                {line}
+              </span>
+            ))}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-2 shrink-0">

@@ -129,6 +129,17 @@ export interface WaveformData {
   peaks: number[];
 }
 
+/** How a generated walkthrough was directed and what came out of the take. */
+export interface GenerationReceipt {
+  engine: "nexus" | "local";
+  model: string | null;
+  latencyMs: number | null;
+  style: string;
+  targetDurationSec: number;
+  plannedSteps: number;
+  recordedSteps: number;
+}
+
 export interface ProjectEDL {
   projectId: string;
   source: SourceMedia;
@@ -140,6 +151,7 @@ export interface ProjectEDL {
   style: VideoStyle;
   status: "ingested" | "analyzing" | "ready" | "error";
   errorMessage: string | null;
+  generation?: GenerationReceipt | null;
 }
 
 export interface CommandAction {
@@ -170,6 +182,17 @@ export interface ProjectSummary {
 export type ExportPreset = "studio-1080p" | "social-720p" | "preview-gif";
 
 export type RepoDemoMode = "walkthrough" | "product" | "technical";
+
+export interface RepoDemoJob {
+  jobId: string;
+  status: "queued" | "running" | "completed" | "failed";
+  /** Machine name for the current step. Show `message` instead. */
+  stage: string;
+  message: string;
+  progress: number;
+  projectId: string | null;
+  error: string | null;
+}
 
 /** How a voiceover take is placed onto the project's audio track. */
 export type VoiceoverMode = "auto" | "replace" | "at";
