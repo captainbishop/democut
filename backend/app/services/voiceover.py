@@ -29,7 +29,8 @@ ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
 ELEVENLABS_LIST_TIMEOUT_SEC = 6.0
 ELEVENLABS_CLONE_TIMEOUT_SEC = 60.0
 ELEVENLABS_TTS_TIMEOUT_SEC = 60.0
-ELEVENLABS_DEFAULT_MODEL = "eleven_turbo_v2_5"
+# The multilingual model keeps a cloned voice closer to its sample than the turbo one.
+ELEVENLABS_DEFAULT_MODEL = "eleven_multilingual_v2"
 ELEVENLABS_DEFAULT_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"  # Rachel
 
 # Small curated fallback of popular ElevenLabs voices used when the live
@@ -271,7 +272,12 @@ def synthesize_elevenlabs_audio(
         json={
             "text": script,
             "model_id": model,
-            "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
+            "voice_settings": {
+                "stability": 0.45,
+                "similarity_boost": 0.9,
+                "style": 0.0,
+                "use_speaker_boost": True,
+            },
         },
         timeout=ELEVENLABS_TTS_TIMEOUT_SEC,
     )

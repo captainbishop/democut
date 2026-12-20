@@ -608,10 +608,12 @@ def test_elevenlabs_endpoint_env_key_success(
         assert captured["url"].endswith(f"/{ELEVENLABS_DEFAULT_VOICE_ID}")
         assert captured["headers"]["xi-api-key"] == "env-secret-key"
         assert captured["headers"]["Accept"] == "audio/mpeg"
-        assert captured["payload"]["model_id"] == "eleven_turbo_v2_5"
+        assert captured["payload"]["model_id"] == "eleven_multilingual_v2"
         assert captured["payload"]["voice_settings"] == {
-            "stability": 0.5,
-            "similarity_boost": 0.75,
+            "stability": 0.45,
+            "similarity_boost": 0.9,
+            "style": 0.0,
+            "use_speaker_boost": True,
         }
 
         probe = probe_video(DATA_DIR / project_id / "normalized.mp4")
