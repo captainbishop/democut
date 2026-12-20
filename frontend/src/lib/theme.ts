@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "./motion/env";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Theme = "dark" | "light";
@@ -44,7 +45,7 @@ type ViewTransitionDocument = Document & {
  */
 export function switchThemeOnScreen(theme: Theme): void {
   const root = document.documentElement;
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const reduced = prefersReducedMotion();
   const doc = document as ViewTransitionDocument;
   const origin = wipeOrigin ??
     (() => {

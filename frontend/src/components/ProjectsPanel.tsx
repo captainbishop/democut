@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../lib/motion/env";
 import {
   useCallback,
   useEffect,
@@ -53,9 +54,6 @@ const NO_ROW = "[data-no-row]";
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60";
 
-function prefersReducedMotion(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 export default function ProjectsPanel({
   open,

@@ -36,6 +36,7 @@ import {
   storeWalkthroughLength,
 } from "../lib/walkthroughLength";
 import ToggleSwitch from "./ToggleSwitch";
+import { motionForced, setMotionForced } from "../lib/motion/env";
 import ThemeToggle from "./ThemeToggle";
 import type { Theme } from "../lib/theme";
 import VoiceSelect from "./VoiceSelect";
@@ -194,6 +195,7 @@ export default function HomeView({
   );
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [forceMotion, setForceMotion] = useState(() => motionForced());
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [voices, setVoices] = useState<ElevenLabsVoice[]>([]);
@@ -487,6 +489,26 @@ export default function HomeView({
                     Directs live walkthroughs, parses Director commands, writes
                     Product Demo scripts and runs Whisper Turbo transcription.
                     Off uses the on-device director and models.
+                  </p>
+
+                  <div className="my-3 border-t border-border/80" />
+
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[13px] font-medium text-foreground">
+                      Always show animations
+                    </span>
+                    <ToggleSwitch
+                      checked={forceMotion}
+                      onChange={() => {
+                        setMotionForced(!forceMotion);
+                        setForceMotion(!forceMotion);
+                      }}
+                      label="Always show animations"
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                    Off follows your device. Turn it on if your phone has
+                    animations reduced or removed and you still want them here.
                   </p>
 
                   <div className="my-3 border-t border-border/80" />

@@ -1118,7 +1118,7 @@ html.light {
 }
 
 html[data-theme-wipe]::view-transition-new(root) {
-  animation: theme-wipe 420ms var(--ease-in-out) both;
+  animation: theme-wipe 620ms var(--ease-in-out) both;
 }
 
 html[data-theme-wipe] *,
@@ -1156,110 +1156,112 @@ html[data-theme-fade] * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .studio-btn,
-  .studio-btn:active {
-    transition: none;
-    transform: none;
-  }
+  :root:not([data-motion="full"]) {
+    .studio-btn,
+    .studio-btn:active {
+      transition: none;
+      transform: none;
+    }
 
-  .popover-in,
-  .popover-in-up,
-  .sheet-backdrop,
-  .sheet-panel,
-  .sheet-backdrop[data-closing],
-  .sheet-panel[data-closing] {
-    animation: none;
-  }
+    .popover-in,
+    .popover-in-up,
+    .sheet-backdrop,
+    .sheet-panel,
+    .sheet-backdrop[data-closing],
+    .sheet-panel[data-closing] {
+      animation: none;
+    }
 
-  input[type="range"]::-webkit-slider-thumb,
-  input[type="range"]::-moz-range-thumb {
-    transition: none;
-  }
+    input[type="range"]::-webkit-slider-thumb,
+    input[type="range"]::-moz-range-thumb {
+      transition: none;
+    }
 
-  .toggle-thumb,
-  .pill-glide,
-  .hold-fill[data-releasing],
-  .glide,
-  .glide[data-open="false"],
-  .icon-swap > *,
-  .handoff > *,
-  .float-label,
-  .search-expand,
-  .depth-card,
-  .depth-lean,
-  .layer-stack,
-  .layer-sheet,
-  .layer-tag,
-  .tilt-settle,
-  .link-sweep,
-  .progress-fill {
-    transition: none;
-  }
+    .toggle-thumb,
+    .pill-glide,
+    .hold-fill[data-releasing],
+    .glide,
+    .glide[data-open="false"],
+    .icon-swap > *,
+    .handoff > *,
+    .float-label,
+    .search-expand,
+    .depth-card,
+    .depth-lean,
+    .layer-stack,
+    .layer-sheet,
+    .layer-tag,
+    .tilt-settle,
+    .link-sweep,
+    .progress-fill {
+      transition: none;
+    }
 
-  [role="switch"]:active:not(:disabled) > .toggle-thumb {
-    width: 16px;
-  }
+    [role="switch"]:active:not(:disabled) > .toggle-thumb {
+      width: 16px;
+    }
 
-  [role="switch"][aria-checked="true"]:active:not(:disabled) > .toggle-thumb {
-    transform: translateX(16px);
-  }
+    [role="switch"][aria-checked="true"]:active:not(:disabled) > .toggle-thumb {
+      transform: translateX(16px);
+    }
 
-  .origin-pop,
-  .origin-pop[data-closing],
-  .glide[data-entering],
-  .badge-pop[data-pop],
-  .skeleton,
-  .stage-scrim,
-  .diff-dot,
-  .focus-ring-in,
-  .progress-fill[data-indeterminate] {
-    animation: none;
-  }
+    .origin-pop,
+    .origin-pop[data-closing],
+    .glide[data-entering],
+    .badge-pop[data-pop],
+    .skeleton,
+    .stage-scrim,
+    .diff-dot,
+    .focus-ring-in,
+    .progress-fill[data-indeterminate] {
+      animation: none;
+    }
 
-  .progress-fill[data-indeterminate] {
-    width: 100%;
-    opacity: 0.6;
-  }
+    .progress-fill[data-indeterminate] {
+      width: 100%;
+      opacity: 0.6;
+    }
 
-  .reveal,
-  .reveal[data-revealed] {
-    opacity: 1;
-    translate: 0 0;
-    transition: none;
-  }
+    .reveal,
+    .reveal[data-revealed] {
+      opacity: 1;
+      translate: 0 0;
+      transition: none;
+    }
 
-  /* A refused input flashes its outline and stays where it is. */
-  [data-shake] {
-    animation: error-flash 520ms ease;
-  }
+    /* A refused input flashes its outline and stays where it is. */
+    [data-shake] {
+      animation: error-flash 520ms ease;
+    }
 
-  /* Marks from an edit show steadily, then go. */
-  [data-diff][data-marked] {
-    animation: none;
-    box-shadow: 0 0 0 2px color-mix(in oklch, var(--mark) 75%, transparent);
-  }
+    /* Marks from an edit show steadily, then go. */
+    [data-diff][data-marked] {
+      animation: none;
+      box-shadow: 0 0 0 2px color-mix(in oklch, var(--mark) 75%, transparent);
+    }
 
-  .diff-region {
-    animation: none;
-  }
+    .diff-region {
+      animation: none;
+    }
 
-  [data-word-marked] {
-    animation: none;
-    box-shadow: inset 0 -2px 0 0 var(--mark);
-  }
+    [data-word-marked] {
+      animation: none;
+      box-shadow: inset 0 -2px 0 0 var(--mark);
+    }
 
-  .magnetic,
-  .magnetic-label {
-    translate: none;
-  }
+    .magnetic,
+    .magnetic-label {
+      translate: none;
+    }
 
-  html[data-theme-wipe]::view-transition-new(root) {
-    animation: none;
-  }
+    &[data-theme-wipe]::view-transition-new(root) {
+      animation: none;
+    }
 
-  html[data-theme-fade],
-  html[data-theme-fade] * {
-    transition: none !important;
+    &[data-theme-fade],
+    &[data-theme-fade] * {
+      transition: none !important;
+    }
   }
 }
 
@@ -1447,7 +1449,9 @@ html[data-theme-fade] * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal-sheet {
-    animation: none;
+  :root:not([data-motion="full"]) {
+    .modal-sheet {
+      animation: none;
+    }
   }
 }
