@@ -309,6 +309,104 @@ class ChapterMarker(BaseModel):
     enabled: bool = True
 
 
+TitleCardKind = Literal["title", "section", "end"]
+TitleCardAnimation = Literal["words", "rise", "fade", "type"]
+TitleCardGround = Literal["auto", "light", "dark", "blur"]
+TITLE_CARD_MIN_SEC = 1.0
+TITLE_CARD_MAX_SEC = 10.0
+TITLE_CARD_MAX_LINES = 3
+TITLE_CARD_LINE_CHARS = 80
+TITLE_CARD_CHIP_CHARS = 24
+TITLE_CARD_WORDMARK_CHARS = 40
+
+
+def _short_text(value: Any, limit: int) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    return " ".join(value.split())[:limit].strip() or None
+
+
+class TitleCard(BaseModel):
+    """A title that fills the whole frame for a moment, anchored to source time."""
+
+    id: str
+    start: float = Field(ge=0.0)
+    duration: float = Field(ge=TITLE_CARD_MIN_SEC, le=TITLE_CARD_MAX_SEC, default=2.8)
+    lines: list[str] = Field(default_factory=list, max_length=TITLE_CARD_MAX_LINES)
+    kind: TitleCardKind = "title"
+    # A short label drawn in a rounded chip after the last line.
+    chip: Optional[str] = Field(default=None, max_length=TITLE_CARD_CHIP_CHARS)
+    # A product name, set larger than the lines.
+    wordmark: Optional[str] = Field(default=None, max_length=TITLE_CARD_WORDMARK_CHARS)
+    animation: TitleCardAnimation = "words"
+    ground: TitleCardGround = "auto"
+    # None uses the project's accent color.
+    accent: Optional[str] = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    align: Literal["center", "left"] = "center"
+    enabled: bool = True
+
+    # As with captions, a value this version does not know falls back
+    # instead of failing the load.
+    @field_validator("start", mode="before")
+    @classmethod
+    def _start_in_range(cls, value: Any) -> Any:
+        return max(0.0, float(value)) if _is_number(value) else 0.0
+
+    @field_validator("duration", mode="before")
+    @classmethod
+    def _duration_in_range(cls, value: Any) -> Any:
+        if not _is_number(value):
+            return 2.8
+        return min(TITLE_CARD_MAX_SEC, max(TITLE_CARD_MIN_SEC, float(value)))
+
+    @field_validator("lines", mode="before")
+    @classmethod
+    def _clean_lines(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            value = value.splitlines()
+        if not isinstance(value, (list, tuple)):
+            return []
+        lines = [_short_text(line, TITLE_CARD_LINE_CHARS) for line in value]
+        return [line for line in lines if line][:TITLE_CARD_MAX_LINES]
+
+    @field_validator("chip", mode="before")
+    @classmethod
+    def _clean_chip(cls, value: Any) -> Any:
+        return _short_text(value, TITLE_CARD_CHIP_CHARS)
+
+    @field_validator("wordmark", mode="before")
+    @classmethod
+    def _clean_wordmark(cls, value: Any) -> Any:
+        return _short_text(value, TITLE_CARD_WORDMARK_CHARS)
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _known_kind(cls, value: Any) -> Any:
+        return value if value in get_args(TitleCardKind) else "title"
+
+    @field_validator("animation", mode="before")
+    @classmethod
+    def _known_animation(cls, value: Any) -> Any:
+        return value if value in get_args(TitleCardAnimation) else "words"
+
+    @field_validator("ground", mode="before")
+    @classmethod
+    def _known_ground(cls, value: Any) -> Any:
+        return value if value in get_args(TitleCardGround) else "auto"
+
+    @field_validator("align", mode="before")
+    @classmethod
+    def _known_align(cls, value: Any) -> Any:
+        return "left" if value == "left" else "center"
+
+    @field_validator("accent", mode="before")
+    @classmethod
+    def _hex_or_unset(cls, value: Any) -> Any:
+        if isinstance(value, str) and _HEX_COLOR.match(value):
+            return value.lower()
+        return None
+
+
 class WaveformData(BaseModel):
     samplesPerSecond: int = 20
     peaks: list[float] = Field(default_factory=list)
@@ -380,6 +478,7 @@ class ProjectEDL(BaseModel):
     cuts: list[CutSegment] = Field(default_factory=list)
     zoomKeyframes: list[ZoomKeyframe] = Field(default_factory=list)
     chapters: list[ChapterMarker] = Field(default_factory=list)
+    cards: list[TitleCard] = Field(default_factory=list)
     waveform: WaveformData = Field(default_factory=WaveformData)
     style: VideoStyle = Field(default_factory=VideoStyle)
     status: Literal["ingested", "analyzing", "ready", "error"] = "ingested"
@@ -387,6 +486,19 @@ class ProjectEDL(BaseModel):
     generation: Optional[GenerationReceipt] = None
     # Recorded for generated walkthroughs. Uploads and older projects have none.
     pointer: Optional[PointerTrack] = None
+
+    @field_validator("cards", mode="before")
+    @classmethod
+    def _usable_cards(cls, value: Any) -> Any:
+        """Keep the cards that have an id, so one bad entry cannot fail the load."""
+        if not isinstance(value, (list, tuple)):
+            return []
+        return [
+            item
+            for item in value
+            if isinstance(item, TitleCard)
+            or (isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"])
+        ]
 
 
 class ProjectSummary(BaseModel):

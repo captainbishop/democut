@@ -4,6 +4,7 @@ import {
   Captions,
   Frame,
   MousePointer2,
+  Type,
   Palette,
   SunMedium,
   Timer,
@@ -13,6 +14,7 @@ import {
 import type { ProjectEDL } from "../../types/edl";
 import CameraTab from "./CameraTab";
 import CaptionsTab from "./CaptionsTab";
+import CardsSection from "./CardsSection";
 import ChaptersTab from "./ChaptersTab";
 import CursorSection from "./CursorSection";
 import FrameTab from "./FrameTab";
@@ -47,6 +49,13 @@ export const INSPECTOR_TABS = [
     icon: ZoomIn,
     Body: CameraTab,
     count: (project: ProjectEDL) => project.zoomKeyframes.length,
+  },
+  {
+    id: "cards",
+    label: "Cards",
+    icon: Type,
+    Body: CardsSection,
+    count: (project: ProjectEDL) => project.cards?.length ?? 0,
   },
   {
     id: "chapters",

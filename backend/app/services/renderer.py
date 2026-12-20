@@ -37,6 +37,7 @@ from .ffmpeg_utils import project_media_paths, resolve_ffmpeg
 from .look import FrameLook
 from .themes import DEFAULT_ACCENT, SHADOW_DEFAULT_OPACITY, shadow_opacity
 from .pointer import cursor_renderer
+from .title_card_render import TitleCardRenderer
 
 TARGET_FPS = 30
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
@@ -1295,6 +1296,10 @@ def render_project(
             heading_font=edl.style.headingFont,
         )
 
+    card_renderer = TitleCardRenderer(
+        edl.cards, spans, edl.style, edl.source.duration, width, height
+    )
+
     ffmpeg = resolve_ffmpeg()
     temp_audio = project_dir / "rendered_audio.m4a"
     audio_path: Path | None = None
@@ -1497,10 +1502,12 @@ def render_project(
                         np.clip(blended, 0.0, 255.0).round().astype(np.uint8)
                     )
 
-                if caption_renderer is not None and not span.muted:
-                    caption_renderer.apply(canvas, src_t)
-                if chapter_renderer is not None and not span.muted:
-                    chapter_renderer.apply(canvas, src_t)
+                # A title card covers the frame, captions and chapter titles included.
+                if not (card_renderer and card_renderer.apply(canvas, src_t)):
+                    if caption_renderer is not None and not span.muted:
+                        caption_renderer.apply(canvas, src_t)
+                    if chapter_renderer is not None and not span.muted:
+                        chapter_renderer.apply(canvas, src_t)
 
                 try:
                     proc.stdin.write(canvas.tobytes())

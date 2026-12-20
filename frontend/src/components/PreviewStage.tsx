@@ -31,10 +31,12 @@ import {
   findNextKeptTime,
   sourceToEditedTime,
 } from "../engine/playback";
+import { cardAtSourceTime, resolveCards } from "../engine/titleCards";
 import { clamp, formatPrecise } from "../lib/format";
 import CaptionOverlay from "./CaptionOverlay";
 import LookOverlay from "./LookOverlay";
 import PointerOverlay from "./PointerOverlay";
+import TitleCardOverlay from "./TitleCardOverlay";
 
 const ASPECT_VALUES: Record<VideoStyle["aspectRatio"], number> = {
   "16:9": 16 / 9,
@@ -133,6 +135,14 @@ export default function PreviewStage({
   );
   const fastForwarding =
     !bypassEdits && activeSpan !== null && activeSpan.speed > 1;
+
+  // A title card covers the frame, captions and chapter titles included.
+  const titleCards = useMemo(
+    () => resolveCards(project.cards, spans, project.source.duration),
+    [project.cards, spans, project.source.duration],
+  );
+  const cardUp =
+    !bypassEdits && cardAtSourceTime(titleCards, spans, currentTime) !== null;
 
   // Active chapter title card (1:1 with renderer.py _ChapterRenderer.apply).
   const activeChapter = useMemo(() => {
@@ -507,7 +517,7 @@ export default function PreviewStage({
               </div>
             )}
 
-            {activeChapter && (
+            {activeChapter && !cardUp && (
               <div
                 className="pointer-events-none absolute z-20 flex items-center border border-white/15 bg-zinc-950/90"
                 style={{
@@ -561,6 +571,7 @@ export default function PreviewStage({
           </div>
 
           {!bypassEdits &&
+            !cardUp &&
             style.captions.enabled &&
             !(
               activeSpan !== null &&
@@ -576,6 +587,15 @@ export default function PreviewStage({
                 shortSide={shortSide}
               />
             )}
+          <TitleCardOverlay
+            project={project}
+            cards={titleCards}
+            spans={spans}
+            videoRef={videoRef}
+            frameWidth={frameW}
+            frameHeight={frameH}
+            hidden={bypassEdits}
+          />
         </div>
       </div>
 

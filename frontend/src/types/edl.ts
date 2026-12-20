@@ -1,4 +1,5 @@
 import type { BackdropId } from "../engine/backdrops";
+import { normalizeTitleCards, type TitleCard } from "../engine/titleCards";
 
 export interface SourceMedia {
   filename: string;
@@ -334,6 +335,7 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
   return {
     ...edl,
     chapters: edl.chapters ?? [],
+    cards: normalizeTitleCards(edl.cards),
     style: {
       ...(style as VideoStyle),
       silenceMode:
@@ -391,6 +393,8 @@ export interface ProjectEDL {
   cuts: CutSegment[];
   zoomKeyframes: ZoomKeyframe[];
   chapters: ChapterMarker[];
+  /** Full-frame title cards. Absent in projects saved before they existed. */
+  cards?: TitleCard[];
   waveform: WaveformData;
   style: VideoStyle;
   status: "ingested" | "analyzing" | "ready" | "error";

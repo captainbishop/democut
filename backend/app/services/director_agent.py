@@ -12,6 +12,7 @@ import httpx
 from ..models import ProjectEDL
 from .analyzer import SINGLE_WORD_FILLERS
 from .caption_styles import CAPTION_FONTS, CAPTION_SCALE_MAX, CAPTION_SCALE_MIN
+from .card_phrases import CARD_SPANS, card_call
 from .color_names import COLOR_MENTION, COLOR_WORD, color_hex
 from .director_cursor import cursor_call, cursor_modifier, cursor_values
 from .director_phrases import (
@@ -31,6 +32,7 @@ from .director_phrases import (
     specific_call,
     wants_new_wording,
 )
+from .title_cards import card_text
 from .director_tools import (
     NARRATION_WORDS_PER_SEC,
     TOOL_SCHEMAS,
@@ -475,7 +477,7 @@ def _split_clauses(instruction: str) -> list[str]:
         return f"\x00{len(store) - 1}\x00"
 
     protected = instruction
-    for pattern in (*_QUOTED_SPANS, *KEEP_TOGETHER):
+    for pattern in (*_QUOTED_SPANS, *KEEP_TOGETHER, *CARD_SPANS):
         protected = pattern.sub(_stash, protected)
 
     clauses: list[str] = []
@@ -905,10 +907,13 @@ def _read_locally(
         if is_courtesy(clause):
             continue
         clause = as_removal(clause) or clause
-        if is_told_not_to(clause):
+        # A title card's words are free text, so a card edit is read before
+        # anything in those words can look like a refusal or a rewrite.
+        card = card_call(current, clause)
+        if card is None and is_told_not_to(clause):
             unapplied.append(UnappliedPart(clause, "negated"))
             continue
-        if not is_question(clause):
+        if card is None and not is_question(clause):
             # "The narration is clumsy, fix it" is one request in two clauses.
             if rewording is not None and (
                 repeats_request(clause) or wants_new_wording(current, clause)
@@ -921,7 +926,7 @@ def _read_locally(
                 removing = False
                 continue
         rewording = None
-        call = None if is_question(clause) else _read_clause(current, clause)
+        call = card or (None if is_question(clause) else _read_clause(current, clause))
         if call is None and removing and _BARE_OBJECT.match(clause):
             # "remove the dead air and the ums": the second part borrows the verb.
             call = _read_clause(current, f"remove {clause}")
@@ -1092,13 +1097,19 @@ def _project_listing(edl: ProjectEDL) -> str:
     zoom_lines = [f"{z.start:.2f}-{z.end:.2f}s {z.scale:.2f}x" for z in zooms]
     chapters = sorted(edl.chapters, key=lambda c: c.time)
     chapter_lines = [f'{c.time:.2f}s "{c.title}"' for c in chapters]
+    cards = sorted(edl.cards, key=lambda c: c.start)
+    card_lines = [
+        f'{c.start:.2f}s, {c.duration:.1f}s, {c.kind} "{card_text(c)}"' for c in cards
+    ]
     return (
         "Cuts in effect (number. start-end, reason, words removed):\n"
         f"{_numbered(cut_lines)}\n"
         "Zooms (number. start-end, scale):\n"
         f"{_numbered(zoom_lines)}\n"
         "Chapters (number. time, title):\n"
-        f"{_numbered(chapter_lines)}"
+        f"{_numbered(chapter_lines)}\n"
+        "Title cards, full-frame titles (number. start, length, text):\n"
+        f"{_numbered(card_lines)}"
     )
 
 
@@ -1136,8 +1147,8 @@ played fast. The silence threshold is how long a gap must be to count.
 - Filler words are sounds like "um" and "uh".
 - A zoom moves the camera in on the screen for a stretch of time. Scale 1.0
 is no zoom and 2.0 is twice as close.
-- A chapter is a title card shown at a moment in the video to mark the start
-of a section.
+- A chapter is a small corner label shown at a moment in the video to mark
+the start of a section.
 - Captions are the spoken words shown as text on the video.
 - Framing is how the recording sits in the frame: padding is the space around
 it, the corner radius rounds its corners, the shadow sits under it. The

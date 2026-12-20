@@ -1,0 +1,75 @@
+{
+  "minDuration": 1,
+  "maxDuration": 10,
+  "maxLines": 3,
+  "maxLineChars": 80,
+  "maxChipChars": 24,
+  "maxWordmarkChars": 40,
+  "defaultAccent": "#f97316",
+  "defaultFont": "inter",
+  "fadeSec": 0.2,
+  "minVisibleSec": 0.4,
+  "leadSec": 0.12,
+  "luminanceSplit": 0.4,
+  "grounds": {
+    "light": { "ground": "#f6f5f1", "text": "#16150f" },
+    "dark": { "ground": "#0b0b0d", "text": "#f5f5f2" },
+    "blur": { "ground": "#000000", "text": "#ffffff", "dim": 0.52, "blur": 28 }
+  },
+  "kinds": {
+    "title": { "size": 0.124, "duration": 2.8 },
+    "section": { "size": 0.1, "duration": 2.6 },
+    "end": { "size": 0.124, "duration": 3.6 }
+  },
+  "type": {
+    "leading": 1.08,
+    "tracking": -0.022,
+    "maxWidth": 0.86,
+    "maxHeight": 0.72,
+    "minSize": 0.03,
+    "shrink": 0.94,
+    "keepSingleLandscape": 0.55,
+    "keepSinglePortrait": 0.8,
+    "wrapsLandscape": 2,
+    "wrapsPortrait": 3,
+    "rowsLandscape": 4,
+    "rowsPortrait": 7,
+    "opticalLift": 0.012
+  },
+  "chip": {
+    "size": 0.72,
+    "padX": 0.42,
+    "padY": 0.24,
+    "radius": 0.3,
+    "gap": 0.3,
+    "fill": 0.09,
+    "border": 0.22,
+    "borderWidth": 0.03,
+    "in": 0.3
+  },
+  "wordmark": {
+    "size": 0.18,
+    "tracking": -0.04,
+    "at": 0.55,
+    "cross": 0.22,
+    "in": 0.5,
+    "distance": 0.14
+  },
+  "words": {
+    "stagger": 0.09,
+    "in": 0.34,
+    "hold": 0.16,
+    "settle": 0.42,
+    "distance": 0.16,
+    "budget": 0.55
+  },
+  "rise": { "stagger": 0.12, "in": 0.55, "distance": 0.45, "budget": 0.5 },
+  "fade": { "in": 0.5 },
+  "typed": {
+    "charsPerSec": 24,
+    "budget": 0.6,
+    "caretWidth": 0.06,
+    "caretGap": 0.05,
+    "caretBlink": 1.06
+  }
+}

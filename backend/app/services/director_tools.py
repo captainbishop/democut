@@ -7,6 +7,7 @@ from typing import Any, Callable, Literal
 
 from ..models import ChapterMarker, CutSegment, ProjectEDL, TranscriptWord, ZoomKeyframe
 from .backdrops import PRESET_IDS
+from .card_tools import CARD_TOOL_SCHEMAS, CARD_TOOLS
 from .caption_styles import (
     CAPTION_FONTS,
     CAPTION_PRESET_IDS,
@@ -2059,6 +2060,19 @@ TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
 }
 
 
+def _card_tool(name: str) -> Callable[..., tuple[ProjectEDL, ToolActionResult]]:
+    def run(edl: ProjectEDL, **arguments: Any) -> tuple[ProjectEDL, ToolActionResult]:
+        new_edl, outcome = CARD_TOOLS[name](edl, **arguments)
+        return new_edl, ToolActionResult(
+            tool=name, summary=outcome.summary, args=outcome.args, changed=outcome.changed
+        )
+
+    return run
+
+
+TOOL_FUNCS.update({name: _card_tool(name) for name in CARD_TOOLS})
+
+
 def _schema(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {
         "type": "function",
@@ -2621,6 +2635,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         ["part", "reason"],
     ),
 ]
+
+
+# The title card tools go before cannot_apply, which stays last.
+TOOL_SCHEMAS[-1:-1] = [_schema(*entry) for entry in CARD_TOOL_SCHEMAS]
 
 
 def _normalize_call(call: Any) -> tuple[str, dict[str, Any]]:

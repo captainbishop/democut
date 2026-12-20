@@ -450,11 +450,11 @@ def test_command_endpoint_saves_edl() -> None:
         shutil.rmtree(proj_dir, ignore_errors=True)
 
 
-def test_director_exposes_thirty_two_tools() -> None:
+def test_director_exposes_thirty_five_tools() -> None:
     from app.services.director_tools import TOOL_FUNCS, TOOL_SCHEMAS
 
     names = [schema["function"]["name"] for schema in TOOL_SCHEMAS]
-    assert len(names) == 32
+    assert len(names) == 35
     assert "set_backdrop_color" in names
     assert {"set_theme", "set_look"} <= set(names)
     assert {"auto_chapters", "polish_demo"} <= set(names)

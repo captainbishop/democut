@@ -79,6 +79,7 @@ describe("inspector tabs", () => {
       "cursor",
       "pacing",
       "camera",
+      "cards",
       "chapters",
     ]);
     expect(new Set(INSPECTOR_TAB_IDS).size).toBe(INSPECTOR_TABS.length);

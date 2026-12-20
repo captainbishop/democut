@@ -19,6 +19,7 @@ from app.models import (
     PointerTrack,
     ProjectEDL,
     SourceMedia,
+    TitleCard,
     TranscriptWord,
     VideoStyle,
     ZoomKeyframe,
@@ -2354,3 +2355,252 @@ def test_model_can_pick_a_theme_and_nudge_the_look(
     assert after.aspectRatio == "9:16"
     assert after.captions.enabled is False
     assert result.edl.model_dump(exclude={"style"}) == before.model_dump(exclude={"style"})
+
+
+# --- Title cards --------------------------------------------------------------
+
+
+def _carded(**style: Any) -> ProjectEDL:
+    """The 20 s project with an intro, a section and an end card."""
+    return _project(**style).model_copy(
+        update={
+            "cards": [
+                TitleCard(id="card_0", start=0.0, duration=2.8, lines=["Cloud agents."]),
+                TitleCard(
+                    id="card_1", start=8.0, duration=2.6, lines=["Build and test"], kind="section"
+                ),
+                TitleCard(
+                    id="card_2", start=16.4, duration=3.6, lines=["Ready to ship."], kind="end"
+                ),
+            ]
+        }
+    )
+
+
+def card_fields(name: str, *expected: Any) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        assert [getattr(card, name) for card in after.cards] == list(expected)
+
+    return check
+
+
+def card_list(*expected: tuple[str, float, float, list[str]]) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        assert [(c.kind, c.start, c.duration, c.lines) for c in after.cards] == list(expected)
+
+    return check
+
+
+_INTRO_CARD = ("title", 0.0, 2.8, ["Cloud agents."])
+_SECTION_CARD = ("section", 8.0, 2.6, ["Build and test"])
+_END_CARD = ("end", 16.4, 3.6, ["Ready to ship."])
+
+# Each phrase starts from a project with no cards.
+ADDS_A_CARD = [
+    ("add an intro card that says Cloud agents.", card_list(_INTRO_CARD)),
+    ('open with the title "Ship faster"', card_list(("title", 0.0, 2.8, ["Ship faster"]))),
+    (
+        "add a title at 0:14 saying Build and test iOS apps",
+        card_list(("section", 14.0, 2.6, ["Build and test iOS apps"])),
+    ),
+    (
+        "end with our name Grok Build",
+        both(card_list(("end", 16.4, 3.6, [])), card_fields("wordmark", "Grok Build")),
+    ),
+    (
+        "add an end card that says Verified. Ready to ship.",
+        card_list(("end", 16.4, 3.6, ["Verified. Ready to ship."])),
+    ),
+    (
+        "add a title card that says Build and test iOS apps / with Mac VMs",
+        card_list(("title", 0.0, 2.8, ["Build and test iOS apps", "with Mac VMs"])),
+    ),
+    (
+        "could you add an intro card saying Never stop and don't look back, thanks",
+        card_list(("title", 0.0, 2.8, ["Never stop and don't look back"])),
+    ),
+    (
+        "add a section card at 0:08 that says Step two for 4 seconds",
+        card_list(("section", 8.0, 4.0, ["Step two"])),
+    ),
+    (
+        "start the video with a card that says We rewrote the script",
+        card_list(("title", 0.0, 2.8, ["We rewrote the script"])),
+    ),
+    (
+        "add an end card with our name DemoCut",
+        both(card_list(("end", 16.4, 3.6, [])), card_fields("wordmark", "DemoCut")),
+    ),
+]
+
+# Each phrase starts from the project with three cards.
+CHANGES_A_CARD = [
+    (
+        "change the intro text to Ship faster.",
+        card_list(("title", 0.0, 2.8, ["Ship faster."]), _SECTION_CARD, _END_CARD),
+    ),
+    (
+        "make the end card say Thanks for watching",
+        card_list(_INTRO_CARD, _SECTION_CARD, ("end", 16.4, 3.6, ["Thanks for watching"])),
+    ),
+    ("make the title cards stay longer", card_fields("duration", 3.8, 3.6, 3.6)),
+    ("make the first card 4 seconds", card_fields("duration", 4.0, 2.6, 3.6)),
+    ("make the cards a bit shorter", card_fields("duration", 2.3, 2.1, 3.1)),
+    ("use the typed animation on the intro", card_fields("animation", "type", "words", "words")),
+    ("use the fade animation", card_fields("animation", "fade", "fade", "fade")),
+    ("put the titles on a dark background", card_fields("ground", "dark", "dark", "dark")),
+    (
+        "use a blurred background behind the end card",
+        card_fields("ground", "auto", "auto", "blur"),
+    ),
+    ("add a macOS chip to the second card", card_fields("chip", None, "macOS", None)),
+    ("left align the second card", card_fields("align", "center", "left", "center")),
+    ("move the second card to 0:11", card_fields("start", 0.0, 11.0, 16.4)),
+    (
+        "make the title cards' accent blue",
+        lambda before, after: len({card.accent for card in after.cards}) == 1
+        and after.cards[0].accent is not None
+        or pytest.fail("accent not set"),
+    ),
+    ("hide the end card", card_fields("enabled", True, True, False)),
+    ("remove the end card", card_list(_INTRO_CARD, _SECTION_CARD)),
+    ("delete the second card", card_list(_INTRO_CARD, _END_CARD)),
+    ("remove all title cards", card_list()),
+    ("I don't want the title cards", card_list()),
+]
+
+
+@pytest.mark.parametrize(("phrase", "check"), ADDS_A_CARD, ids=[row[0] for row in ADDS_A_CARD])
+def test_card_wording_adds_exactly_one_card(phrase: str, check: Check) -> None:
+    before = _project()
+    result = _run(phrase, before)
+    check(before, result.edl)
+    _assert_only_changed(before, result.edl, ("cards",))
+    assert len(result.edl.cards) == 1
+    assert [action.tool for action in result.actions] == ["add_title_card"]
+    assert all(action.changed for action in result.actions)
+    assert result.unapplied == ()
+
+
+@pytest.mark.parametrize(
+    ("phrase", "check"), CHANGES_A_CARD, ids=[row[0] for row in CHANGES_A_CARD]
+)
+def test_card_wording_changes_only_the_cards(phrase: str, check: Check) -> None:
+    before = _carded()
+    result = _run(phrase, before)
+    check(before, result.edl)
+    _assert_only_changed(before, result.edl, ("cards",))
+    assert all(action.changed for action in result.actions)
+    assert result.unapplied == ()
+
+
+@pytest.mark.parametrize(
+    ("phrase", "paths"),
+    [
+        ("add a chapter called Setup at 0:08", ("chapters",)),
+        ("put a title at 0:08 that says Setup", ("chapters",)),
+        ("add a heading called Setup at 0:08", ("chapters",)),
+        ("rename the first chapter to Welcome", ("chapters",)),
+        ("get rid of all the section titles", ("chapters",)),
+        ("remove the chapters", ("chapters",)),
+        ("make the background black", ("style.backdrop",)),
+    ],
+)
+def test_chapter_and_backdrop_wording_leaves_the_cards_alone(
+    phrase: str, paths: tuple[str, ...]
+) -> None:
+    before = _carded()
+    result = _run(phrase, before)
+    _assert_only_changed(before, result.edl, paths)
+    assert result.unapplied == ()
+
+
+@pytest.mark.parametrize(
+    ("phrase", "reason"),
+    [
+        ("don't remove the title cards", "negated"),
+        ("keep the title cards", "negated"),
+        ("remove the intro", "not_understood"),
+        ("skip the intro", "not_understood"),
+        ("make the intro line punchier", "needs_model"),
+        ("what is a title card?", "not_understood"),
+    ],
+)
+def test_wording_near_a_card_edit_changes_nothing(phrase: str, reason: str) -> None:
+    before = _carded()
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert result.actions == []
+    assert [(part.text, part.reason) for part in result.unapplied] == [(phrase, reason)]
+
+
+@pytest.mark.parametrize(
+    ("phrase", "carded", "summary"),
+    [
+        ("remove all title cards", False, "There are no title cards to remove."),
+        ("put the titles on a dark background", False, "There are no title cards."),
+        ("remove the end card", False, "There are no title cards."),
+        ("make the first card 4 seconds", False, "There are no title cards."),
+        ('open with the title "Ship faster"', True, "already covers 0:00"),
+        ("add a title at 0:09 saying Too close", True, "already covers 0:09"),
+        ("make the fifth card 4 seconds", True, "There is no title card 5."),
+        ("put the titles on an automatic background", True, "already set that way"),
+        ("add a section card that says Somewhere", True, "Say where the section card goes"),
+    ],
+)
+def test_card_edit_that_cannot_apply_says_why(phrase: str, carded: bool, summary: str) -> None:
+    before = _carded() if carded else _project()
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert [action.changed for action in result.actions] == [False]
+    assert summary in result.actions[0].summary
+
+
+def test_loose_card_words_keep_their_old_meaning_until_there_are_cards() -> None:
+    for phrase in ("change the intro text to Hello", "use the typed animation on the intro"):
+        assert _run(phrase, _project()).edl.cards == []
+
+
+def test_card_text_is_kept_as_typed_and_quotes_end_it() -> None:
+    result = _run(
+        'add an intro card that says "Ship it. Then sleep." and remove the shadow', _project()
+    )
+    assert result.edl.cards[0].lines == ["Ship it. Then sleep."]
+    assert result.edl.style.shadow is False
+    assert result.unapplied == ()
+
+    result = _run("add an intro card that says Launch day; make it square", _project())
+    assert result.edl.cards[0].lines == ["Launch day"]
+    assert result.edl.style.aspectRatio == "1:1"
+
+    result = _run("add a title card saying Hello, then make it square", _project())
+    assert result.edl.cards[0].lines == ["Hello"]
+    assert result.edl.style.aspectRatio == "1:1"
+
+
+def test_system_prompt_lists_the_title_cards() -> None:
+    prompt = _system_prompt(_carded())
+    assert "Title cards, full-frame titles (number. start, length, text):" in prompt
+    assert '1. 0.00s, 2.8s, title "Cloud agents."' in prompt
+    assert '3. 16.40s, 3.6s, end "Ready to ship."' in prompt
+    assert "full-frame titles (number. start, length, text):\nnone" in _system_prompt(_project())
+
+
+def test_model_can_add_and_change_title_cards(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = [
+        {"name": "add_title_card", "arguments": {"text": ["Mid point"], "kind": "section", "time": 5}},
+        {"name": "update_title_card", "arguments": {"all": True, "animation": "rise"}},
+    ]
+    monkeypatch.setattr(
+        director_agent,
+        "_fireworks_tool_calls",
+        lambda edl, text, key: (calls, {"model": "test", "latency_ms": 1}),
+    )
+    before = _carded()
+    result = run_director_command(
+        before, "add a mid point title and make them all rise", fireworks_api_key="key"
+    )
+    assert result.engine == "fireworks"
+    assert [card.lines for card in result.edl.cards][1] == ["Mid point"]
+    assert {card.animation for card in result.edl.cards} == {"rise"}
+    _assert_only_changed(before, result.edl, ("cards",))

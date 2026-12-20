@@ -48,6 +48,7 @@ import {
 } from "../lib/timeline";
 import useTimelineView from "../hooks/useTimelineView";
 import TimelineClickTicks from "./TimelineClickTicks";
+import TimelineCardLane from "./TimelineCardLane";
 import TimelineCutPopover from "./TimelineCutPopover";
 import TimelineEdgeHandle from "./TimelineEdgeHandle";
 import TimelineFloat from "./TimelineFloat";
@@ -181,6 +182,7 @@ export default function TimelineBar({
   const cutEdgeDragRef = useRef<CutEdgeDrag | null>(null);
   const chapterDragRef = useRef<ChapterDrag | null>(null);
   const zoomDragRef = useRef<ZoomDragInfo | null>(null);
+  const cardDragRef = useRef(false);
   const renameClosedRef = useRef(false);
   const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
@@ -237,7 +239,8 @@ export default function TimelineBar({
       gestureRef.current !== null ||
       cutEdgeDragRef.current !== null ||
       chapterDragRef.current !== null ||
-      zoomDragRef.current !== null,
+      zoomDragRef.current !== null ||
+      cardDragRef.current,
   );
 
   // The bar count doubles each time the timeline doubles in width, so the
@@ -1048,7 +1051,11 @@ export default function TimelineBar({
           aria-label="Timeline"
           tabIndex={-1}
           onScroll={handleScroll}
-          className="h-[98px] overflow-x-auto overflow-y-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`${
+            (project.cards ?? []).length > 0
+              ? "h-[126px] pointer-coarse:h-[138px]"
+              : "h-[98px]"
+          } overflow-x-auto overflow-y-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
         >
           <div style={{ width: contentWidth > 0 ? contentWidth : "100%" }}>
             <TimelineRuler ticks={rulerTicks} step={tickStep} duration={duration} />
@@ -1323,6 +1330,24 @@ export default function TimelineBar({
                 <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-zinc-50 shadow" />
               </div>
             </div>
+
+            {(project.cards ?? []).length > 0 && (
+              <TimelineCardLane
+                project={project}
+                duration={duration}
+                pxPerSec={pxPerSec}
+                currentTime={currentTime}
+                draggingRef={cardDragRef}
+                onSeek={onSeek}
+                onOpen={onSelectChapter}
+                onUpdate={onUpdate}
+                onPreviewEdit={onPreviewEdit}
+                onCommitEdit={onCommitEdit}
+                onSnapGuide={setSnapGuide}
+                onReadout={setDragReadout}
+                onAnnounce={setAnnouncement}
+              />
+            )}
           </div>
         </div>
 
