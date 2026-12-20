@@ -51,6 +51,7 @@ import AuthGate from "./components/AuthGate";
 import StudioTooltip from "./components/StudioTooltip";
 import { useTheme } from "./lib/theme";
 import { ApiError, errorText, isSignInError } from "./lib/errors";
+import { hasAppliedEdit } from "./lib/commandReceipt";
 import { formatWalkthroughLength } from "./lib/format";
 import ErrorText from "./components/ErrorText";
 
@@ -924,7 +925,7 @@ export default function App() {
         instruction,
         useFireworks,
       );
-      if (response.actions.length > 0) {
+      if (hasAppliedEdit(response.actions)) {
         markDirty();
         commitEdl(response.edl);
       }

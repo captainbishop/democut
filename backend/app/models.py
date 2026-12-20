@@ -211,6 +211,17 @@ class CommandRequest(BaseModel):
 class CommandAction(BaseModel):
     tool: str
     summary: str
+    # False when the tool ran but left the project as it was.
+    changed: bool = True
+
+
+class CommandUnapplied(BaseModel):
+    """A part of an instruction that changed nothing, and why."""
+
+    text: str
+    reason: Literal["not_understood", "negated"]
+    detail: str = ""
+    suggestion: str = ""
 
 
 class CommandResponse(BaseModel):
@@ -220,6 +231,7 @@ class CommandResponse(BaseModel):
     message: str
     model: Optional[str] = None
     latencyMs: Optional[int] = None
+    unapplied: list[CommandUnapplied] = Field(default_factory=list)
 
 
 class ExportJobStatus(BaseModel):

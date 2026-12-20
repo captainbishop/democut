@@ -5,8 +5,14 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { Check, Loader2, Sparkles, X } from "lucide-react";
+import { CircleAlert, Loader2, Sparkles, X } from "lucide-react";
 import type { CommandResponse } from "../types/edl";
+import {
+  hasAppliedEdit,
+  nothingUnderstood,
+  receiptChips,
+  type ReceiptChipKind,
+} from "../lib/commandReceipt";
 import { errorText } from "../lib/errors";
 import { shortModelName } from "../lib/format";
 
@@ -29,12 +35,32 @@ const QUICK_COMMANDS = [
 
 interface Receipt {
   actions: CommandResponse["actions"];
+  unapplied: NonNullable<CommandResponse["unapplied"]>;
   engine: CommandResponse["engine"];
   message: string;
   model?: string | null;
   latencyMs?: number | null;
   error?: boolean;
 }
+
+const CHIP_STYLES: Record<ReceiptChipKind, { chip: string; dot: string }> = {
+  applied: {
+    chip: "border-zinc-800 bg-zinc-900/60 text-zinc-300",
+    dot: "bg-emerald-400",
+  },
+  unchanged: {
+    chip: "border-zinc-800 bg-transparent text-zinc-400",
+    dot: "border border-zinc-600",
+  },
+  kept: {
+    chip: "border-zinc-800 bg-transparent text-zinc-400",
+    dot: "border border-zinc-600",
+  },
+  "not-understood": {
+    chip: "border-amber-400/20 bg-amber-500/10 text-amber-300/90",
+    dot: "bg-amber-400",
+  },
+};
 
 function formatEngineLabel(receipt: Receipt): string {
   if (receipt.engine === "fireworks") {
@@ -95,6 +121,7 @@ export default function CommandBar({
       if (response) {
         setReceipt({
           actions: response.actions,
+          unapplied: response.unapplied ?? [],
           engine: response.engine,
           message: response.message,
           model: response.model,
@@ -105,6 +132,7 @@ export default function CommandBar({
     } catch (err) {
       setReceipt({
         actions: [],
+        unapplied: [],
         engine: "local",
         message: errorText(err, "That edit command couldn't be applied.\nTry simpler wording, like \"remove all pauses\"."),
         error: true,
@@ -128,6 +156,9 @@ export default function CommandBar({
   }
 
   const showQuick = focused && instruction.length === 0 && !running && !receipt;
+  const messageOnly =
+    !receipt || receipt.error || nothingUnderstood(receipt.actions, receipt.unapplied);
+  const applied = receipt ? hasAppliedEdit(receipt.actions) : false;
 
   return (
     <div className="relative shrink-0 border-t border-zinc-900 bg-background px-4 py-2">
@@ -152,22 +183,29 @@ export default function CommandBar({
 
       {receipt && (
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-          {receipt.actions.map((action, index) => (
+          {!messageOnly &&
+            receiptChips(receipt.actions, receipt.unapplied).map((chip, index) => (
+              <span
+                key={`${chip.kind}-${index}`}
+                data-receipt={chip.kind}
+                className={`inline-flex max-w-[calc(100%-1.75rem)] items-center gap-1.5 rounded-xl border px-2 py-0.5 ${CHIP_STYLES[chip.kind].chip}`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${CHIP_STYLES[chip.kind].dot}`}
+                />
+                {chip.text}
+              </span>
+            ))}
+          {messageOnly && (
             <span
-              key={`${action.tool}-${index}`}
-              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-zinc-300"
+              data-receipt="message"
+              className="inline-flex max-w-[calc(100%-1.75rem)] items-center gap-1.5 rounded-xl border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300/90"
             >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-              {action.summary}
-            </span>
-          ))}
-          {receipt.actions.length === 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300/90">
-              <Check className="h-3 w-3 shrink-0 opacity-60" />
+              <CircleAlert className="h-3 w-3 shrink-0 opacity-60" />
               {receipt.message.replace("\n", " ")}
             </span>
           )}
-          {receipt.actions.length > 0 && (
+          {applied && (
             <>
               <span className="inline-flex items-center rounded-full border border-zinc-800 bg-zinc-900/60 px-2 py-0.5 text-[10px] font-medium tracking-[0.04em] text-zinc-400">
                 {formatEngineLabel(receipt)}

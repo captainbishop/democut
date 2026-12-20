@@ -47,6 +47,7 @@ from .models import (  # noqa: E402  (imports must follow .env loading)
     CommandAction,
     CommandRequest,
     CommandResponse,
+    CommandUnapplied,
     ElevenLabsVoiceoverRequest,
     ExportJobStatus,
     ExportPreset,
@@ -75,7 +76,7 @@ from .services.auth import (
     is_multiuser_required,
 )
 from .services.autozoom import detect_auto_zoom, merge_click_markers
-from .services.director_agent import run_director_command
+from .services.director_agent import command_message, run_director_command
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
     extract_mono_wav,
@@ -642,23 +643,27 @@ def run_command(
         use_fireworks=request.useFireworks,
     )
     actions = [
-        CommandAction(tool=action.tool, summary=action.summary)
+        CommandAction(tool=action.tool, summary=action.summary, changed=action.changed)
         for action in result.actions
     ]
-    if actions:
+    if any(action.changed for action in actions):
         _save_edl(proj_dir, result.edl)
-    message = (
-        "; ".join(action.summary for action in actions)
-        if actions
-        else "No recognized commands in instruction; project unchanged."
-    )
     return CommandResponse(
         edl=result.edl,
         actions=actions,
         engine=result.engine,
-        message=message,
+        message=command_message(result.actions, result.unapplied),
         model=result.model,
         latencyMs=result.latency_ms,
+        unapplied=[
+            CommandUnapplied(
+                text=part.text,
+                reason=part.reason,
+                detail=part.detail,
+                suggestion=part.suggestion,
+            )
+            for part in result.unapplied
+        ],
     )
 
 

@@ -1,0 +1,1364 @@
+from __future__ import annotations
+
+import copy
+import json
+import re
+import shutil
+import uuid
+from typing import Any, Callable
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import DATA_DIR, app
+from app.models import (
+    ChapterMarker,
+    CutSegment,
+    ProjectEDL,
+    SourceMedia,
+    TranscriptWord,
+    VideoStyle,
+    ZoomKeyframe,
+)
+from app.services import director_agent
+from app.services.director_agent import (
+    _system_prompt,
+    command_message,
+    run_director_command,
+)
+from app.services.director_tools import (
+    TOOL_FUNCS,
+    TOOL_SCHEMAS,
+    _sync_words,
+    adjust_zoom_scales,
+    cannot_apply,
+    clear_chapters,
+    cut_fillers,
+    cut_words_matching,
+    execute_tool_calls,
+    remove_zoom,
+    restore_cut,
+    update_chapter,
+    update_zoom,
+    zoom_on_words,
+)
+
+Check = Callable[[ProjectEDL, ProjectEDL], None]
+
+_WORDS = [
+    ("um", 0.4, 0.7),
+    ("hello", 0.9, 1.3),
+    ("world", 1.4, 1.8),
+    ("you", 3.0, 3.2),
+    ("know", 3.3, 3.6),
+    ("edit", 4.0, 4.4),
+    ("with", 4.5, 4.8),
+    ("it", 4.9, 5.1),
+    ("um", 7.0, 7.3),
+    ("click", 8.0, 8.4),
+    ("deploy", 8.5, 9.0),
+    ("dashboard", 14.0, 14.6),
+    ("ship", 16.0, 16.5),
+]
+
+
+def _project(project_id: str = "ewt", **style: Any) -> ProjectEDL:
+    """A 20 s project: 13 words, two cuts, two zooms, two chapters."""
+    words = [
+        TranscriptWord(id=f"w_{idx}", text=text, start=start, end=end)
+        for idx, (text, start, end) in enumerate(_WORDS)
+    ]
+    cuts = [
+        CutSegment(id="cut_0", start=0.35, end=0.75, reason="filler"),
+        CutSegment(id="cut_1", start=2.0, end=2.8, reason="silence"),
+    ]
+    return ProjectEDL(
+        projectId=project_id,
+        source=SourceMedia(
+            filename="demo.mp4",
+            width=1280,
+            height=720,
+            fps=30.0,
+            duration=20.0,
+            mediaUrl=f"/media/{project_id}/normalized.mp4",
+        ),
+        words=_sync_words(words, cuts),
+        cuts=cuts,
+        zoomKeyframes=[
+            ZoomKeyframe(id="zoom_0", start=4.8, end=6.0, scale=1.6),
+            ZoomKeyframe(id="zoom_1", start=11.5, end=13.0, scale=1.8),
+        ],
+        chapters=[
+            ChapterMarker(id="chapter_0", time=0.0, title="Intro"),
+            ChapterMarker(id="chapter_1", time=5.0, title="Build"),
+        ],
+        style=VideoStyle(**style),
+        status="ready",
+    )
+
+
+def _at(dump: dict[str, Any], path: str) -> Any:
+    value: Any = dump
+    for key in path.split("."):
+        value = value[key]
+    return value
+
+
+def _without(dump: dict[str, Any], paths: tuple[str, ...]) -> str:
+    """The EDL as JSON text with the named paths taken out."""
+    pruned = copy.deepcopy(dump)
+    for path in paths:
+        *parents, leaf = path.split(".")
+        holder = pruned
+        for key in parents:
+            holder = holder[key]
+        del holder[leaf]
+    return json.dumps(pruned, sort_keys=True)
+
+
+def _assert_only_changed(
+    before: ProjectEDL, after: ProjectEDL, paths: tuple[str, ...]
+) -> None:
+    old, new = before.model_dump(), after.model_dump()
+    assert _without(new, paths) == _without(old, paths)
+    for path in paths:
+        assert _at(new, path) != _at(old, path), f"{path} did not change"
+
+
+def _run(phrase: str, edl: ProjectEDL) -> director_agent.DirectorResult:
+    return run_director_command(edl, phrase, use_fireworks=False)
+
+
+# --- What a case expects ------------------------------------------------------
+
+
+def style(**expected: Any) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        for key, value in expected.items():
+            assert getattr(after.style, key) == value
+
+    return check
+
+
+def captions(**expected: Any) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        for key, value in expected.items():
+            assert getattr(after.style.captions, key) == value
+
+    return check
+
+
+def added_cuts(*spans: tuple[float, float, str], cut_words: list[str]) -> Check:
+    """The old cuts are intact and exactly these new ones were added."""
+
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        old = [cut.model_dump() for cut in before.cuts]
+        new = [cut.model_dump() for cut in after.cuts]
+        assert all(cut in new for cut in old)
+        added = [cut for cut in new if cut not in old]
+        assert [(c["start"], c["end"], c["reason"], c["enabled"]) for c in added] == [
+            (start, end, reason, True) for start, end, reason in spans
+        ]
+        assert [word.text for word in after.words if word.cut] == cut_words
+
+    return check
+
+
+def cuts_enabled(*flags: bool, cut_words: list[str]) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        assert [cut.enabled for cut in after.cuts] == list(flags)
+        assert [(c.id, c.start, c.end) for c in after.cuts] == [
+            (c.id, c.start, c.end) for c in before.cuts
+        ]
+        assert [word.text for word in after.words if word.cut] == cut_words
+
+    return check
+
+
+def zooms(*expected: tuple[float, float, float]) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        assert [(z.start, z.end, z.scale) for z in after.zoomKeyframes] == list(expected)
+
+    return check
+
+
+def chapters(*expected: tuple[float, str]) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        assert [(c.time, c.title) for c in after.chapters] == list(expected)
+
+    return check
+
+
+def both(*checks: Check) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        for one in checks:
+            one(before, after)
+
+    return check
+
+
+def auto_chapters(before: ProjectEDL, after: ProjectEDL) -> None:
+    assert len(after.chapters) >= 2
+    assert all(chapter.id.startswith("ch_auto_") for chapter in after.chapters)
+
+
+def tightened(before: ProjectEDL, after: ProjectEDL) -> None:
+    assert after.style.silenceMode == "cut"
+    assert after.style.silenceThreshold <= 0.45
+    assert all(cut.enabled for cut in after.cuts)
+    assert any(c.reason == "filler" and c.start == 0.35 for c in after.cuts)
+
+
+def fitted(target: int) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        assert after.style.targetDurationSec == target
+        assert any(c.reason == "filler" and c.start == 0.35 for c in after.cuts)
+
+    return check
+
+
+def threshold(seconds: float) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        assert after.style.silenceThreshold == seconds
+        kept = [c for c in after.cuts if c.reason != "silence"]
+        assert [c.model_dump() for c in kept] == [
+            c.model_dump() for c in before.cuts if c.reason != "silence"
+        ]
+
+    return check
+
+
+_INTRO, _BUILD = (0.0, "Intro"), (5.0, "Build")
+_ZOOM_1, _ZOOM_2 = (4.8, 6.0, 1.6), (11.5, 13.0, 1.8)
+_FIT_PATHS = ("style.targetDurationSec", "style.silenceThreshold", "cuts")
+
+
+def case(
+    phrase: str, paths: tuple[str, ...], check: Check, **setup: Any
+) -> Any:
+    return pytest.param(phrase, paths, check, setup, id=phrase)
+
+
+EDITING_TERMS = [
+    # Framing and backdrop
+    case("add a drop shadow", ("style.shadow",), style(shadow=True), shadow=False),
+    case("remove the shadow", ("style.shadow",), style(shadow=False)),
+    case("padding 80", ("style.padding",), style(padding=80)),
+    case("increase padding to 100px", ("style.padding",), style(padding=100)),
+    case("more padding", ("style.padding",), style(padding=64)),
+    case("less padding", ("style.padding",), style(padding=32)),
+    case("corner radius 24", ("style.cornerRadius",), style(cornerRadius=24)),
+    case("round the corners more", ("style.cornerRadius",), style(cornerRadius=26)),
+    case("sharp corners", ("style.cornerRadius",), style(cornerRadius=0)),
+    case("square corners", ("style.cornerRadius",), style(cornerRadius=0)),
+    case("switch to emerald", ("style.backdrop",), style(backdrop="emerald-dusk")),
+    case("use a darker background", ("style.backdrop",), style(backdrop="clean-dark")),
+    case(
+        "use a darker background",
+        ("style.backdrop",),
+        style(backdrop="solid-black"),
+        backdrop="clean-dark",
+    ),
+    case("make it vertical", ("style.aspectRatio",), style(aspectRatio="9:16")),
+    case("make it square for instagram", ("style.aspectRatio",), style(aspectRatio="1:1")),
+    # Cuts
+    case(
+        "cut from 0:02 to 0:04",
+        ("cuts", "words"),
+        added_cuts((2.0, 4.0, "manual"), cut_words=["um", "you", "know"]),
+    ),
+    case(
+        "remove 3s to 5s",
+        ("cuts", "words"),
+        added_cuts(
+            (3.0, 5.0, "manual"), cut_words=["um", "you", "know", "edit", "with", "it"]
+        ),
+    ),
+    case(
+        "trim the first 2 seconds",
+        ("cuts", "words"),
+        added_cuts((0.0, 2.0, "manual"), cut_words=["um", "hello", "world"]),
+    ),
+    case(
+        "cut the last 3 seconds",
+        ("cuts",),
+        added_cuts((17.0, 20.0, "manual"), cut_words=["um"]),
+    ),
+    case(
+        "cut everything after 0:15",
+        ("cuts", "words"),
+        added_cuts((15.0, 20.0, "manual"), cut_words=["um", "ship"]),
+    ),
+    case(
+        "cut everything before 0:03",
+        ("cuts", "words"),
+        added_cuts((0.0, 3.0, "manual"), cut_words=["um", "hello", "world"]),
+    ),
+    case(
+        "delete the part between 5 and 7 seconds",
+        ("cuts", "words"),
+        added_cuts((5.0, 7.0, "manual"), cut_words=["um", "it"]),
+    ),
+    case(
+        "cut the word hello",
+        ("cuts", "words"),
+        added_cuts((0.9, 1.3, "manual"), cut_words=["um", "hello"]),
+    ),
+    case(
+        "cut the word it",
+        ("cuts", "words"),
+        added_cuts((4.9, 5.1, "manual"), cut_words=["um", "it"]),
+    ),
+    case(
+        'remove "you know"',
+        ("cuts", "words"),
+        added_cuts((3.0, 3.6, "manual"), cut_words=["um", "you", "know"]),
+    ),
+    case(
+        "remove all the ums",
+        ("cuts", "words"),
+        added_cuts((7.0, 7.3, "manual"), cut_words=["um", "um"]),
+    ),
+    case(
+        "remove filler words",
+        ("cuts", "words"),
+        added_cuts(
+            (3.0, 3.6, "filler"),
+            (7.0, 7.3, "filler"),
+            cut_words=["um", "you", "know", "um"],
+        ),
+    ),
+    case(
+        "restore the cut at 2 seconds",
+        ("cuts",),
+        cuts_enabled(True, False, cut_words=["um"]),
+    ),
+    case("restore all cuts", ("cuts", "words"), cuts_enabled(False, False, cut_words=[])),
+    case("undo all the cuts", ("cuts", "words"), cuts_enabled(False, False, cut_words=[])),
+    # Pauses and length
+    case("fast-forward pauses at 2.5x", ("style.silenceMode",), style(silenceMode="speedup")),
+    case(
+        "play pauses at 3x",
+        ("style.silenceMode", "style.silenceSpeed"),
+        style(silenceMode="speedup", silenceSpeed=3.0),
+    ),
+    case(
+        "treat pauses longer than 0.5s as silence",
+        ("style.silenceThreshold", "cuts"),
+        threshold(0.5),
+    ),
+    case("make it 15 seconds long", _FIT_PATHS, fitted(15)),
+    # Zooms
+    case("set the first zoom to 1.5x", ("zoomKeyframes",), zooms((4.8, 6.0, 1.5), _ZOOM_2)),
+    case("delete the zoom at 5 seconds", ("zoomKeyframes",), zooms(_ZOOM_2)),
+    case("remove the second zoom", ("zoomKeyframes",), zooms(_ZOOM_1)),
+    case("remove all zooms", ("zoomKeyframes",), zooms()),
+    case("zoom 2x", ("zoomKeyframes",), zooms((4.8, 6.0, 2.0), (11.5, 13.0, 2.0))),
+    case(
+        "zoom in from 3 to 6 seconds",
+        ("zoomKeyframes",),
+        zooms((3.0, 6.0, 1.75), _ZOOM_1, _ZOOM_2),
+    ),
+    case(
+        "add a 2x zoom from 0:03 to 0:06",
+        ("zoomKeyframes",),
+        zooms((3.0, 6.0, 2.0), _ZOOM_1, _ZOOM_2),
+    ),
+    case(
+        "make the zooms subtler",
+        ("zoomKeyframes",),
+        zooms((4.8, 6.0, 1.35), (11.5, 13.0, 1.55)),
+    ),
+    case(
+        "make the zooms stronger",
+        ("zoomKeyframes",),
+        zooms((4.8, 6.0, 1.85), (11.5, 13.0, 2.05)),
+    ),
+    case(
+        "zoom in on the click",
+        ("zoomKeyframes",),
+        zooms(_ZOOM_1, (7.7, 9.7, 1.75), _ZOOM_2),
+    ),
+    # Chapters
+    case(
+        "add a chapter at 0:05 called Setup",
+        ("chapters",),
+        chapters(_INTRO, _BUILD, (5.0, "Setup")),
+    ),
+    case(
+        'add chapter "Deploy" at 7s',
+        ("chapters",),
+        chapters(_INTRO, _BUILD, (7.0, "Deploy")),
+    ),
+    case("move the Build chapter to 0:06", ("chapters",), chapters(_INTRO, (6.0, "Build"))),
+    case(
+        "rename chapter Intro to Welcome",
+        ("chapters",),
+        chapters((0.0, "Welcome"), _BUILD),
+    ),
+    case(
+        "rename the second chapter to Shipping",
+        ("chapters",),
+        chapters(_INTRO, (5.0, "Shipping")),
+    ),
+    case("remove the chapter Intro", ("chapters",), chapters(_BUILD)),
+    case("delete chapter 2", ("chapters",), chapters(_INTRO)),
+    case("remove all chapters", ("chapters",), chapters()),
+    case("auto-generate chapters", ("chapters",), auto_chapters),
+    # Compounds
+    case(
+        "switch to emerald and padding 60",
+        ("style.backdrop", "style.padding"),
+        style(backdrop="emerald-dusk", padding=60),
+    ),
+    case(
+        "cut from 2 to 4 and zoom 2x from 5 to 7",
+        ("cuts", "words", "zoomKeyframes"),
+        both(
+            added_cuts((2.0, 4.0, "manual"), cut_words=["um", "you", "know"]),
+            zooms(_ZOOM_1, (5.0, 7.0, 2.0), _ZOOM_2),
+        ),
+    ),
+    case(
+        "remove the shadow but don't touch the zooms",
+        ("style.shadow",),
+        style(shadow=False),
+    ),
+]
+
+PLAIN_ENGLISH = [
+    case(
+        "skip the first two seconds",
+        ("cuts", "words"),
+        added_cuts((0.0, 2.0, "manual"), cut_words=["um", "hello", "world"]),
+    ),
+    case(
+        "take out the bit where I say you know",
+        ("cuts", "words"),
+        added_cuts((3.0, 3.6, "manual"), cut_words=["um", "you", "know"]),
+    ),
+    case(
+        "remove every time I say hello",
+        ("cuts", "words"),
+        added_cuts((0.9, 1.3, "manual"), cut_words=["um", "hello"]),
+    ),
+    case(
+        "lose the ending after 0:15",
+        ("cuts", "words"),
+        added_cuts((15.0, 20.0, "manual"), cut_words=["um", "ship"]),
+    ),
+    case(
+        "drop the last three seconds",
+        ("cuts",),
+        added_cuts((17.0, 20.0, "manual"), cut_words=["um"]),
+    ),
+    case(
+        "take out the part between 5 and 7 seconds",
+        ("cuts", "words"),
+        added_cuts((5.0, 7.0, "manual"), cut_words=["um", "it"]),
+    ),
+    case(
+        "take out the part between five and seven seconds",
+        ("cuts", "words"),
+        added_cuts((5.0, 7.0, "manual"), cut_words=["um", "it"]),
+    ),
+    case(
+        "chop the first 5 seconds off",
+        ("cuts", "words"),
+        added_cuts(
+            (0.0, 5.0, "manual"),
+            cut_words=["um", "hello", "world", "you", "know", "edit", "with", "it"],
+        ),
+    ),
+    case(
+        "end the video at 0:15",
+        ("cuts", "words"),
+        added_cuts((15.0, 20.0, "manual"), cut_words=["um", "ship"]),
+    ),
+    case(
+        "start the video at 0:03",
+        ("cuts", "words"),
+        added_cuts((0.0, 3.0, "manual"), cut_words=["um", "hello", "world"]),
+    ),
+    case(
+        "keep only the first 10 seconds",
+        ("cuts", "words"),
+        added_cuts((10.0, 20.0, "manual"), cut_words=["um", "dashboard", "ship"]),
+    ),
+    case(
+        "get rid of the ums and ahs",
+        ("cuts", "words"),
+        added_cuts(
+            (3.0, 3.6, "filler"),
+            (7.0, 7.3, "filler"),
+            cut_words=["um", "you", "know", "um"],
+        ),
+    ),
+    case(
+        "put back what you removed at 2 seconds",
+        ("cuts",),
+        cuts_enabled(True, False, cut_words=["um"]),
+    ),
+    case(
+        "bring back the first thing you removed",
+        ("cuts", "words"),
+        cuts_enabled(False, True, cut_words=[]),
+    ),
+    case("put everything back", ("cuts", "words"), cuts_enabled(False, False, cut_words=[])),
+    case(
+        "get rid of the awkward silences",
+        ("style.silenceMode",),
+        style(silenceMode="cut"),
+        silenceMode="speedup",
+    ),
+    case(
+        "speed through the quiet bits at 3x",
+        ("style.silenceMode", "style.silenceSpeed"),
+        style(silenceMode="speedup", silenceSpeed=3.0),
+    ),
+    case(
+        "play the gaps at double speed",
+        ("style.silenceMode", "style.silenceSpeed"),
+        style(silenceMode="speedup", silenceSpeed=2.0),
+    ),
+    case(
+        "treat gaps longer than half a second as dead air",
+        ("style.silenceThreshold", "cuts"),
+        threshold(0.5),
+    ),
+    case("it drags, make it snappier", ("style.silenceThreshold", "cuts"), tightened),
+    case("make it shorter", ("style.silenceThreshold", "cuts"), tightened),
+    case("too slow", ("style.silenceThreshold", "cuts"), tightened),
+    case("make it 15 seconds", _FIT_PATHS, fitted(15)),
+    case("get it under 15 seconds", _FIT_PATHS, fitted(15)),
+    case("make it fit a phone screen", ("style.aspectRatio",), style(aspectRatio="9:16")),
+    case("make it square", ("style.aspectRatio",), style(aspectRatio="1:1")),
+    case(
+        "make it wide for youtube",
+        ("style.aspectRatio",),
+        style(aspectRatio="16:9"),
+        aspectRatio="9:16",
+    ),
+    case("give the video more breathing room", ("style.padding",), style(padding=64)),
+    case("less space around the video", ("style.padding",), style(padding=32)),
+    case("no border around the video", ("style.padding",), style(padding=0)),
+    case("make the corners rounder", ("style.cornerRadius",), style(cornerRadius=26)),
+    case("make the corners sharp", ("style.cornerRadius",), style(cornerRadius=0)),
+    case("make the corners square", ("style.cornerRadius",), style(cornerRadius=0)),
+    case("lose the shadow", ("style.shadow",), style(shadow=False)),
+    case(
+        "remove the shadow and the section titles",
+        ("style.shadow", "chapters"),
+        both(style(shadow=False), chapters()),
+    ),
+    case(
+        "put a green background behind it",
+        ("style.backdrop",),
+        style(backdrop="solid-forest"),
+    ),
+    case("put a blue background behind it", ("style.backdrop",), style(backdrop="ocean")),
+    case(
+        "make what's behind the video white",
+        ("style.backdrop",),
+        style(backdrop="solid-white"),
+    ),
+    case(
+        "get a closer look when I say dashboard",
+        ("zoomKeyframes",),
+        zooms(_ZOOM_1, _ZOOM_2, (13.7, 15.7, 1.75)),
+    ),
+    case(
+        "focus on the moment I say click",
+        ("zoomKeyframes",),
+        zooms(_ZOOM_1, (7.7, 9.7, 1.75), _ZOOM_2),
+    ),
+    case(
+        "get closer when I click deploy",
+        ("zoomKeyframes",),
+        zooms(_ZOOM_1, (7.7, 10.0, 1.75), _ZOOM_2),
+    ),
+    case(
+        "show the dashboard up close",
+        ("zoomKeyframes",),
+        zooms(_ZOOM_1, _ZOOM_2, (13.7, 15.7, 1.75)),
+    ),
+    case(
+        "get closer from 0:08 to 0:10",
+        ("zoomKeyframes",),
+        zooms(_ZOOM_1, (8.0, 10.0, 1.75), _ZOOM_2),
+    ),
+    case(
+        "make the close-ups gentler",
+        ("zoomKeyframes",),
+        zooms((4.8, 6.0, 1.35), (11.5, 13.0, 1.55)),
+    ),
+    case("get rid of the second close-up", ("zoomKeyframes",), zooms(_ZOOM_1)),
+    case("split it into sections with titles", ("chapters",), auto_chapters),
+    case(
+        "call the first section Welcome",
+        ("chapters",),
+        chapters((0.0, "Welcome"), _BUILD),
+    ),
+    case(
+        "name the second part Shipping",
+        ("chapters",),
+        chapters(_INTRO, (5.0, "Shipping")),
+    ),
+    case(
+        "put a title at 0:08 that says Setup",
+        ("chapters",),
+        chapters(_INTRO, _BUILD, (8.0, "Setup")),
+    ),
+    case(
+        "add a heading called Setup at 0:08",
+        ("chapters",),
+        chapters(_INTRO, _BUILD, (8.0, "Setup")),
+    ),
+    case("get rid of all the section titles", ("chapters",), chapters()),
+    case("I don't want the shadow", ("style.shadow",), style(shadow=False)),
+    case("we don't need the section titles", ("chapters",), chapters()),
+    case("no more close-ups", ("zoomKeyframes",), zooms()),
+    case(
+        "hide the words at the bottom",
+        ("style.captions.enabled",),
+        captions(enabled=False),
+    ),
+    case("no subtitles", ("style.captions.enabled",), captions(enabled=False)),
+    case(
+        "don't show the subtitles",
+        ("style.captions.enabled",),
+        captions(enabled=False),
+    ),
+    case(
+        "make the words on screen bigger",
+        ("style.captions.size",),
+        captions(size="large"),
+    ),
+    case(
+        "move the text to the top",
+        ("style.captions.position",),
+        captions(position="top"),
+    ),
+    case(
+        "don't highlight the word being spoken",
+        ("style.captions.highlightActiveWord",),
+        captions(highlightActiveWord=False),
+    ),
+]
+
+_EDITING_TERM = re.compile(
+    r"cut|zoom|caption|padding|backdrop|aspect|chapter|trim|keyframe", re.I
+)
+
+
+@pytest.mark.parametrize(("phrase", "paths", "check", "setup"), EDITING_TERMS)
+def test_instruction_changes_only_what_it_names(
+    phrase: str, paths: tuple[str, ...], check: Check, setup: dict[str, Any]
+) -> None:
+    before = _project(**setup)
+    result = _run(phrase, before)
+    check(before, result.edl)
+    _assert_only_changed(before, result.edl, paths)
+    assert all(action.changed for action in result.actions)
+    assert not [p for p in result.unapplied if p.reason == "not_understood"]
+
+
+@pytest.mark.parametrize(("phrase", "paths", "check", "setup"), PLAIN_ENGLISH)
+def test_plain_english_changes_only_what_it_means(
+    phrase: str, paths: tuple[str, ...], check: Check, setup: dict[str, Any]
+) -> None:
+    before = _project(**setup)
+    result = _run(phrase, before)
+    check(before, result.edl)
+    _assert_only_changed(before, result.edl, paths)
+    assert all(action.changed for action in result.actions)
+    assert result.unapplied == ()
+
+
+def test_plain_english_table_uses_no_editing_terms() -> None:
+    phrases = [param.values[0] for param in PLAIN_ENGLISH]
+    assert len(phrases) >= 30
+    assert [phrase for phrase in phrases if _EDITING_TERM.search(phrase)] == []
+
+
+# --- Instructions that must change nothing ------------------------------------
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "don't remove the shadow",
+        "do not add chapters",
+        "don't cut anything",
+        "never restore the cuts",
+        "keep the shadow",
+        "keep the chapters as they are",
+        "leave the zooms alone",
+        "please don't take anything out",
+    ],
+)
+def test_forbidden_or_kept_changes_nothing(phrase: str) -> None:
+    before = _project()
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert result.actions == []
+    assert [(part.text, part.reason) for part in result.unapplied] == [(phrase, "negated")]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "hello",
+        "what can you do?",
+        "how do I add chapters?",
+        "make it pop with extra sparkle",
+        "tell me a story",
+        "remove the first section",
+        "skip the intro",
+        "bring back the chapters",
+        "speed up the intro",
+    ],
+)
+def test_text_that_is_not_an_edit_changes_nothing(phrase: str) -> None:
+    before = _project()
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert result.actions == []
+    assert [(part.text, part.reason) for part in result.unapplied] == [
+        (phrase, "not_understood")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("phrase", "summary"),
+    [
+        ("remove the third zoom", "There is no third zoom."),
+        ("set the fourth zoom to 2x", "There is no fourth zoom."),
+        ("delete the zoom at 9 seconds", "No zoom covers 0:09."),
+        ("remove the zoom", "There are 2 zooms. Say which one by its number or time."),
+        ("restore the third cut", "There is no third cut."),
+        ("restore the cut at 9 seconds", "No cut covers 0:09."),
+        ("put it back", "There are 2 cuts. Say which one by its number or time."),
+        ("rename chapter Outro to End", "There is no chapter called 'Outro'."),
+        ("rename the fifth chapter to End", "There is no fifth chapter."),
+        ("zoom in on the banana", "'banana' is not in the transcript."),
+        ("cut the word banana", "No words matched 'banana'."),
+        ("add a drop shadow", "Framing is already shadow on."),
+        ("switch to midnight", "The backdrop is already midnight-indigo."),
+        ("make it wide for youtube", "The aspect ratio is already 16:9."),
+        ("get rid of the awkward silences", None),
+        ("add chapter Deploy at 1:02", None),
+    ],
+)
+def test_edit_with_nothing_to_change_says_so(phrase: str, summary: str | None) -> None:
+    before = _project()
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert [action.changed for action in result.actions] == [False]
+    assert result.unapplied == ()
+    if summary is not None:
+        assert result.actions[0].summary == summary
+
+
+def test_cut_already_made_is_not_made_twice() -> None:
+    before = _project()
+    once = _run("cut the word hello", before).edl
+    again = _run("cut the word hello", once)
+    assert again.edl.model_dump() == once.model_dump()
+    assert again.actions[0].summary == "'hello' is already cut."
+    assert _run("cut from 2.1 to 2.7", before).actions[0].summary == (
+        "0:02.1 to 0:02.7 is already cut."
+    )
+    assert _run("cut the word it", before).actions[0].summary == "Cut 1 word matching 'it'."
+
+
+def test_compound_reports_the_part_it_could_not_read() -> None:
+    before = _project()
+    result = _run("cut from 2 to 4, make it sparkle and don't remove the shadow", before)
+    _assert_only_changed(before, result.edl, ("cuts", "words"))
+    assert [action.tool for action in result.actions] == ["cut_time_range"]
+    assert [(part.text, part.reason) for part in result.unapplied] == [
+        ("make it sparkle", "not_understood"),
+        ("don't remove the shadow", "negated"),
+    ]
+    assert command_message(result.actions, result.unapplied) == (
+        'Cut 0:02 to 0:04. Not understood: "make it sparkle". '
+        'Left unchanged: "don\'t remove the shadow".'
+    )
+
+
+def test_message_for_text_nobody_understood_suggests_two_phrasings() -> None:
+    result = _run("hello", _project())
+    assert command_message(result.actions, result.unapplied) == (
+        'Didn\'t understand "hello", so nothing changed. '
+        'Try "skip the first two seconds" or "make it fit a phone screen".'
+    )
+
+
+def test_relative_steps_build_on_each_other() -> None:
+    result = _run("more padding and more padding", _project())
+    assert result.edl.style.padding == 80
+    result = _run("it drags, make it snappier", _project())
+    assert [action.tool for action in result.actions] == ["tighten_pacing"]
+
+
+def test_courtesy_is_not_reported_as_unread() -> None:
+    before = _project()
+    result = _run("could you please take out the first 2 seconds, thanks", before)
+    assert [action.tool for action in result.actions] == ["cut_time_range"]
+    assert result.unapplied == ()
+
+
+def test_chapter_titles_are_kept_as_typed() -> None:
+    result = _run("add a chapter called Skip The Dead Air at 0:09", _project())
+    assert [(c.time, c.title) for c in result.edl.chapters][-1] == (9.0, "Skip The Dead Air")
+    result = _run("rename chapter Build to Take Out The Trash", _project())
+    assert result.edl.chapters[1].title == "Take Out The Trash"
+
+
+# --- The command endpoint -----------------------------------------------------
+
+
+@pytest.fixture()
+def saved_project():
+    project_id = f"ewt{uuid.uuid4().hex[:8]}"
+    proj_dir = DATA_DIR / project_id
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    edl_path = proj_dir / "edl.json"
+    edl_path.write_text(_project(project_id).model_dump_json(indent=2), encoding="utf-8")
+    try:
+        yield project_id, edl_path
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)
+
+
+def _post(project_id: str, instruction: str) -> dict[str, Any]:
+    response = TestClient(app).post(
+        f"/api/projects/{project_id}/command",
+        json={"instruction": instruction, "useFireworks": False},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+@pytest.mark.parametrize("phrase", ["hello", "what can you do?"])
+def test_endpoint_saves_nothing_for_text_that_is_not_an_edit(
+    saved_project, phrase: str
+) -> None:
+    project_id, edl_path = saved_project
+    saved = edl_path.read_bytes()
+    stamp = edl_path.stat().st_mtime_ns
+    body = _post(project_id, phrase)
+    assert body["actions"] == []
+    assert body["unapplied"] == [
+        {"text": phrase, "reason": "not_understood", "detail": "", "suggestion": ""}
+    ]
+    assert body["message"].startswith(f'Didn\'t understand "{phrase}", so nothing changed.')
+    assert body["message"].count('"') == 6
+    assert edl_path.read_bytes() == saved
+    assert edl_path.stat().st_mtime_ns == stamp
+
+
+def test_endpoint_saves_nothing_when_the_target_is_missing(saved_project) -> None:
+    project_id, edl_path = saved_project
+    saved = edl_path.read_bytes()
+    stamp = edl_path.stat().st_mtime_ns
+    body = _post(project_id, "remove the third zoom and don't remove the shadow")
+    assert body["actions"] == [
+        {"tool": "remove_zoom", "summary": "There is no third zoom.", "changed": False}
+    ]
+    assert [part["reason"] for part in body["unapplied"]] == ["negated"]
+    assert edl_path.read_bytes() == saved
+    assert edl_path.stat().st_mtime_ns == stamp
+
+
+def test_endpoint_saves_the_applied_part_and_returns_the_rest(saved_project) -> None:
+    project_id, edl_path = saved_project
+    body = _post(project_id, "restore the cut at 2 seconds and make it sparkle")
+    assert body["actions"] == [
+        {
+            "tool": "restore_cut",
+            "summary": "Restored the cut at 0:02 to 0:02.8.",
+            "changed": True,
+        }
+    ]
+    assert [(p["text"], p["reason"]) for p in body["unapplied"]] == [
+        ("make it sparkle", "not_understood")
+    ]
+    saved = json.loads(edl_path.read_text(encoding="utf-8"))
+    assert [cut["enabled"] for cut in saved["cuts"]] == [True, False]
+
+
+# --- The tools ----------------------------------------------------------------
+
+
+def test_restore_cut_restores_one_cut() -> None:
+    edl = _project()
+    by_time, action = restore_cut(edl, time=2.0)
+    assert [cut.enabled for cut in by_time.cuts] == [True, False]
+    assert action.summary == "Restored the cut at 0:02 to 0:02.8."
+    by_index, action = restore_cut(edl, index=1)
+    assert [cut.enabled for cut in by_index.cuts] == [False, True]
+    assert not any(word.cut for word in by_index.words)
+    assert action.summary == "Restored the cut at 0:00.35 to 0:00.75."
+    last, _ = restore_cut(edl, index=-1)
+    assert [cut.enabled for cut in last.cuts] == [True, False]
+    # A time just outside a cut still finds it; a far one does not.
+    near, _ = restore_cut(edl, time=1.8)
+    assert [cut.enabled for cut in near.cuts] == [True, False]
+
+    for kwargs, summary in (
+        ({"index": 3}, "There is no third cut."),
+        ({"time": 9.0}, "No cut covers 0:09."),
+        ({}, "There are 2 cuts. Say which one by its number or time."),
+    ):
+        same, action = restore_cut(edl, **kwargs)
+        assert same is edl and action.changed is False
+        assert action.summary == summary
+
+    only, _ = restore_cut(by_time)
+    assert not any(cut.enabled for cut in only.cuts)
+    none, action = restore_cut(only)
+    assert action.changed is False and action.summary == "There are no cuts."
+
+
+def test_remove_zoom_removes_one_zoom() -> None:
+    edl = _project()
+    first, action = remove_zoom(edl, time=5.0)
+    assert [zoom.id for zoom in first.zoomKeyframes] == ["zoom_1"]
+    assert action.summary == "Removed the first zoom (0:04.8 to 0:06)."
+    second, action = remove_zoom(edl, index=2)
+    assert [zoom.id for zoom in second.zoomKeyframes] == ["zoom_0"]
+    same, action = remove_zoom(edl, index=3)
+    assert same is edl and action.changed is False
+    assert action.summary == "There is no third zoom."
+    only, _ = remove_zoom(first)
+    assert only.zoomKeyframes == []
+
+
+def test_update_zoom_changes_one_zoom() -> None:
+    edl = _project()
+    scaled, action = update_zoom(edl, index=1, scale=1.5)
+    assert [zoom.scale for zoom in scaled.zoomKeyframes] == [1.5, 1.8]
+    assert action.summary == "Changed the first zoom (0:04.8 to 0:06): scale 1.60x to 1.50x."
+    moved, action = update_zoom(edl, time=12.0, start=12.0, end=14.5, scale=9)
+    assert (moved.zoomKeyframes[1].start, moved.zoomKeyframes[1].end) == (12.0, 14.5)
+    assert moved.zoomKeyframes[1].scale == 3.0
+    assert moved.zoomKeyframes[0] == edl.zoomKeyframes[0]
+    # Moving a zoom ahead of another keeps the list in time order.
+    earlier, _ = update_zoom(edl, index=2, start=1.0, end=2.0)
+    assert [zoom.id for zoom in earlier.zoomKeyframes] == ["zoom_1", "zoom_0"]
+
+    for kwargs, summary in (
+        ({"index": 1, "scale": 1.6}, "The first zoom is already 1.60x from 0:04.8 to 0:06."),
+        ({"index": 1}, "No zoom changes supplied."),
+        ({"index": 4, "scale": 2.0}, "There is no fourth zoom."),
+        (
+            {"index": 1, "start": 7.0},
+            "A zoom from 0:07 to 0:06 has no length, so the first zoom stays at 0:04.8 to 0:06.",
+        ),
+    ):
+        same, action = update_zoom(edl, **kwargs)
+        assert same is edl and action.changed is False
+        assert action.summary == summary
+
+
+def test_adjust_zoom_scales_steps_and_clamps() -> None:
+    edl = _project()
+    subtler, action = adjust_zoom_scales(edl, "subtler")
+    assert [zoom.scale for zoom in subtler.zoomKeyframes] == [1.35, 1.55]
+    assert action.summary == "Made 2 zooms subtler, now 1.35x, 1.55x."
+    floor = subtler
+    for _ in range(4):
+        floor, action = adjust_zoom_scales(floor, "subtler")
+    assert [zoom.scale for zoom in floor.zoomKeyframes] == [1.1, 1.1]
+    assert action.changed is False
+    assert action.summary == "The zooms are already as subtle as they go (1.10x)."
+    ceiling, _ = adjust_zoom_scales(edl, "stronger", step=5)
+    assert [zoom.scale for zoom in ceiling.zoomKeyframes] == [2.6, 2.8]
+    with pytest.raises(ValueError):
+        adjust_zoom_scales(edl, "sideways")  # type: ignore[arg-type]
+
+
+def test_zoom_on_words_uses_the_word_timing() -> None:
+    edl = _project()
+    zoomed, action = zoom_on_words(edl, "click deploy", scale=2.0)
+    added = [zoom for zoom in zoomed.zoomKeyframes if zoom.source == "manual"]
+    assert [(zoom.start, zoom.end, zoom.scale) for zoom in added] == [(7.7, 10.0, 2.0)]
+    assert action.summary == "Added a 2.00x zoom over 'click deploy' from 0:07.7 to 0:10."
+
+    for query, summary in (
+        ("banana", "'banana' is not in the transcript."),
+        ("it", "A zoom already covers 'it' (0:04.8 to 0:06)."),
+    ):
+        same, action = zoom_on_words(edl, query)
+        assert same is edl and action.changed is False
+        assert action.summary == summary
+    # The only "um" left out of the first cut is at 7 s; cut it and none is spoken.
+    cut_um, _ = cut_words_matching(edl, "um")
+    same, action = zoom_on_words(cut_um, "um")
+    assert action.summary == "'um' is only said in a part that is cut."
+
+
+def test_update_chapter_renames_and_moves_one_chapter() -> None:
+    edl = _project()
+    renamed, action = update_chapter(edl, "intro", title="Welcome")
+    assert [(c.time, c.title) for c in renamed.chapters] == [(0.0, "Welcome"), (5.0, "Build")]
+    assert action.summary == "Renamed chapter 'Intro' to 'Welcome'."
+    moved, action = update_chapter(edl, 2, time=6.0)
+    assert [(c.time, c.title) for c in moved.chapters] == [(0.0, "Intro"), (6.0, "Build")]
+    assert action.summary == "Moved chapter 'Build' from 0:05 to 0:06."
+    swapped, action = update_chapter(edl, "Intro", title="Outro", time=99.0)
+    assert [(c.time, c.title) for c in swapped.chapters] == [(5.0, "Build"), (20.0, "Outro")]
+    assert action.summary == (
+        "Renamed chapter 'Intro' to 'Outro' and moved it from 0:00 to 0:20."
+    )
+
+    twins, _ = update_chapter(edl, "Build", title="Intro Two")
+    for query, kwargs, summary in (
+        ("Outro", {"title": "End"}, "There is no chapter called 'Outro'."),
+        (3, {"title": "End"}, "There is no third chapter."),
+        ("Intro", {"title": "Intro"}, "The chapter is already called 'Intro'."),
+        (2, {"time": 5.0}, "Chapter 'Build' is already at 0:05."),
+    ):
+        same, action = update_chapter(edl, query, **kwargs)
+        assert same is edl and action.changed is False
+        assert action.summary == summary
+    same, action = update_chapter(twins, "tro", title="End")
+    assert same is twins and action.changed is False
+    assert action.summary == (
+        "2 chapters match 'tro'. Use the full title or the chapter number."
+    )
+    # A full title wins over a longer one that contains it.
+    exact, _ = update_chapter(twins, "Intro", title="End")
+    assert [c.title for c in exact.chapters] == ["End", "Intro Two"]
+
+
+def test_clear_chapters_removes_them_all() -> None:
+    edl = _project()
+    cleared, action = clear_chapters(edl)
+    assert cleared.chapters == []
+    assert action.summary == "Removed all 2 chapters."
+    same, action = clear_chapters(cleared)
+    assert same is cleared and action.changed is False
+    assert action.summary == "There are no chapters to remove."
+
+
+def test_cut_fillers_cuts_only_fillers_still_spoken() -> None:
+    edl = _project()
+    cut, action = cut_fillers(edl)
+    assert [word.text for word in cut.words if word.cut] == ["um", "you", "know", "um"]
+    assert action.summary == "Cut 2 fillers: you know, um."
+    same, action = cut_fillers(cut)
+    assert same is cut and action.changed is False
+    assert action.summary == "The filler words are already cut."
+
+    # A filler cut that was restored is switched back on, not duplicated.
+    restored, _ = restore_cut(cut, index=1)
+    again, _ = cut_fillers(restored)
+    assert [c.model_dump() for c in again.cuts] == [c.model_dump() for c in cut.cuts]
+
+    plain = edl.model_copy(update={"words": edl.words[1:3], "cuts": []})
+    same, action = cut_fillers(plain)
+    assert action.changed is False and action.summary == "No filler words found."
+
+
+def test_cut_words_matching_matches_whole_words() -> None:
+    edl = _project()
+    cut, _ = cut_words_matching(edl, "it")
+    assert [word.text for word in cut.words if word.cut] == ["um", "it"]
+    # A plural with no match of its own falls back to the singular.
+    plural, action = cut_words_matching(edl, "ums")
+    assert [(c.start, c.end) for c in plural.cuts if c.reason == "manual"] == [(7.0, 7.3)]
+    same, action = cut_words_matching(edl, "ello")
+    assert same is edl and action.changed is False
+
+
+def test_tools_have_plain_schemas_a_model_can_pick_from() -> None:
+    names = [schema["function"]["name"] for schema in TOOL_SCHEMAS]
+    assert set(names) == set(TOOL_FUNCS)
+    assert {
+        "restore_cut",
+        "remove_zoom",
+        "update_zoom",
+        "adjust_zoom_scales",
+        "zoom_on_words",
+        "update_chapter",
+        "clear_chapters",
+        "cut_fillers",
+        "cannot_apply",
+    } <= set(names)
+    for schema in TOOL_SCHEMAS:
+        assert len(schema["function"]["description"]) >= 20
+    by_name = {schema["function"]["name"]: schema["function"] for schema in TOOL_SCHEMAS}
+    # One zoom is addressed through update_zoom, by its number in the listing.
+    assert "index" not in by_name["set_zoom_scale"]["parameters"]["properties"]
+
+
+def test_execute_marks_calls_that_changed_nothing() -> None:
+    edl = _project()
+    after, actions = execute_tool_calls(
+        edl,
+        [
+            {"name": "set_captions", "arguments": {"position": "bottom"}},
+            {"name": "remove_zoom", "arguments": {"index": 2}},
+            {"name": "no_such_tool", "arguments": {}},
+            {"name": "set_backdrop", "arguments": {"backdrop": "plaid"}},
+        ],
+    )
+    assert [action.changed for action in actions] == [False, True, False, False]
+    assert len(after.zoomKeyframes) == 1
+
+
+# --- The model path -----------------------------------------------------------
+
+
+def test_system_prompt_lists_what_the_model_must_address() -> None:
+    prompt = _system_prompt(_project())
+    assert '1. 0.35-0.75s filler "um"' in prompt
+    assert "2. 2.00-2.80s silence" in prompt
+    assert "1. 4.80-6.00s 1.60x" in prompt
+    assert "2. 11.50-13.00s 1.80x" in prompt
+    assert '1. 0.00s "Intro"' in prompt
+    assert '2. 5.00s "Build"' in prompt
+    assert "8.0s:click 8.5s:deploy" in prompt
+    assert "padding=48" in prompt
+    for rule in (
+        "Change only what the instruction names.",
+        "Never call a tool for something the user said not to do",
+        "call no tool",
+        "pick the single most likely reading",
+        "cannot_apply",
+        '"it drags"',
+        '"breathing room"',
+    ):
+        assert rule in prompt
+
+
+def test_system_prompt_stays_short_for_a_long_project() -> None:
+    edl = _project()
+    words = [
+        TranscriptWord(id=f"w_{i}", text=f"word{i}", start=i * 0.5, end=i * 0.5 + 0.4)
+        for i in range(3000)
+    ]
+    long_edl = edl.model_copy(
+        update={
+            "source": edl.source.model_copy(update={"duration": 1600.0}),
+            "words": words,
+            "cuts": [
+                CutSegment(id=f"c_{i}", start=1500 + i, end=1500.2 + i, reason="manual")
+                for i in range(70)
+            ],
+            "zoomKeyframes": [
+                ZoomKeyframe(id=f"z_{i}", start=i * 10.0, end=i * 10.0 + 2)
+                for i in range(55)
+            ],
+            "chapters": [
+                ChapterMarker(id=f"ch_{i}", time=i * 20.0, title=f"Part {i}")
+                for i in range(50)
+            ],
+        }
+    )
+    prompt = _system_prompt(long_edl)
+    assert len(prompt) < 20000
+    assert "40. " in prompt and "\n41. " not in prompt
+    assert "and 30 more, not listed; pick those by time" in prompt
+    assert "and 15 more, not listed; pick those by time" in prompt
+    assert "and 10 more, not listed; pick those by time" in prompt
+    # Past the word-by-word part, each phrase still carries its start time.
+    assert "200.0s:word400 word401 word402" in prompt
+    assert "(transcript stops here, at " in prompt
+
+
+class _Recorded:
+    """A recorded Fireworks chat completion."""
+
+    def __init__(self, calls: list[tuple[str, dict[str, Any]]]):
+        self._calls = calls
+
+    def raise_for_status(self) -> None:
+        pass
+
+    def json(self) -> dict[str, Any]:
+        return {
+            "model": "accounts/fireworks/models/qwen3-30b-a3b",
+            "choices": [
+                {
+                    "message": {
+                        "tool_calls": [
+                            {"function": {"name": name, "arguments": json.dumps(args)}}
+                            for name, args in self._calls
+                        ]
+                    }
+                }
+            ],
+        }
+
+
+def _with_model(
+    monkeypatch: pytest.MonkeyPatch, calls: list[tuple[str, dict[str, Any]]]
+) -> dict[str, Any]:
+    sent: dict[str, Any] = {}
+
+    def _post(url, headers=None, json=None, timeout=None):
+        sent.update({"url": url, "headers": headers, "payload": json})
+        return _Recorded(calls)
+
+    monkeypatch.setattr(director_agent, "FIREWORKS_DIRECTOR_MODEL", "auto")
+    monkeypatch.delenv("FIREWORKS_NEXUS_PROVIDERS", raising=False)
+    monkeypatch.setattr(director_agent.httpx, "post", _post)
+    return sent
+
+
+def _ask_model(phrase: str, edl: ProjectEDL) -> director_agent.DirectorResult:
+    return run_director_command(
+        edl, phrase, use_fireworks=True, fireworks_api_key="test-key"
+    )
+
+
+def test_model_reads_plain_english_from_the_project_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent = _with_model(monkeypatch, [("cut_time_range", {"start": 8.0, "end": 9.0})])
+    before = _project()
+    result = _ask_model("skip the bit where I press the big button", before)
+
+    assert result.engine == "fireworks"
+    assert result.unapplied == ()
+    added_cuts((8.0, 9.0, "manual"), cut_words=["um", "click", "deploy"])(before, result.edl)
+    _assert_only_changed(before, result.edl, ("cuts", "words"))
+
+    payload = sent["payload"]
+    assert payload["model"] == "auto"
+    assert payload["tool_choice"] == "auto"
+    assert sent["headers"]["x-nexus-providers"] == "fireworks"
+    assert [tool["function"]["name"] for tool in payload["tools"]] == [
+        schema["function"]["name"] for schema in TOOL_SCHEMAS
+    ]
+    system, user = payload["messages"]
+    assert user == {"role": "user", "content": "skip the bit where I press the big button"}
+    for listed in (
+        "8.0s:click 8.5s:deploy 14.0s:dashboard",
+        '1. 0.35-0.75s filler "um"',
+        "2. 2.00-2.80s silence",
+        "1. 4.80-6.00s 1.60x",
+        '2. 5.00s "Build"',
+    ):
+        assert listed in system["content"]
+
+
+def test_model_addresses_one_item_by_its_listed_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _with_model(
+        monkeypatch,
+        [
+            ("update_zoom", {"index": 2, "scale": 1.4}),
+            ("update_chapter", {"query_or_index": 2, "title": "Shipping"}),
+            ("restore_cut", {"index": 2}),
+        ],
+    )
+    before = _project()
+    result = _ask_model(
+        "ease off the second close-up, name the second part Shipping and put the "
+        "second gap back",
+        before,
+    )
+    assert [action.changed for action in result.actions] == [True, True, True]
+    zooms(_ZOOM_1, (11.5, 13.0, 1.4))(before, result.edl)
+    chapters(_INTRO, (5.0, "Shipping"))(before, result.edl)
+    cuts_enabled(True, False, cut_words=["um"])(before, result.edl)
+    _assert_only_changed(before, result.edl, ("zoomKeyframes", "chapters", "cuts"))
+
+
+def test_model_can_say_which_part_it_could_not_apply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _with_model(
+        monkeypatch,
+        [
+            ("set_framing", {"padding": 64}),
+            (
+                "cannot_apply",
+                {
+                    "part": "make it feel premium",
+                    "reason": "No single edit matches that.",
+                    "suggestion": "use a darker background",
+                },
+            ),
+        ],
+    )
+    before = _project()
+    result = _ask_model("more room around it and make it feel premium", before)
+    _assert_only_changed(before, result.edl, ("style.padding",))
+    assert [action.tool for action in result.actions] == ["set_framing"]
+    assert [
+        (part.text, part.reason, part.detail, part.suggestion) for part in result.unapplied
+    ] == [
+        (
+            "make it feel premium",
+            "not_understood",
+            "No single edit matches that.",
+            "use a darker background",
+        )
+    ]
+
+
+def test_model_that_applies_nothing_leaves_the_project_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _with_model(
+        monkeypatch,
+        [
+            (
+                "cannot_apply",
+                {
+                    "part": "make it feel premium",
+                    "reason": "No single edit matches that.",
+                    "suggestion": "use a darker background",
+                },
+            )
+        ],
+    )
+    before = _project()
+    result = _ask_model("make it feel premium", before)
+    assert result.engine == "fireworks"
+    assert result.actions == []
+    assert result.edl.model_dump() == before.model_dump()
+    assert command_message(result.actions, result.unapplied) == (
+        'Didn\'t understand "make it feel premium", so nothing changed. '
+        'Try "use a darker background" or "skip the first two seconds".'
+    )
+
+
+def test_model_call_on_a_missing_target_is_not_an_edit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _with_model(monkeypatch, [("remove_zoom", {"index": 7})])
+    before = _project()
+    result = _ask_model("drop the seventh close-up", before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert [(a.summary, a.changed) for a in result.actions] == [
+        ("There is no seventh zoom.", False)
+    ]
+
+
+def test_model_with_no_calls_falls_back_to_the_local_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _with_model(monkeypatch, [])
+    before = _project()
+    greeting = _ask_model("hello", before)
+    assert greeting.engine == "local"
+    assert greeting.edl.model_dump() == before.model_dump()
+    assert [part.reason for part in greeting.unapplied] == ["not_understood"]
+    kept = _ask_model("don't remove the shadow", before)
+    assert kept.edl.model_dump() == before.model_dump()
+    assert [part.reason for part in kept.unapplied] == ["negated"]
+
+
+def test_cannot_apply_never_touches_the_project() -> None:
+    edl = _project()
+    same, action = cannot_apply(edl, part=" make it  pop ", reason="Too vague.")
+    assert same is edl and action.changed is False
+    assert action.args == {"part": "make it pop", "reason": "Too vague.", "suggestion": ""}

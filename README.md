@@ -9,7 +9,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-445%20passing-246047?style=flat-square" alt="445 passing tests (362 pytest + 83 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-634%20passing-246047?style=flat-square" alt="634 passing tests (542 pytest + 92 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -42,7 +42,7 @@ Open the live deployment at **[https://democut.up.railway.app](https://democut.u
 
 1. **Record a Live Walkthrough from any URL or GitHub Repo:** Paste any public web app URL (`https://…`) or GitHub repo (`owner/repo`) into the Generate Demo bar, choose **Walkthrough** (default), **Slides**, or **Code Tour**, and for a walkthrough pick a length from 30 seconds to 3 minutes. Walkthrough mode finds the repo's live homepage (or a static HTML preview) and makes the demo in three passes. A director decides how this product should be shown, scouts the app off camera across its screens, and writes one script sized to the length you picked. Headless Chromium then replays the scouted steps on camera with an animated pointer, typing, clicks and scrolling, and stays on each step for as long as its line takes to read. The director is Fireworks Nexus Auto (`model: auto`) whenever the server has a key, and an on-device director otherwise. A tool gets a hands-on task and a long page gets a guided read. Destructive buttons, account controls, links that leave the site and password fields are never used, and the only text it types comes from the README or the page. Progress is reported stage by stage while it works, narration runs locally or through ElevenLabs / your cloned voice, and the result opens in the studio with click-aligned zoom keyframes, chapters, and a receipt showing who directed the take, the style chosen, and the length aimed for and recorded. (If a repo has no live site, Walkthrough falls back to **Slides** mode.)
 2. **Record or Load a Sample:** Click **Load Sample Demo** for a 12-second IDE clip, drop any `.mp4`/`.mov`/`.webm`/`.mkv` recording, or click **Record Screen + Mic** to capture your screen while clicking the live preview to pin exact zoom markers.
-3. **Edit with Plain English (`Ctrl+K`):** Run compound commands across 19 studio tools (for example: `"Switch to emerald, fast-forward pauses at 2.5x, zoom 2x, and move captions to top"` or `"Auto-generate chapters, one-click demo polish"`). Inspect the inline action receipt pills showing the live served model and latency on Nexus Auto runs, toggle `Nexus Auto` / `Local` anytime, or edit directly in the transcript, timeline, and inspector with 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`).
+3. **Edit with Plain English (`Ctrl+K`):** Run compound commands across 28 studio tools (for example: `"Switch to emerald, fast-forward pauses at 2.5x, zoom 2x, and move captions to top"` or `"Auto-generate chapters, one-click demo polish"`). Inspect the inline action receipt pills showing the live served model and latency on Nexus Auto runs, toggle `Nexus Auto` / `Local` anytime, or edit directly in the transcript, timeline, and inspector with 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`).
 4. **Record or Clone Your Voice (`V`):** Open **Voiceover Studio** to record human narration against a chapter-synced teleprompter (with `Auto-Place`, `Replace Full`, or `At Chapter / Playhead` 20ms crossfade placement), or switch to **ElevenLabs AI** → **Clone My Voice** to clone your voice from a short mic sample, an uploaded clip, or a recorded take. Your cloned voice is saved privately to your account (`★ [Cloned]`), automatically selected for future Studio voiceovers and Repo Demos, and can be deleted inline anytime.
 5. **Export & Download Subtitles (`E`):** Choose Studio 1080p MP4, Social 720p MP4, or 12fps palette GIF, watch frame-by-frame progress, preview the finished render inline with exact byte size, and download the video plus time-remapped `.SRT` or `.VTT` subtitles.
 
@@ -108,7 +108,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS v4, Lucide Icons, 
 | --- | --- |
 | Multi-user accounts & private workspaces | Built-in SQLite email/password accounts with HttpOnly session cookies, private project history, `/media` access control, persisted default voice preferences, and owner-scoped cloned voices (optional locally, enforced via `DEMOCUT_REQUIRE_AUTH=true` in production). |
 | Live Walkthrough & Repo-to-Demo generator | Paste any live web app URL (`https://…`) or public GitHub repo (`owner/repo`) in **Walkthrough** mode (a director picks a treatment for the product, scouts the app off camera, and scripts it to a length you choose from 30 seconds to 3 minutes; headless Chromium records the take with an animated pointer, typing, safe clicks, smooth scrolling, click-aligned zoom keyframes, and narration timed to each step), **Slides** mode (5-beat showcase from repo screenshots and proof metrics), or **Code Tour** mode (4-scene source walkthrough). |
-| Natural-language Edit with Text (`Ctrl+K`) | Run compound plain-English commands across 19 deterministic studio tools (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, auto-generated semantic chapters, one-click demo polish, fit-to-duration) via Fireworks Nexus Auto (`model: auto`) open-weight tool calling or the local parser, with live served-model + latency receipt pills and 1-click Undo. |
+| Natural-language Edit with Text (`Ctrl+K`) | Run compound plain-English commands across 28 deterministic studio tools (cuts, phrase cuts, fast-forward pauses, silence threshold, aspect ratio, backdrops, framing, captions, zooms, chapters, auto-generated semantic chapters, one-click demo polish, fit-to-duration) via Fireworks Nexus Auto (`model: auto`) open-weight tool calling or the local parser, with live served-model + latency receipt pills and 1-click Undo. It reads plain English (`skip the first two seconds`, `get rid of the ums and ahs`, `make it fit a phone screen`), changes only what you name, can target one cut, zoom or chapter by number or time, and the receipt lists anything it did not understand or was told to leave alone. |
 | Voiceover Studio & Instant Voice Cloning (`V`) | Record your own human voiceover with a chapter-synced script teleprompter, audition playback, and three placement modes (`Auto-Place`, `Replace Full`, or `At Chapter / Playhead` with 20ms crossfades). Use ElevenLabs AI for narration and **Instant Voice Cloning**: record a short sample, upload an audio file, or clone directly from a recorded take, pick your cloned voice (`★ [Cloned]`) for studio voiceovers or Repo Demos, or delete clones inline. |
 | Built-in screen and mic recorder | Record screen video and mixed Web Audio microphone input in the browser, watch live mic levels, and click the live preview to pin exact zoom markers. |
 | Transcript-as-editor & automatic cleanup | Transcribe word by word, click words to seek, select and delete spans like text, flag silences (with 80ms breath padding), single/multi-word fillers, and false-start retakes, hard-cut or fast-forward pauses (`2x`–`3x`), and adjust silence threshold live. |
@@ -120,7 +120,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS v4, Lucide Icons, 
 
 ## Architecture
 
-[![DemoCut architecture showing capture, FFmpeg ingest, Whisper and OpenCV analysis, 19-tool Director, Voiceover and ElevenLabs cloning, SQLite multi-user auth, shared edl.json contract, React 18 Studio, and deterministic sub-pixel renderer.](docs/architecture.svg)](docs/architecture.svg)
+[![DemoCut architecture showing capture, FFmpeg ingest, Whisper and OpenCV analysis, 28-tool Director, Voiceover and ElevenLabs cloning, SQLite multi-user auth, shared edl.json contract, React 18 Studio, and deterministic sub-pixel renderer.](docs/architecture.svg)](docs/architecture.svg)
 
 [Full-size SVG](docs/architecture.svg) · [Technical documentation](docs/architecture.md) · [Mermaid overview](docs/architecture.mmd)
 
@@ -181,7 +181,7 @@ Open `http://localhost:5173` and click Load Sample Demo, Record Screen + Mic, pa
 
 Copy [`.env.example`](.env.example) to `.env` to configure optional integrations:
 
-- **Fireworks Nexus Auto:** `FIREWORKS_API_KEY` (`FIREWORKS_DIRECTOR_MODEL=auto`, `FIREWORKS_NEXUS_PROVIDERS=fireworks`) for 19-tool Director commands, Product Demo scriptwriting, and optional cloud transcription.
+- **Fireworks Nexus Auto:** `FIREWORKS_API_KEY` (`FIREWORKS_DIRECTOR_MODEL=auto`, `FIREWORKS_NEXUS_PROVIDERS=fireworks`) for 28-tool Director commands, Product Demo scriptwriting, and optional cloud transcription.
 - **ElevenLabs TTS & Instant Voice Cloning:** `ELEVENLABS_API_KEY` (with `voices_write` + `text_to_speech` permissions) and optional `ELEVENLABS_VOICE_ID`.
 - **Hosted Multi-User Auth:** `DEMOCUT_REQUIRE_AUTH=true`, `DEMOCUT_AUTH_SECRET`, `DEMOCUT_COOKIE_SECURE=true`, `DEMOCUT_DATA_DIR=/data`, `DEMOCUT_CORS_ORIGINS`.
 
@@ -219,11 +219,11 @@ Run the verification script to execute backend `pytest`, frontend `Vitest`, cros
 Or run each stage on its own:
 
 ```powershell
-# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (362 tests)
+# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (542 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend engine & parity tests (83 tests) + TypeScript/Vite build
+# Frontend engine & parity tests (92 tests) + TypeScript/Vite build
 cd frontend
 npm test
 npm run build
@@ -240,8 +240,8 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 362 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 83 `Vitest` tests |
+| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 542 `pytest` tests |
+| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 92 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |

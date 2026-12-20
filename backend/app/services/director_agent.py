@@ -4,11 +4,26 @@ import logging
 import os
 import re
 import time
+from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple
 
 import httpx
 
 from ..models import ProjectEDL
+from .analyzer import SINGLE_WORD_FILLERS
+from .director_phrases import (
+    KEEP_TOGETHER,
+    QUOTED_SPANS as _QUOTED_SPANS,
+    as_removal,
+    chapter_call,
+    clean_phrase as _clean_phrase,
+    everyday,
+    is_courtesy,
+    is_question,
+    is_told_not_to,
+    scrub_quotes as _scrub_quotes,
+    specific_call,
+)
 from .director_tools import TOOL_SCHEMAS, ToolActionResult, execute_tool_calls
 
 logger = logging.getLogger(__name__)
@@ -21,6 +36,16 @@ FIREWORKS_DIRECTOR_MODEL = (
 FIREWORKS_TIMEOUT_SEC = 60.0
 
 
+@dataclass
+class UnappliedPart:
+    """A part of an instruction that changed nothing, and why."""
+
+    text: str
+    reason: Literal["not_understood", "negated"]
+    detail: str = ""
+    suggestion: str = ""
+
+
 class DirectorResult(NamedTuple):
     """Outcome of a director command plus Fireworks Nexus Auto telemetry."""
 
@@ -29,13 +54,11 @@ class DirectorResult(NamedTuple):
     engine: Literal["fireworks", "local"]
     model: str | None
     latency_ms: int | None
+    unapplied: tuple[UnappliedPart, ...] = ()
 
-_QUOTED_SPANS = (
-    re.compile(r'"[^"]*"'),
-    re.compile(r"“[^”]*”"),
-    re.compile(r"(?<![\w])'[^']+'(?![\w])"),
+_SPLIT_RE = re.compile(
+    r"\s*(?:;|,|&|\band\b|\bthen\b|\bbut\b|\bplus\b|(?<!\d)\.(?!\d))\s*", re.I
 )
-_SPLIT_RE = re.compile(r"\s*(?:;|,|\band\b|\bthen\b|(?<!\d)\.(?!\d))\s*", re.I)
 
 _BACKDROP_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bmidnight[\s-]*indigo\b|\bmidnight\b|\bindigo\b", re.I), "midnight-indigo"),
@@ -64,30 +87,11 @@ _SOLID_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 _HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 
-_CHAPTER_ADD_TIME_FIRST = re.compile(
-    r"\b(?:add|create|insert|put)\s+(?:a\s+)?chapter\s+(?:at\s+|from\s+)?"
-    r"(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?"
-    r"(?:\s*(?:titled|named|called|with\s+title|:|-|—)\s*(.+?))?\s*$",
-    re.I,
-)
-_CHAPTER_ADD_TITLE_FIRST = re.compile(
-    r"\b(?:add|create|insert|put)\s+(?:a\s+)?chapter\s+"
-    r"(?:titled|named|called)\s+(.+?)\s+at\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?\s*$",
-    re.I,
-)
-_CHAPTER_ADD_BARE_TITLE = re.compile(
-    r"\b(?:add|create|insert|put)\s+(?:a\s+)?chapter\s+(.+?)\s+at\s+"
-    r"(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?\s*$",
-    re.I,
-)
-_CHAPTER_REMOVE = re.compile(
-    r"\b(?:remove|delete|drop)\s+(?:the\s+)?(last\s+)?chapters?\b(?:\s+(.*))?$",
-    re.I,
-)
 _AUTO_CHAPTERS = re.compile(
     r"\bauto[\s-]?(?:chapters?|chapter\s+markers?|chapterize)\b"
     r"|\bauto[\s-]?(?:generate|create|add|build)\b.*\b(?:chapters?|chapter\s+markers?)\b"
-    r"|\b(?:generate|create|make|build)\s+(?:all\s+)?(?:the\s+)?(?:ai\s+|smart\s+|auto\s+)?"
+    r"|(?:^|(?<=\bto\s)|(?<=\bplease\s))(?:generate|create|make|build)\s+"
+    r"(?:all\s+)?(?:the\s+)?(?:ai\s+|smart\s+|auto\s+)?"
     r"(?:(?:up\s+to|max(?:imum)?(?:\s+of)?)\s+)?(?:\d+\s+)?(?:chapters?|chapter\s+markers?)\b"
     r"|\badd\s+(?:all\s+)?(?:the\s+)?(?:ai\s+|smart\s+|auto\s+)?(?:chapters|chapter\s+markers)\b"
     r"|\b(?:chapters?|chapter\s+markers?)\s+automatically\b"
@@ -110,52 +114,6 @@ _POLISH_DEMO = re.compile(
     re.I,
 )
 
-_ZOOM_CLEAR = re.compile(
-    r"\b(?:clear|remove|delete|reset|wipe)\s+(?:all\s+)?(?:the\s+)?zooms?\b(?!\s*#?\d)",
-    re.I,
-)
-_ZOOM_ADD = re.compile(
-    r"\bzoom(?:\s+in)?(?:\s+(?:on|from|between|region))?\s+"
-    r"(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)\s*(?:to|until|through|-|–)\s*"
-    r"(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)?"
-    r"(?:\s*(?:at|by|to)\s*(\d+(?:\.\d+)?)\s*x)?",
-    re.I,
-)
-_ZOOM_ADD_FROM = re.compile(
-    r"\bzoom(?:\s+in)?\s+(?:from|between)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?\s*"
-    r"(?:to|and|-|–)\s*(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)?"
-    r"(?:\s*(?:at|by|to)\s*(\d+(?:\.\d+)?)\s*x)?",
-    re.I,
-)
-_ZOOM_INDEX_SCALE = re.compile(
-    r"\bzoom\s*#?(\d+)\s*(?:scale\s*)?(?:to|at|=)?\s*(\d+(?:\.\d+)?)\s*x\b",
-    re.I,
-)
-_ZOOM_SCALE = re.compile(
-    r"\b(?:set|change|make|adjust)\s+(?:all\s+)?(?:the\s+)?zooms?(?:\s+keyframes?)?"
-    r"(?:\s+scale)?\s*(?:to|at|=)?\s*(\d+(?:\.\d+)?)\s*x?\b",
-    re.I,
-)
-_ZOOM_SCALE_SHORT = re.compile(
-    r"\bzooms?(?:\s+scale)?\s+(?:to|at)\s+(\d+(?:\.\d+)?)\s*x\b",
-    re.I,
-)
-_ZOOM_SCALE_LABEL = re.compile(
-    r"\bzoom\s+scale\s*(?:to|at|=)?\s*(\d+(?:\.\d+)?)\s*x?\b",
-    re.I,
-)
-_ZOOM_SCALE_BARE = re.compile(
-    r"\bzoom(?:\s+in)?\s*(?:to|at|=)?\s*(\d+(?:\.\d+)?)\s*x\b",
-    re.I,
-)
-
-_CUT_RANGE = re.compile(
-    r"\b(?:cut|trim|remove|delete)\b(?:\s+out)?\s+(?:from\s+)?"
-    r"(\d+(?::\d{2})?(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?\s*"
-    r"(?:to|through|until|-|–)\s*"
-    r"(\d+(?::\d{2})?(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?",
-    re.I,
-)
 _CUT_QUOTED = re.compile(
     r"\b(?:cut|remove|delete|drop|trim)\b(?:\s+out)?\s+(?:all\s+)?(?:the\s+)?"
     r"(?:(?:word|words|phrase|phrases|term|terms|saying|everything)\s+)?"
@@ -168,7 +126,8 @@ _CUT_PHRASE = re.compile(
     re.I,
 )
 _CUT_BARE = re.compile(
-    r"^(?:cut|remove|delete|drop|trim)\s+(?:out\s+)?(?:the\s+)?([a-z][\w'-]*)$",
+    r"^(?:cut|remove|delete|drop|trim)\s+(?:out\s+)?(?P<all>(?:all|every)\s+)?(?:of\s+)?"
+    r"(?P<the>the\s+)?(?P<word>[a-z][\w'-]*)$",
     re.I,
 )
 _CUT_STOPWORDS = frozenset(
@@ -176,6 +135,11 @@ _CUT_STOPWORDS = frozenset(
         "pauses", "pause", "silences", "silence", "it", "that", "this",
         "video", "everything", "all", "clip", "zoom", "zooms", "chapter",
         "chapters", "captions", "caption", "shadow", "audio", "words", "word",
+        "cut", "cuts", "edits", "changes", "anything", "nothing", "something",
+        "stuff", "them", "those", "these", "one", "recording", "start", "end",
+        "beginning", "ending", "rest", "part", "bit", "section", "sections",
+        "padding", "corners", "background", "backdrop", "subtitles", "text",
+        "title", "titles", "heading", "headings", "border", "margin", "space",
     }
 )
 
@@ -195,6 +159,7 @@ _SILENCE_THRESHOLD_BARE = re.compile(
 
 _PAUSE_SPEEDUP = re.compile(
     r"\b(?:fast[\s-]?forward|speed[\s-]?up|speedup)\b"
+    r"(?=\s*$|\s+(?:the\s+)?(?:pauses?|silences?|gaps?)\b|\s*(?:at|to|by)?\s*\d)"
     r"(?:\s+(?:the\s+)?(?:pauses?|silences?|gaps?))?"
     r"(?:\s*(?:at|to|by)?\s*(\d+(?:\.\d+)?)\s*x)?",
     re.I,
@@ -205,7 +170,7 @@ _PAUSE_PLAY_AT = re.compile(
     re.I,
 )
 _PAUSE_CUT = re.compile(
-    r"\b(?:cut|remove|drop)\s+(?:out\s+)?(?:the\s+)?(?:pauses?|silences?)\b"
+    r"\b(?:cut|remove|drop)\s+(?:out\s+)?(?:all\s+)?(?:the\s+)?(?:pauses?|silences?)\b"
     r"(?!\s+(?:longer|over|above|greater)\b)"
     r"|\b(?:pauses?|silences?)\s+(?:mode\s+)?(?:to\s+|=\s*)?cut\b"
     r"|\bsilence\s+mode\s+cut\b",
@@ -219,7 +184,9 @@ _FIT = re.compile(
 )
 _TIGHTEN = re.compile(r"\b(?:tighten|tighten\s+up|tighter|snappier)\b", re.I)
 _RESTORE = re.compile(
-    r"\b(?:restore|un[-\s]?cut|revert|bring\s+back)\b", re.I
+    r"\b(?:restore|un[-\s]?cut|revert|bring\s+back)\s+all\s+(?:the\s+)?cuts\b"
+    r"|^\s*(?:restore|un[-\s]?cut)\s*$",
+    re.I,
 )
 
 _CAPTION_DISABLE = re.compile(
@@ -324,13 +291,6 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def _parse_time(raw: str) -> float:
-    if ":" in raw:
-        minutes, seconds = raw.split(":", 1)
-        return float(minutes) * 60.0 + float(seconds)
-    return float(raw)
-
-
 def _split_clauses(instruction: str) -> list[str]:
     """Split a compound instruction into clauses, keeping quoted spans intact."""
     store: list[str] = []
@@ -340,7 +300,7 @@ def _split_clauses(instruction: str) -> list[str]:
         return f"\x00{len(store) - 1}\x00"
 
     protected = instruction
-    for pattern in _QUOTED_SPANS:
+    for pattern in (*_QUOTED_SPANS, *KEEP_TOGETHER):
         protected = pattern.sub(_stash, protected)
 
     clauses: list[str] = []
@@ -352,81 +312,6 @@ def _split_clauses(instruction: str) -> list[str]:
         if restored:
             clauses.append(restored)
     return clauses
-
-
-def _scrub_quotes(clause: str) -> str:
-    scrubbed = clause
-    for pattern in _QUOTED_SPANS:
-        scrubbed = pattern.sub(" ", scrubbed)
-    return scrubbed
-
-
-def _clean_phrase(raw: str) -> str:
-    cleaned = raw.strip()
-    cleaned = re.sub(
-        r"\s+(?:from|in)\s+(?:the\s+)?(?:video|transcript|edit|recording)\.?$",
-        "",
-        cleaned,
-        flags=re.I,
-    )
-    cleaned = cleaned.strip().strip("\"'“”‘’").strip()
-    cleaned = re.sub(r"[.,;:!?]+$", "", cleaned).strip()
-    return cleaned
-
-
-def _chapter_add(clause: str) -> dict[str, Any] | None:
-    match = _CHAPTER_ADD_TITLE_FIRST.search(clause)
-    if match:
-        title, time_raw = match.group(1), match.group(2)
-    else:
-        match = _CHAPTER_ADD_BARE_TITLE.search(clause)
-        if match:
-            title, time_raw = match.group(1), match.group(2)
-        else:
-            match = _CHAPTER_ADD_TIME_FIRST.search(clause)
-            if not match or not match.group(2):
-                return None
-            time_raw, title = match.group(1), match.group(2)
-
-    duration = 2.6
-    duration_match = re.search(
-        r"\s+for\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)\s*$", title, re.I
-    )
-    if duration_match:
-        duration = _clamp(float(duration_match.group(1)), 1.0, 6.0)
-        title = title[: duration_match.start()]
-
-    clean_title = _clean_phrase(title)
-    if not clean_title:
-        return None
-    return {
-        "name": "add_chapter",
-        "arguments": {
-            "time": round(max(0.0, float(time_raw)), 3),
-            "title": clean_title[:60],
-            "durationSec": round(duration, 2),
-        },
-    }
-
-
-def _chapter_remove(clause: str) -> dict[str, Any] | None:
-    match = _CHAPTER_REMOVE.search(clause)
-    if not match:
-        return None
-    is_last, suffix = match.group(1), (match.group(2) or "").strip()
-    if is_last or not suffix:
-        return {"name": "remove_chapter", "arguments": {"query_or_index": None}}
-    digits = re.fullmatch(r"#?(\d+)", suffix)
-    if digits:
-        return {
-            "name": "remove_chapter",
-            "arguments": {"query_or_index": int(digits.group(1))},
-        }
-    cleaned = re.sub(r"^(?:titled|named|called)\s+", "", suffix, flags=re.I)
-    cleaned = _clean_phrase(cleaned)
-    if not cleaned:
-        return None
-    return {"name": "remove_chapter", "arguments": {"query_or_index": cleaned}}
 
 
 def _chapter_count(clause: str) -> int | None:
@@ -465,6 +350,7 @@ def _caption_modifier(clause: str) -> dict[str, Any] | None:
 
 
 def _parse_clause(clause: str) -> dict[str, Any] | None:
+    """Read a clause with the broad patterns, after the specific handlers passed on it."""
     lowered = clause.lower()
     scrubbed = _scrub_quotes(clause)
     scrubbed_lower = scrubbed.lower()
@@ -480,60 +366,12 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
         return {"name": "polish_demo", "arguments": polish_args}
 
     # --- Chapters ---------------------------------------------------------
-    call = _chapter_remove(clause)
-    if call is not None:
-        return call
-    call = _chapter_add(clause)
-    if call is not None:
-        return call
     if _AUTO_CHAPTERS.search(scrubbed):
         chapter_args: dict[str, Any] = {}
         count = _chapter_count(scrubbed)
         if count is not None:
             chapter_args["maxChapters"] = count
         return {"name": "auto_chapters", "arguments": chapter_args}
-
-    # --- Zooms ------------------------------------------------------------
-    if _ZOOM_CLEAR.search(scrubbed):
-        return {"name": "clear_zooms", "arguments": {}}
-
-    for pattern in (_ZOOM_ADD, _ZOOM_ADD_FROM):
-        match = pattern.search(scrubbed)
-        if match:
-            start, end = float(match.group(1)), float(match.group(2))
-            if end <= start:
-                return None
-            args: dict[str, Any] = {"start": start, "end": end}
-            if match.group(3):
-                args["scale"] = round(_clamp(float(match.group(3)), 1.0, 3.0), 2)
-            return {"name": "add_zoom", "arguments": args}
-
-    match = _ZOOM_INDEX_SCALE.search(scrubbed)
-    if match:
-        index = max(0, int(match.group(1)) - 1)
-        scale = round(_clamp(float(match.group(2)), 1.0, 3.0), 2)
-        return {
-            "name": "set_zoom_scale",
-            "arguments": {"scale": scale, "index": index},
-        }
-    for pattern in (
-        _ZOOM_SCALE,
-        _ZOOM_SCALE_SHORT,
-        _ZOOM_SCALE_LABEL,
-        _ZOOM_SCALE_BARE,
-    ):
-        match = pattern.search(scrubbed)
-        if match:
-            scale = round(_clamp(float(match.group(1)), 1.0, 3.0), 2)
-            return {"name": "set_zoom_scale", "arguments": {"scale": scale}}
-
-    # --- Cut time range ---------------------------------------------------
-    match = _CUT_RANGE.search(scrubbed)
-    if match:
-        start, end = _parse_time(match.group(1)), _parse_time(match.group(2))
-        if end <= start:
-            return None
-        return {"name": "cut_time_range", "arguments": {"start": start, "end": end}}
 
     # --- Silence threshold ------------------------------------------------
     for pattern in (_SILENCE_THRESHOLD, _SILENCE_THRESHOLD_OVER):
@@ -557,7 +395,7 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
         }
     match = _PAUSE_SPEEDUP.search(scrubbed)
     if match:
-        args = {"mode": "speedup"}
+        args: dict[str, Any] = {"mode": "speedup"}
         if match.group(1):
             args["speed"] = round(_clamp(float(match.group(1)), 1.5, 4.0), 2)
         return {"name": "set_pauses_mode", "arguments": args}
@@ -578,8 +416,15 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
             return {"name": "cut_words_matching", "arguments": {"query": query}}
     match = _CUT_BARE.search(clause.strip())
     if match:
-        token = match.group(1)
-        if token.lower() not in _CUT_STOPWORDS:
+        token = match.group("word")
+        # "remove the intro" names a part of the video, not every spoken "intro".
+        names_a_thing = (
+            match.group("the")
+            and not match.group("all")
+            and not token.lower().endswith("s")
+            and token.lower() not in SINGLE_WORD_FILLERS
+        )
+        if token.lower() not in _CUT_STOPWORDS and not names_a_thing:
             return {"name": "cut_words_matching", "arguments": {"query": token}}
 
     # --- Fit to duration --------------------------------------------------
@@ -681,35 +526,88 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
     return None
 
 
+_REMOVING = re.compile(r"(?:remove|cut|delete)\b", re.I)
+_BARE_OBJECT = re.compile(r"(?:the|all|every|any|my|those|these)\b", re.I)
+
+
+def _read_clause(edl: ProjectEDL, clause: str) -> dict[str, Any] | None:
+    """Read one clause, trying the most specific reading first."""
+    # Chapter titles are free text, so chapter edits are read as typed.
+    call = chapter_call(edl, clause)
+    if call is not None:
+        return call
+    plain = everyday(clause, edl)
+    return specific_call(edl, plain) or _parse_clause(plain)
+
+
+def _read_locally(
+    edl: ProjectEDL, instruction: str
+) -> tuple[ProjectEDL, list[dict[str, Any]], list[ToolActionResult], list[UnappliedPart]]:
+    """Read an instruction clause by clause and apply each one in turn.
+
+    Each clause is read against the project as the clauses before it left it,
+    so "more padding" twice adds two steps. Clauses that forbid an edit and
+    clauses nothing matches are returned instead of being dropped.
+    """
+    current = edl
+    calls: list[dict[str, Any]] = []
+    actions: list[ToolActionResult] = []
+    unapplied: list[UnappliedPart] = []
+    removing = False
+    for clause in _split_clauses(instruction):
+        if is_courtesy(clause):
+            continue
+        clause = as_removal(clause) or clause
+        if is_told_not_to(clause):
+            unapplied.append(UnappliedPart(clause, "negated"))
+            continue
+        call = None if is_question(clause) else _read_clause(current, clause)
+        if call is None and removing and _BARE_OBJECT.match(clause):
+            # "remove the dead air and the ums": the second part borrows the verb.
+            call = _read_clause(current, f"remove {clause}")
+        if call is None and calls and calls[-1]["name"] == "set_captions":
+            # "Karaoke captions at the top, large" splits at the comma, so a
+            # bare size, position or style joins the caption clause before it.
+            modifier = _caption_modifier(clause)
+            if modifier is not None:
+                for key, value in modifier.items():
+                    calls[-1]["arguments"].setdefault(key, value)
+                current, done = execute_tool_calls(
+                    current, [{"name": "set_captions", "arguments": modifier}]
+                )
+                actions.extend(done)
+                continue
+        if call is None:
+            unapplied.append(UnappliedPart(clause, "not_understood"))
+            removing = False
+            continue
+        removing = bool(_REMOVING.match(everyday(clause, current))) or (
+            removing and bool(_BARE_OBJECT.match(clause))
+        )
+        if calls and call == calls[-1]:
+            # Two wordings of the same request ("it drags, make it snappier").
+            continue
+        calls.append(call)
+        current, done = execute_tool_calls(current, [call])
+        actions.extend(done)
+    return current, calls, actions, unapplied
+
+
 def parse_local_commands(
     edl: ProjectEDL, instruction: str
 ) -> list[dict[str, Any]]:
     """Parse compound natural-language instructions into validated tool calls."""
     if not instruction or not instruction.strip():
         return []
-    calls: list[dict[str, Any]] = []
-    after_captions = False
-    for clause in _split_clauses(instruction):
-        call = _parse_clause(clause)
-        if call is not None:
-            calls.append(call)
-            after_captions = call["name"] == "set_captions"
-            continue
-        # "Karaoke captions at the top, large" splits at the comma, so a bare
-        # size, position or style joins the caption clause right before it.
-        modifier = _caption_modifier(clause) if after_captions else None
-        if modifier is None:
-            after_captions = False
-            continue
-        for key, value in modifier.items():
-            calls[-1]["arguments"].setdefault(key, value)
-    return calls
+    return _read_locally(edl, instruction)[1]
 
 
-def _transcript_excerpt(
-    edl: ProjectEDL, max_words: int = 60, max_chars: int = 900
-) -> str:
-    """Compact source-time:word transcript excerpt for semantic chapter titles."""
+_PHRASE_WORDS = 8
+_MAX_LISTED = 40
+
+
+def _spoken_words(edl: ProjectEDL) -> list[Any]:
+    """Transcript words that are still in the edit, in time order."""
     enabled_cuts = [cut for cut in edl.cuts if cut.enabled]
 
     def _is_cut(word: Any) -> bool:
@@ -718,32 +616,166 @@ def _transcript_excerpt(
         midpoint = (word.start + word.end) / 2.0
         return any(cut.start <= midpoint <= cut.end for cut in enabled_cuts)
 
-    words = [
-        w for w in sorted(edl.words, key=lambda w: w.start) if not _is_cut(w)
+    return [
+        word
+        for word in sorted(edl.words, key=lambda w: w.start)
+        if not _is_cut(word) and " ".join(word.text.split())
     ]
+
+
+def _transcript_excerpt(
+    edl: ProjectEDL, max_words: int = 400, max_chars: int = 6000
+) -> str:
+    """Source-time:word transcript for the model, without the words that are cut.
+
+    Every word carries its start time up to the caps. Past them only the first
+    word of each phrase does, so a long recording still shows where each part
+    is without the prompt growing with it.
+    """
+    words = _spoken_words(edl)
     if not words:
         return "No transcript words available."
     parts: list[str] = []
     total = 0
+    used = 0
     for word in words[:max_words]:
-        text = " ".join(word.text.split())
-        if not text:
-            continue
-        piece = f"{word.start:.1f}s:{text}"
+        piece = f"{word.start:.1f}s:{' '.join(word.text.split())}"
         if total + len(piece) + 1 > max_chars:
             break
         parts.append(piece)
         total += len(piece) + 1
+        used += 1
+
+    rest = words[used:]
+    budget = max_chars // 2
+    for start in range(0, len(rest), _PHRASE_WORDS):
+        phrase = rest[start : start + _PHRASE_WORDS]
+        piece = f"{phrase[0].start:.1f}s:" + " ".join(
+            " ".join(word.text.split()) for word in phrase
+        )
+        if budget - len(piece) - 1 < 0:
+            parts.append(f"(transcript stops here, at {phrase[0].start:.1f}s)")
+            break
+        parts.append(piece)
+        budget -= len(piece) + 1
     return " ".join(parts) if parts else "No transcript words available."
+
+
+def _numbered(lines: list[str]) -> str:
+    """A numbered list, capped so a long project stays a short prompt."""
+    if not lines:
+        return "none"
+    shown = [f"{number}. {line}" for number, line in enumerate(lines[:_MAX_LISTED], 1)]
+    if len(lines) > _MAX_LISTED:
+        shown.append(
+            f"and {len(lines) - _MAX_LISTED} more, not listed; pick those by time"
+        )
+    return "\n".join(shown)
+
+
+def _project_listing(edl: ProjectEDL) -> str:
+    """Cuts, zooms and chapters numbered the way the tools address them."""
+    cuts = sorted(
+        (cut for cut in edl.cuts if cut.enabled), key=lambda c: (c.start, c.end)
+    )
+    words = sorted(edl.words, key=lambda w: w.start)
+    cut_lines: list[str] = []
+    for cut in cuts:
+        removed = " ".join(
+            " ".join(word.text.split())
+            for word in words
+            if cut.start <= (word.start + word.end) / 2.0 <= cut.end
+        )
+        line = f"{cut.start:.2f}-{cut.end:.2f}s {cut.reason}"
+        if removed:
+            line += f' "{removed[:60]}"'
+        cut_lines.append(line)
+    zooms = sorted(edl.zoomKeyframes, key=lambda z: (z.start, z.end))
+    zoom_lines = [f"{z.start:.2f}-{z.end:.2f}s {z.scale:.2f}x" for z in zooms]
+    chapters = sorted(edl.chapters, key=lambda c: c.time)
+    chapter_lines = [f'{c.time:.2f}s "{c.title}"' for c in chapters]
+    return (
+        "Cuts in effect (number. start-end, reason, words removed):\n"
+        f"{_numbered(cut_lines)}\n"
+        "Zooms (number. start-end, scale):\n"
+        f"{_numbered(zoom_lines)}\n"
+        "Chapters (number. time, title):\n"
+        f"{_numbered(chapter_lines)}"
+    )
+
+
+_DIRECTOR_RULES = """\
+You are the text-edit director for DemoCut, a screen-recording studio. The
+user types what they want done to their video, often in everyday words with
+no editing terms. Work out what they mean and call the tools that make that
+change to the project.
+
+Rules
+- Change only what the instruction names. Leave everything else as it is.
+- Make one tool call per change. A compound instruction needs several calls.
+- Never call a tool for something the user said not to do or asked to keep.
+- When the wording is loose, pick the single most likely reading and apply
+only that one.
+- If the message is not an edit request (a greeting, a question, a comment),
+call no tool.
+- If it asks for an edit but you cannot tell what is meant, or no tool can do
+it, call cannot_apply for that part with a short reason and a rephrasing
+that would work. Still apply the parts you do understand.
+- Times are seconds from the start of the source recording. When the user
+points at a moment ("when I open the settings", "the part about pricing"),
+find the words in the transcript below and use their timings. The transcript
+gives the time each word starts; a stretch ends where the word after it starts.
+- Pick one cut, zoom or chapter by its number in the lists below, or by a
+time it covers.
+- For "more" or "less" of something, work from the current style values.
+- Never invent tool names.
+
+What the edits do
+- A cut removes a stretch of the recording from the final video. Restoring
+a cut puts that stretch back.
+- Pauses are the silent gaps between spoken words. They can be cut out or
+played fast. The silence threshold is how long a gap must be to count.
+- Filler words are sounds like "um" and "uh".
+- A zoom moves the camera in on the screen for a stretch of time. Scale 1.0
+is no zoom and 2.0 is twice as close.
+- A chapter is a title card shown at a moment in the video to mark the start
+of a section.
+- Captions are the spoken words shown as text on the video.
+- Framing is how the recording sits in the frame: padding is the space around
+it, the corner radius rounds its corners, the shadow sits under it. The
+backdrop is what shows behind it.
+- The aspect ratio is the shape of the final video: 16:9 is wide, 9:16 is
+tall for phones, 1:1 is square.
+
+Reading everyday wording
+- "it drags", "too slow", "make it snappier", "less boring": tighten_pacing.
+- "dead air", "awkward gaps", "quiet bits", "waiting around": pauses
+(set_pauses_mode, set_silence_threshold).
+- "ums and ahs", "stumbles": cut_fillers.
+- "skip", "take out", "get rid of", "lose" a stretch: cut_time_range. For
+"skip the bit where I mess up the password", cut from the first to the last
+transcript word of that moment.
+- "every time I say X": cut_words_matching.
+- "put it back", "bring back what you removed": restore_cut, or
+restore_all_cuts for everything.
+- "get closer", "magnify", "focus on", "close-up": a zoom. "get closer when
+I click deploy" is a zoom over those words (zoom_on_words or add_zoom).
+- "the words on screen", "the text at the bottom", "subtitles": captions.
+- "space around the video", "margin", "border", "breathing room": padding.
+- "what's behind the video", "the background": the backdrop.
+- "make it fit a phone", "tall", "for reels": 9:16. "wide", "for YouTube":
+16:9. "square": 1:1.
+- "split it into sections with titles", "headings": chapters (auto_chapters,
+add_chapter).
+- "make it 30 seconds", "get it under a minute": fit_to_duration.
+"""
 
 
 def _system_prompt(edl: ProjectEDL) -> str:
     style = edl.style
     return (
-        "You are the DemoCut Studio text-edit director. Translate the user's "
-        "instruction into one or more tool calls that edit the project EDL. "
-        "Use multiple tool calls for compound instructions. Only call tools "
-        "that are relevant; never invent tool names.\n"
+        f"{_DIRECTOR_RULES}\n"
+        "Project\n"
         f"Source duration: {edl.source.duration:.2f}s. "
         f"Words: {len(edl.words)}, cuts: {len(edl.cuts)}, "
         f"zooms: {len(edl.zoomKeyframes)}, chapters: {len(edl.chapters)}. "
@@ -755,6 +787,7 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"silenceMode={style.silenceMode}, silenceSpeed={style.silenceSpeed}, "
         f"silenceThreshold={style.silenceThreshold}, "
         f"targetDurationSec={style.targetDurationSec}.\n"
+        f"{_project_listing(edl)}\n"
         f"Transcript excerpt (source time:word): {_transcript_excerpt(edl)}\n"
         "For auto_chapters, prefer passing chapters=[{time, title}] with concise "
         "2-4 word Title-Case titles grounded in the transcript; otherwise pass "
@@ -815,6 +848,50 @@ def _fireworks_tool_calls(
     return calls, telemetry
 
 
+def _split_unapplied(
+    actions: list[ToolActionResult],
+) -> tuple[list[ToolActionResult], list[UnappliedPart]]:
+    """Move the model's cannot_apply reports out of the list of edits."""
+    edits: list[ToolActionResult] = []
+    unapplied: list[UnappliedPart] = []
+    for action in actions:
+        if action.tool != "cannot_apply":
+            edits.append(action)
+            continue
+        unapplied.append(
+            UnappliedPart(
+                text=action.args.get("part") or action.summary,
+                reason="not_understood",
+                detail=action.args.get("reason", ""),
+                suggestion=action.args.get("suggestion", ""),
+            )
+        )
+    return edits, unapplied
+
+
+EXAMPLE_PHRASINGS = ("skip the first two seconds", "make it fit a phone screen")
+
+
+def command_message(
+    actions: list[ToolActionResult], unapplied: tuple[UnappliedPart, ...]
+) -> str:
+    """One line for the command bar saying what was done and what was not."""
+    missed = [part for part in unapplied if part.reason == "not_understood"]
+    kept = [part for part in unapplied if part.reason == "negated"]
+    if not actions and not kept:
+        examples = [part.suggestion for part in missed if part.suggestion]
+        examples += [text for text in EXAMPLE_PHRASINGS if text not in examples]
+        hint = f'Try "{examples[0]}" or "{examples[1]}".'
+        if not missed:
+            return f"Nothing to apply. {hint}"
+        named = " and ".join(f'"{part.text}"' for part in missed)
+        return f"Didn't understand {named}, so nothing changed. {hint}"
+    lines = [action.summary for action in actions]
+    lines += [f'Not understood: "{part.text}".' for part in missed]
+    lines += [f'Left unchanged: "{part.text}".' for part in kept]
+    return " ".join(lines)
+
+
 def run_director_command(
     edl: ProjectEDL,
     instruction: str,
@@ -822,7 +899,7 @@ def run_director_command(
     fireworks_api_key: str | None = None,
 ) -> DirectorResult:
     """Run a natural-language director command, returning (edl, actions,
-    engine, model, latency_ms)."""
+    engine, model, latency_ms, unapplied)."""
     text = (instruction or "").strip()
     if not text:
         return DirectorResult(edl, [], "local", None, None)
@@ -836,12 +913,14 @@ def run_director_command(
                 calls, telemetry = _fireworks_tool_calls(edl, text, api_key)
                 if calls:
                     new_edl, actions = execute_tool_calls(edl, calls)
+                    actions, unapplied = _split_unapplied(actions)
                     return DirectorResult(
                         new_edl,
                         actions,
                         "fireworks",
                         telemetry["model"],
                         telemetry["latency_ms"],
+                        tuple(unapplied),
                     )
             except Exception as exc:
                 logger.warning(
@@ -854,7 +933,8 @@ def run_director_command(
             )
 
     started = time.perf_counter()
-    calls = parse_local_commands(edl, text)
-    new_edl, actions = execute_tool_calls(edl, calls)
+    new_edl, _calls, actions, unapplied = _read_locally(edl, text)
     latency_ms = int(round((time.perf_counter() - started) * 1000))
-    return DirectorResult(new_edl, actions, "local", None, latency_ms)
+    return DirectorResult(
+        new_edl, actions, "local", None, latency_ms, tuple(unapplied)
+    )

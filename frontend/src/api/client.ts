@@ -261,6 +261,7 @@ export function runDirectorCommand(
     },
   ).then((response) => ({
     ...response,
+    unapplied: response.unapplied ?? [],
     edl: normalizeProjectEdl(response.edl),
   }));
 }

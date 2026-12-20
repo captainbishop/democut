@@ -176,6 +176,16 @@ export interface ProjectEDL {
 export interface CommandAction {
   tool: string;
   summary: string;
+  /** False when the tool ran but left the project as it was. */
+  changed?: boolean;
+}
+
+/** A part of an instruction that changed nothing, and why. */
+export interface CommandUnapplied {
+  text: string;
+  reason: "not_understood" | "negated";
+  detail?: string;
+  suggestion?: string;
 }
 
 export interface CommandResponse {
@@ -185,6 +195,7 @@ export interface CommandResponse {
   message: string;
   model?: string | null;
   latencyMs?: number | null;
+  unapplied?: CommandUnapplied[];
 }
 
 export interface ProjectSummary {
