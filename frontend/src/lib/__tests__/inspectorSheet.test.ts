@@ -77,6 +77,7 @@ describe("inspector tabs", () => {
       "frame",
       "captions",
       "cursor",
+      "sound",
       "pacing",
       "camera",
       "cards",

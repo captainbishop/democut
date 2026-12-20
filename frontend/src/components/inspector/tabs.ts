@@ -5,6 +5,7 @@ import {
   Frame,
   MousePointer2,
   Type,
+  Volume2,
   Palette,
   SunMedium,
   Timer,
@@ -20,6 +21,7 @@ import CursorSection from "./CursorSection";
 import FrameTab from "./FrameTab";
 import LookTab from "./LookTab";
 import PacingTab from "./PacingTab";
+import SoundSection from "./SoundSection";
 import ThemeTab from "./ThemeTab";
 import type { InspectorTabProps } from "./types";
 
@@ -42,6 +44,7 @@ export const INSPECTOR_TABS = [
   { id: "frame", label: "Frame", icon: Frame, Body: FrameTab },
   { id: "captions", label: "Captions", icon: Captions, Body: CaptionsTab },
   { id: "cursor", label: "Cursor", icon: MousePointer2, Body: CursorSection },
+  { id: "sound", label: "Sound", icon: Volume2, Body: SoundSection },
   { id: "pacing", label: "Pacing", icon: Timer, Body: PacingTab },
   {
     id: "camera",

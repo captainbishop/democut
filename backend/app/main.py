@@ -102,6 +102,12 @@ from .services.rate_limit import enforce_rate_limit, rate_limiter
 from .services.renderer import ExportNotPossible, plan_export, render_project
 from .services.repo_demo import create_repo_demo_project
 from .services.sample_demo import create_sample_project
+from .services.sound_design import sound_ids, sound_path
+from .services.sound_mix import (
+    MUSIC_UPLOAD_EXTENSIONS,
+    MUSIC_UPLOAD_MAX_BYTES,
+    store_uploaded_music,
+)
 from .services.subtitles import export_subtitles
 from .services.transcribe import transcribe_audio
 from .services.voiceover import (
@@ -356,6 +362,25 @@ def get_caption_font(file: str) -> FileResponse:
     )
 
 
+# Checked against the list of built-in sounds, so the name in the request
+# never becomes a path.
+_SOUND_IDS = frozenset(sound_ids())
+_SOUND_CACHE_CONTROL = "public, max-age=2592000"
+
+
+@app.get("/api/sounds/{name}")
+def get_sound(name: str) -> FileResponse:
+    """Serve a built-in music bed or effect, the same samples the export mixes."""
+    sound_id, dot, ext = name.rpartition(".")
+    if not dot or ext != "wav" or sound_id not in _SOUND_IDS:
+        raise HTTPException(status_code=404, detail="Sound not found")
+    return FileResponse(
+        sound_path(sound_id),
+        media_type="audio/wav",
+        headers={"Cache-Control": _SOUND_CACHE_CONTROL},
+    )
+
+
 @app.post("/api/auth/register")
 def auth_register(
     request: RegisterRequest, http_request: Request, response: Response
@@ -501,6 +526,71 @@ def delete_backdrop_image(
     edl.style.backdropImage = None
     if edl.style.backdrop == "custom-image":
         edl.style.backdrop = "custom-color"
+    _save_edl(proj_dir, edl)
+    return edl
+
+
+_MUSIC_UPLOAD_HELP = "Use a WAV, MP3, M4A or OGG file."
+
+
+@app.post("/api/projects/{project_id}/music", response_model=ProjectEDL)
+async def upload_music(
+    project_id: str,
+    http_request: Request,
+    file: UploadFile = File(...),
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    enforce_rate_limit(
+        http_request,
+        "music",
+        limit=_env_int("DEMOCUT_RATE_LIMIT_MUSIC", 10),
+        window_sec=60.0,
+        user=user,
+    )
+    proj_dir = _project_dir(project_id, user)
+    edl = _load_edl(proj_dir)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in MUSIC_UPLOAD_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported audio type '{ext or 'unknown'}'. {_MUSIC_UPLOAD_HELP}",
+        )
+
+    staging = proj_dir / f"music-upload{ext}"
+    name = f"music-{uuid.uuid4().hex[:8]}.m4a"
+    try:
+        _stream_upload_with_limit(file, staging, MUSIC_UPLOAD_MAX_BYTES, label="Music file")
+        try:
+            store_uploaded_music(resolve_ffmpeg(), staging, proj_dir / name)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported audio file. {_MUSIC_UPLOAD_HELP}",
+            ) from exc
+        for old in proj_dir.glob("music-*.m4a"):
+            if old.name != name:
+                old.unlink(missing_ok=True)
+
+        edl.sound.music.track = "upload"
+        edl.sound.music.file = name
+        _save_edl(proj_dir, edl)
+        return edl
+    finally:
+        staging.unlink(missing_ok=True)
+
+
+@app.delete("/api/projects/{project_id}/music", response_model=ProjectEDL)
+def delete_music(
+    project_id: str,
+    user: AuthUser | None = Depends(_require_user_if_hosted),
+) -> ProjectEDL:
+    proj_dir = _project_dir(project_id, user)
+    edl = _load_edl(proj_dir)
+    for old in proj_dir.glob("music-*.m4a"):
+        old.unlink(missing_ok=True)
+    edl.sound.music.file = None
+    if edl.sound.music.track == "upload":
+        edl.sound.music.track = "none"
     _save_edl(proj_dir, edl)
     return edl
 

@@ -38,6 +38,7 @@ from .look import FrameLook
 from .themes import DEFAULT_ACCENT, SHADOW_DEFAULT_OPACITY, shadow_opacity
 from .pointer import cursor_renderer
 from .title_card_render import TitleCardRenderer
+from .sound_mix import mix_export_audio, sound_changes_export
 
 TARGET_FPS = 30
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
@@ -1330,6 +1331,18 @@ def render_project(
                 bitrate=spec.audio_bitrate,
             )
             audio_path = temp_audio
+        if not spec.is_gif and sound_changes_export(edl.sound):
+            report(0.1, "Mixing sound")
+            audio_path = mix_export_audio(
+                ffmpeg,
+                project_dir,
+                edl,
+                spans,
+                audio_path,
+                temp_audio,
+                sample_rate=spec.audio_sample_rate,
+                bitrate=spec.audio_bitrate,
+            )
 
         fps = spec.fps
         src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)

@@ -33,6 +33,8 @@ from .director_phrases import (
     wants_new_wording,
 )
 from .title_cards import card_text
+from .sound_phrases import sound_call
+from .sound_tool import sound_values
 from .director_tools import (
     NARRATION_WORDS_PER_SEC,
     TOOL_SCHEMAS,
@@ -881,7 +883,7 @@ _BARE_OBJECT = re.compile(r"(?:the|all|every|any|my|those|these)\b", re.I)
 def _read_clause(edl: ProjectEDL, clause: str) -> dict[str, Any] | None:
     """Read one clause, trying the most specific reading first."""
     # Chapter titles and new narration are free text, so they are read as typed.
-    call = chapter_call(edl, clause) or narration_call(edl, clause) or cursor_call(edl, clause)
+    call = chapter_call(edl, clause) or narration_call(edl, clause) or cursor_call(edl, clause) or sound_call(edl, clause)
     if call is not None:
         return call
     plain = everyday(clause, edl)
@@ -1261,6 +1263,7 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"targetDurationSec={style.targetDurationSec}.\n"
         f"Caption fonts: {_CAPTION_FONT_LIST}.\n"
         f"Themes: {_THEME_LIST}.\n"
+        f"{sound_values(edl)}"
         f"{_project_listing(edl)}\n"
         "Narration lines (number. start-end, word limit, what is said):\n"
     )

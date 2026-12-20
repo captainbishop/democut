@@ -1,0 +1,4712 @@
+{
+ "events": [
+  {
+   "name": "everything on, no cuts",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "none",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": true,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "zooms": [
+    {
+     "start": 0.5,
+     "enabled": true
+    },
+    {
+     "start": 5.8,
+     "enabled": true
+    },
+    {
+     "start": 4.5,
+     "enabled": true
+    },
+    {
+     "start": 12.5,
+     "enabled": true
+    },
+    {
+     "start": 13.7,
+     "enabled": true
+    },
+    {
+     "start": 16.0,
+     "enabled": false
+    }
+   ],
+   "chapters": [
+    {
+     "time": 0.0,
+     "enabled": true
+    },
+    {
+     "time": 5.0,
+     "enabled": true
+    },
+    {
+     "time": 5.7,
+     "enabled": true
+    },
+    {
+     "time": 13.9,
+     "enabled": true
+    },
+    {
+     "time": 18.0,
+     "enabled": false
+    }
+   ],
+   "pointerEvents": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 1.03,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 2.0,
+     "kind": "scroll",
+     "x": 0.1,
+     "y": 0.1
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.7199999999999998,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 10.01,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "x": 0.3,
+     "y": 0.3
+    }
+   ],
+   "cards": [
+    {
+     "start": 0.6,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 17.0,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 19.0,
+     "duration": 1.0,
+     "enabled": false
+    }
+   ],
+   "expected": [
+    {
+     "t": 0.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 0.5,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 1.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.72,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 4.5,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 5.7,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 5.8,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 12.5,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 13.7,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 13.9,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 17.0,
+     "kind": "whoosh",
+     "variant": 0
+    }
+   ]
+  },
+  {
+   "name": "events inside a cut are dropped",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "none",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": true,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 6.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "zooms": [
+    {
+     "start": 0.5,
+     "enabled": true
+    },
+    {
+     "start": 5.8,
+     "enabled": true
+    },
+    {
+     "start": 4.5,
+     "enabled": true
+    },
+    {
+     "start": 12.5,
+     "enabled": true
+    },
+    {
+     "start": 13.7,
+     "enabled": true
+    },
+    {
+     "start": 16.0,
+     "enabled": false
+    }
+   ],
+   "chapters": [
+    {
+     "time": 0.0,
+     "enabled": true
+    },
+    {
+     "time": 5.0,
+     "enabled": true
+    },
+    {
+     "time": 5.7,
+     "enabled": true
+    },
+    {
+     "time": 13.9,
+     "enabled": true
+    },
+    {
+     "time": 18.0,
+     "enabled": false
+    }
+   ],
+   "pointerEvents": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 1.03,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 2.0,
+     "kind": "scroll",
+     "x": 0.1,
+     "y": 0.1
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.7199999999999998,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 10.01,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "x": 0.3,
+     "y": 0.3
+    }
+   ],
+   "cards": [
+    {
+     "start": 0.6,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 17.0,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 19.0,
+     "duration": 1.0,
+     "enabled": false
+    }
+   ],
+   "expected": [
+    {
+     "t": 0.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 0.5,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 1.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.72,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 4.0,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 4.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 5.5,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 8.0,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 10.5,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 11.7,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 11.9,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 13.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "whoosh",
+     "variant": 0
+    }
+   ]
+  },
+  {
+   "name": "sped-up pause shifts later events",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "none",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": true,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 4.0,
+     "end": 9.0,
+     "speed": 2.5,
+     "muted": true
+    },
+    {
+     "start": 9.0,
+     "end": 12.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 14.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "zooms": [
+    {
+     "start": 0.5,
+     "enabled": true
+    },
+    {
+     "start": 5.8,
+     "enabled": true
+    },
+    {
+     "start": 4.5,
+     "enabled": true
+    },
+    {
+     "start": 12.5,
+     "enabled": true
+    },
+    {
+     "start": 13.7,
+     "enabled": true
+    },
+    {
+     "start": 16.0,
+     "enabled": false
+    }
+   ],
+   "chapters": [
+    {
+     "time": 0.0,
+     "enabled": true
+    },
+    {
+     "time": 5.0,
+     "enabled": true
+    },
+    {
+     "time": 5.7,
+     "enabled": true
+    },
+    {
+     "time": 13.9,
+     "enabled": true
+    },
+    {
+     "time": 18.0,
+     "enabled": false
+    }
+   ],
+   "pointerEvents": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 1.03,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 2.0,
+     "kind": "scroll",
+     "x": 0.1,
+     "y": 0.1
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.7199999999999998,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 10.01,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "x": 0.3,
+     "y": 0.3
+    }
+   ],
+   "cards": [
+    {
+     "start": 0.6,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 17.0,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 19.0,
+     "duration": 1.0,
+     "enabled": false
+    }
+   ],
+   "expected": [
+    {
+     "t": 0.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 0.5,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 1.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.72,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 7.0,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 9.0,
+     "kind": "whoosh",
+     "variant": 0
+    },
+    {
+     "t": 9.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 10.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 12.0,
+     "kind": "whoosh",
+     "variant": 0
+    }
+   ]
+  },
+  {
+   "name": "only clicks",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "none",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": true,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": false,
+     "whoosh": false,
+     "pop": false
+    }
+   },
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 4.0,
+     "end": 9.0,
+     "speed": 2.5,
+     "muted": true
+    },
+    {
+     "start": 9.0,
+     "end": 12.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 14.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "zooms": [
+    {
+     "start": 0.5,
+     "enabled": true
+    },
+    {
+     "start": 5.8,
+     "enabled": true
+    },
+    {
+     "start": 4.5,
+     "enabled": true
+    },
+    {
+     "start": 12.5,
+     "enabled": true
+    },
+    {
+     "start": 13.7,
+     "enabled": true
+    },
+    {
+     "start": 16.0,
+     "enabled": false
+    }
+   ],
+   "chapters": [
+    {
+     "time": 0.0,
+     "enabled": true
+    },
+    {
+     "time": 5.0,
+     "enabled": true
+    },
+    {
+     "time": 5.7,
+     "enabled": true
+    },
+    {
+     "time": 13.9,
+     "enabled": true
+    },
+    {
+     "time": 18.0,
+     "enabled": false
+    }
+   ],
+   "pointerEvents": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 1.03,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 2.0,
+     "kind": "scroll",
+     "x": 0.1,
+     "y": 0.1
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.7199999999999998,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 10.01,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "x": 0.3,
+     "y": 0.3
+    }
+   ],
+   "cards": [
+    {
+     "start": 0.6,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 17.0,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 19.0,
+     "duration": 1.0,
+     "enabled": false
+    }
+   ],
+   "expected": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "variant": 0
+    },
+    {
+     "t": 10.0,
+     "kind": "click",
+     "variant": 0
+    }
+   ]
+  },
+  {
+   "name": "typing and pops, retro pack",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "none",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": true,
+     "volume": 0.6,
+     "pack": "retro",
+     "clicks": false,
+     "typing": true,
+     "whoosh": false,
+     "pop": true
+    }
+   },
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 6.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "zooms": [
+    {
+     "start": 0.5,
+     "enabled": true
+    },
+    {
+     "start": 5.8,
+     "enabled": true
+    },
+    {
+     "start": 4.5,
+     "enabled": true
+    },
+    {
+     "start": 12.5,
+     "enabled": true
+    },
+    {
+     "start": 13.7,
+     "enabled": true
+    },
+    {
+     "start": 16.0,
+     "enabled": false
+    }
+   ],
+   "chapters": [
+    {
+     "time": 0.0,
+     "enabled": true
+    },
+    {
+     "time": 5.0,
+     "enabled": true
+    },
+    {
+     "time": 5.7,
+     "enabled": true
+    },
+    {
+     "time": 13.9,
+     "enabled": true
+    },
+    {
+     "time": 18.0,
+     "enabled": false
+    }
+   ],
+   "pointerEvents": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 1.03,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 2.0,
+     "kind": "scroll",
+     "x": 0.1,
+     "y": 0.1
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.7199999999999998,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 10.01,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "x": 0.3,
+     "y": 0.3
+    }
+   ],
+   "cards": [
+    {
+     "start": 0.6,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 17.0,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 19.0,
+     "duration": 1.0,
+     "enabled": false
+    }
+   ],
+   "expected": [
+    {
+     "t": 0.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.72,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "variant": 2
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "variant": 1
+    },
+    {
+     "t": 4.0,
+     "kind": "pop",
+     "variant": 0
+    },
+    {
+     "t": 8.0,
+     "kind": "key",
+     "variant": 0
+    },
+    {
+     "t": 11.9,
+     "kind": "pop",
+     "variant": 0
+    }
+   ]
+  },
+  {
+   "name": "effects off",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "none",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": false,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "zooms": [
+    {
+     "start": 0.5,
+     "enabled": true
+    },
+    {
+     "start": 5.8,
+     "enabled": true
+    },
+    {
+     "start": 4.5,
+     "enabled": true
+    },
+    {
+     "start": 12.5,
+     "enabled": true
+    },
+    {
+     "start": 13.7,
+     "enabled": true
+    },
+    {
+     "start": 16.0,
+     "enabled": false
+    }
+   ],
+   "chapters": [
+    {
+     "time": 0.0,
+     "enabled": true
+    },
+    {
+     "time": 5.0,
+     "enabled": true
+    },
+    {
+     "time": 5.7,
+     "enabled": true
+    },
+    {
+     "time": 13.9,
+     "enabled": true
+    },
+    {
+     "time": 18.0,
+     "enabled": false
+    }
+   ],
+   "pointerEvents": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 1.03,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 2.0,
+     "kind": "scroll",
+     "x": 0.1,
+     "y": 0.1
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.7199999999999998,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 10.01,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "x": 0.3,
+     "y": 0.3
+    }
+   ],
+   "cards": [
+    {
+     "start": 0.6,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 17.0,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 19.0,
+     "duration": 1.0,
+     "enabled": false
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "effects at zero volume",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "none",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": true,
+     "volume": 0.0,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "zooms": [
+    {
+     "start": 0.5,
+     "enabled": true
+    },
+    {
+     "start": 5.8,
+     "enabled": true
+    },
+    {
+     "start": 4.5,
+     "enabled": true
+    },
+    {
+     "start": 12.5,
+     "enabled": true
+    },
+    {
+     "start": 13.7,
+     "enabled": true
+    },
+    {
+     "start": 16.0,
+     "enabled": false
+    }
+   ],
+   "chapters": [
+    {
+     "time": 0.0,
+     "enabled": true
+    },
+    {
+     "time": 5.0,
+     "enabled": true
+    },
+    {
+     "time": 5.7,
+     "enabled": true
+    },
+    {
+     "time": 13.9,
+     "enabled": true
+    },
+    {
+     "time": 18.0,
+     "enabled": false
+    }
+   ],
+   "pointerEvents": [
+    {
+     "t": 1.0,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 1.03,
+     "kind": "click",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "t": 2.0,
+     "kind": "scroll",
+     "x": 0.1,
+     "y": 0.1
+    },
+    {
+     "t": 3.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.09,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.18,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.27,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.36,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.45,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.54,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.63,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.7199999999999998,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.81,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.9,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 3.99,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.08,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 4.17,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 5.0,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 7.5,
+     "kind": "click",
+     "x": 0.2,
+     "y": 0.2
+    },
+    {
+     "t": 10.0,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 10.01,
+     "kind": "key",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "t": 15.0,
+     "kind": "click",
+     "x": 0.3,
+     "y": 0.3
+    }
+   ],
+   "cards": [
+    {
+     "start": 0.6,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 17.0,
+     "duration": 2.0,
+     "enabled": true
+    },
+    {
+     "start": 19.0,
+     "duration": 1.0,
+     "enabled": false
+    }
+   ],
+   "expected": []
+  }
+ ],
+ "speech": [
+  {
+   "name": "no cuts",
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "words": [
+    {
+     "start": 0.5,
+     "end": 0.9,
+     "cut": false
+    },
+    {
+     "start": 1.0,
+     "end": 1.4,
+     "cut": false
+    },
+    {
+     "start": 2.2,
+     "end": 2.6,
+     "cut": false
+    },
+    {
+     "start": 3.8,
+     "end": 4.3,
+     "cut": false
+    },
+    {
+     "start": 5.0,
+     "end": 5.5,
+     "cut": true
+    },
+    {
+     "start": 5.8,
+     "end": 6.4,
+     "cut": false
+    },
+    {
+     "start": 9.2,
+     "end": 9.9,
+     "cut": false
+    },
+    {
+     "start": 11.8,
+     "end": 12.4,
+     "cut": false
+    },
+    {
+     "start": 14.1,
+     "end": 14.5,
+     "cut": false
+    },
+    {
+     "start": 19.0,
+     "end": 19.6,
+     "cut": false
+    }
+   ],
+   "expected": [
+    [
+     0.5,
+     1.4
+    ],
+    [
+     2.2,
+     2.6
+    ],
+    [
+     3.8,
+     4.3
+    ],
+    [
+     5.8,
+     6.4
+    ],
+    [
+     9.2,
+     9.9
+    ],
+    [
+     11.8,
+     12.4
+    ],
+    [
+     14.1,
+     14.5
+    ],
+    [
+     19.0,
+     19.6
+    ]
+   ]
+  },
+  {
+   "name": "one cut",
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 6.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "words": [
+    {
+     "start": 0.5,
+     "end": 0.9,
+     "cut": false
+    },
+    {
+     "start": 1.0,
+     "end": 1.4,
+     "cut": false
+    },
+    {
+     "start": 2.2,
+     "end": 2.6,
+     "cut": false
+    },
+    {
+     "start": 3.8,
+     "end": 4.3,
+     "cut": false
+    },
+    {
+     "start": 5.0,
+     "end": 5.5,
+     "cut": true
+    },
+    {
+     "start": 5.8,
+     "end": 6.4,
+     "cut": false
+    },
+    {
+     "start": 9.2,
+     "end": 9.9,
+     "cut": false
+    },
+    {
+     "start": 11.8,
+     "end": 12.4,
+     "cut": false
+    },
+    {
+     "start": 14.1,
+     "end": 14.5,
+     "cut": false
+    },
+    {
+     "start": 19.0,
+     "end": 19.6,
+     "cut": false
+    }
+   ],
+   "expected": [
+    [
+     0.5,
+     1.4
+    ],
+    [
+     2.2,
+     2.6
+    ],
+    [
+     3.8,
+     4.4
+    ],
+    [
+     7.2,
+     7.9
+    ],
+    [
+     9.8,
+     10.4
+    ],
+    [
+     12.1,
+     12.5
+    ],
+    [
+     17.0,
+     17.6
+    ]
+   ]
+  },
+  {
+   "name": "sped-up pause and a cut",
+   "spans": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 4.0,
+     "end": 9.0,
+     "speed": 2.5,
+     "muted": true
+    },
+    {
+     "start": 9.0,
+     "end": 12.0,
+     "speed": 1.0,
+     "muted": false
+    },
+    {
+     "start": 14.0,
+     "end": 20.0,
+     "speed": 1.0,
+     "muted": false
+    }
+   ],
+   "words": [
+    {
+     "start": 0.5,
+     "end": 0.9,
+     "cut": false
+    },
+    {
+     "start": 1.0,
+     "end": 1.4,
+     "cut": false
+    },
+    {
+     "start": 2.2,
+     "end": 2.6,
+     "cut": false
+    },
+    {
+     "start": 3.8,
+     "end": 4.3,
+     "cut": false
+    },
+    {
+     "start": 5.0,
+     "end": 5.5,
+     "cut": true
+    },
+    {
+     "start": 5.8,
+     "end": 6.4,
+     "cut": false
+    },
+    {
+     "start": 9.2,
+     "end": 9.9,
+     "cut": false
+    },
+    {
+     "start": 11.8,
+     "end": 12.4,
+     "cut": false
+    },
+    {
+     "start": 14.1,
+     "end": 14.5,
+     "cut": false
+    },
+    {
+     "start": 19.0,
+     "end": 19.6,
+     "cut": false
+    }
+   ],
+   "expected": [
+    [
+     0.5,
+     1.4
+    ],
+    [
+     2.2,
+     2.6
+    ],
+    [
+     3.8,
+     4.0
+    ],
+    [
+     6.2,
+     6.9
+    ],
+    [
+     8.8,
+     9.5
+    ],
+    [
+     14.0,
+     14.6
+    ]
+   ]
+  }
+ ],
+ "duck": [
+  {
+   "name": "two phrases",
+   "intervals": [
+    [
+     1.0,
+     2.0
+    ],
+    [
+     5.0,
+     6.5
+    ]
+   ],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.987463956,
+    0.890915741,
+    0.71694187,
+    0.5,
+    0.28305813,
+    0.109084259,
+    0.012536044,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.987463956,
+    0.890915741,
+    0.71694187,
+    0.5,
+    0.28305813,
+    0.109084259,
+    0.012536044,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "phrases close enough to overlap",
+   "intervals": [
+    [
+     1.0,
+     2.0
+    ],
+    [
+     2.9,
+     3.4
+    ]
+   ],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.987463956,
+    0.890915741,
+    0.71694187,
+    0.5,
+    0.28305813,
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.987463956,
+    0.890915741,
+    0.71694187,
+    0.5,
+    0.28305813,
+    0.109084259,
+    0.012536044,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "speech from the first frame",
+   "intervals": [
+    [
+     0.0,
+     0.4
+    ],
+    [
+     10.0,
+     11.0
+    ]
+   ],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.987463956,
+    0.890915741,
+    0.71694187,
+    0.5,
+    0.28305813,
+    0.109084259,
+    0.012536044,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.987463956,
+    0.890915741,
+    0.71694187,
+    0.5,
+    0.28305813,
+    0.109084259,
+    0.012536044,
+    0.0
+   ]
+  },
+  {
+   "name": "no speech",
+   "intervals": [],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "gain": [
+  {
+   "name": "default music under two phrases",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "calm",
+     "file": null,
+     "volume": 0.25,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": false,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "total": 12.0,
+   "intervals": [
+    [
+     1.0,
+     2.0
+    ],
+    [
+     5.0,
+     6.5
+    ]
+   ],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    0.0,
+    0.006117935,
+    0.023872876,
+    0.051526843,
+    0.086372876,
+    0.125,
+    0.163627124,
+    0.198473157,
+    0.226127124,
+    0.170717445,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.101880407,
+    0.116362639,
+    0.14245872,
+    0.175,
+    0.20754128,
+    0.233637361,
+    0.248119593,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.175,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.101880407,
+    0.116362639,
+    0.14245872,
+    0.175,
+    0.20754128,
+    0.233637361,
+    0.248119593,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.25,
+    0.248461043,
+    0.243882065,
+    0.236375816,
+    0.226127124,
+    0.213388348,
+    0.198473157,
+    0.181748812,
+    0.163627124,
+    0.144554308,
+    0.125,
+    0.105445692,
+    0.086372876,
+    0.068251188,
+    0.051526843,
+    0.036611652,
+    0.023872876,
+    0.013624184,
+    0.006117935,
+    0.001538957,
+    0.0
+   ]
+  },
+  {
+   "name": "full duck, long fades",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "deep",
+     "file": null,
+     "volume": 0.8,
+     "muted": false,
+     "duck": 1.0,
+     "fadeIn": 3.0,
+     "fadeOut": 4.0
+    },
+    "effects": {
+     "enabled": false,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "total": 12.0,
+   "intervals": [
+    [
+     2.0,
+     4.0
+    ]
+   ],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    0.0,
+    0.002191242,
+    0.00874096,
+    0.019577393,
+    0.034581817,
+    0.053589838,
+    0.076393202,
+    0.10274207,
+    0.132347757,
+    0.164885899,
+    0.2,
+    0.237305343,
+    0.276393202,
+    0.316835324,
+    0.358188615,
+    0.4,
+    0.441811385,
+    0.483164676,
+    0.523606798,
+    0.281347329,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.010028835,
+    0.087267407,
+    0.226446504,
+    0.4,
+    0.573553496,
+    0.712732593,
+    0.789971165,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.8,
+    0.798766933,
+    0.795075336,
+    0.788947968,
+    0.780422607,
+    0.769551813,
+    0.75640261,
+    0.741056066,
+    0.723606798,
+    0.704162386,
+    0.682842712,
+    0.659779219,
+    0.635114101,
+    0.608999426,
+    0.5815962,
+    0.553073373,
+    0.523606798,
+    0.493378146,
+    0.462573786,
+    0.431383638,
+    0.4,
+    0.368616362,
+    0.337426214,
+    0.306621854,
+    0.276393202,
+    0.246926627,
+    0.2184038,
+    0.191000574,
+    0.164885899,
+    0.140220781,
+    0.117157288,
+    0.095837614,
+    0.076393202,
+    0.058943934,
+    0.04359739,
+    0.030448187,
+    0.019577393,
+    0.011052032,
+    0.004924664,
+    0.001233067,
+    0.0
+   ]
+  },
+  {
+   "name": "no fades, no duck",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "pulse",
+     "file": null,
+     "volume": 0.5,
+     "muted": false,
+     "duck": 0.0,
+     "fadeIn": 0.0,
+     "fadeOut": 0.0
+    },
+    "effects": {
+     "enabled": false,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "total": 12.0,
+   "intervals": [
+    [
+     2.0,
+     4.0
+    ]
+   ],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "name": "muted voice does not duck",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": true
+    },
+    "music": {
+     "track": "bright",
+     "file": null,
+     "volume": 0.4,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 1.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": false,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "total": 12.0,
+   "intervals": [
+    [
+     2.0,
+     4.0
+    ]
+   ],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0,
+    3.1,
+    3.2,
+    3.3,
+    3.4,
+    3.5,
+    3.6,
+    3.7,
+    3.8,
+    3.9,
+    4.0,
+    4.1,
+    4.2,
+    4.3,
+    4.4,
+    4.5,
+    4.6,
+    4.7,
+    4.8,
+    4.9,
+    5.0,
+    5.1,
+    5.2,
+    5.3,
+    5.4,
+    5.5,
+    5.6,
+    5.7,
+    5.8,
+    5.9,
+    6.0,
+    6.1,
+    6.2,
+    6.3,
+    6.4,
+    6.5,
+    6.6,
+    6.7,
+    6.8,
+    6.9,
+    7.0,
+    7.1,
+    7.2,
+    7.3,
+    7.4,
+    7.5,
+    7.6,
+    7.7,
+    7.8,
+    7.9,
+    8.0,
+    8.1,
+    8.2,
+    8.3,
+    8.4,
+    8.5,
+    8.6,
+    8.7,
+    8.8,
+    8.9,
+    9.0,
+    9.1,
+    9.2,
+    9.3,
+    9.4,
+    9.5,
+    9.6,
+    9.7,
+    9.8,
+    9.9,
+    10.0,
+    10.1,
+    10.2,
+    10.3,
+    10.4,
+    10.5,
+    10.6,
+    10.7,
+    10.8,
+    10.9,
+    11.0,
+    11.1,
+    11.2,
+    11.3,
+    11.4,
+    11.5,
+    11.6,
+    11.7,
+    11.8,
+    11.9,
+    12.0
+   ],
+   "expected": [
+    0.0,
+    0.009788697,
+    0.038196601,
+    0.08244295,
+    0.138196601,
+    0.2,
+    0.261803399,
+    0.31755705,
+    0.361803399,
+    0.390211303,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.4,
+    0.397537668,
+    0.390211303,
+    0.378201305,
+    0.361803399,
+    0.341421356,
+    0.31755705,
+    0.2907981,
+    0.261803399,
+    0.231286893,
+    0.2,
+    0.168713107,
+    0.138196601,
+    0.1092019,
+    0.08244295,
+    0.058578644,
+    0.038196601,
+    0.021798695,
+    0.009788697,
+    0.002462332,
+    0.0
+   ]
+  },
+  {
+   "name": "fades meet in a short video",
+   "sound": {
+    "voice": {
+     "volume": 1.0,
+     "muted": false
+    },
+    "music": {
+     "track": "calm",
+     "file": null,
+     "volume": 1.0,
+     "muted": false,
+     "duck": 0.6,
+     "fadeIn": 2.0,
+     "fadeOut": 2.0
+    },
+    "effects": {
+     "enabled": false,
+     "volume": 0.6,
+     "pack": "soft",
+     "clicks": true,
+     "typing": true,
+     "whoosh": true,
+     "pop": true
+    }
+   },
+   "total": 3.0,
+   "intervals": [],
+   "timestamps": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.9,
+    2.0,
+    2.1,
+    2.2,
+    2.3,
+    2.4,
+    2.5,
+    2.6,
+    2.7,
+    2.8,
+    2.9,
+    3.0
+   ],
+   "expected": [
+    0.0,
+    0.00615583,
+    0.024471742,
+    0.054496738,
+    0.095491503,
+    0.146446609,
+    0.206107374,
+    0.27300475,
+    0.345491503,
+    0.421782767,
+    0.5,
+    0.574657826,
+    0.638491534,
+    0.68737638,
+    0.718082626,
+    0.728553391,
+    0.718082626,
+    0.68737638,
+    0.638491534,
+    0.574657826,
+    0.5,
+    0.421782767,
+    0.345491503,
+    0.27300475,
+    0.206107374,
+    0.146446609,
+    0.095491503,
+    0.054496738,
+    0.024471742,
+    0.00615583,
+    0.0
+   ]
+  }
+ ]
+}

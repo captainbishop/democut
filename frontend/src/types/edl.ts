@@ -1,5 +1,6 @@
 import type { BackdropId } from "../engine/backdrops";
 import { normalizeTitleCards, type TitleCard } from "../engine/titleCards";
+import { normalizeSound, type SoundDesign } from "../engine/sound";
 
 export interface SourceMedia {
   filename: string;
@@ -336,6 +337,7 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
     ...edl,
     chapters: edl.chapters ?? [],
     cards: normalizeTitleCards(edl.cards),
+    sound: normalizeSound(edl.sound),
     style: {
       ...(style as VideoStyle),
       silenceMode:
@@ -397,6 +399,8 @@ export interface ProjectEDL {
   cards?: TitleCard[];
   waveform: WaveformData;
   style: VideoStyle;
+  /** Voice level, music and sound effects. Absent in older projects. */
+  sound?: SoundDesign;
   status: "ingested" | "analyzing" | "ready" | "error";
   errorMessage: string | null;
   generation?: GenerationReceipt | null;

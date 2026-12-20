@@ -1,0 +1,48 @@
+{
+  "defaults": {
+    "voice": { "volume": 1, "muted": false },
+    "music": {
+      "track": "none",
+      "file": null,
+      "volume": 0.25,
+      "muted": false,
+      "duck": 0.6,
+      "fadeIn": 1,
+      "fadeOut": 2
+    },
+    "effects": {
+      "enabled": false,
+      "volume": 0.6,
+      "pack": "soft",
+      "clicks": true,
+      "typing": true,
+      "whoosh": true,
+      "pop": true
+    }
+  },
+  "limits": {
+    "voiceVolume": [0, 1.5],
+    "musicVolume": [0, 1],
+    "effectsVolume": [0, 1],
+    "duck": [0, 1],
+    "fade": [0, 10]
+  },
+  "beds": [
+    { "id": "calm", "label": "Calm", "hint": "Slow warm pad" },
+    { "id": "pulse", "label": "Pulse", "hint": "Soft steady pulse" },
+    { "id": "bright", "label": "Bright", "hint": "Light plucks" },
+    { "id": "deep", "label": "Deep", "hint": "Low, cinematic" }
+  ],
+  "packs": [
+    { "id": "soft", "label": "Soft", "hint": "Muted taps" },
+    { "id": "crisp", "label": "Crisp", "hint": "Sharp mechanical ticks" },
+    { "id": "retro", "label": "Retro", "hint": "Arcade blips" }
+  ],
+  "keyVariants": 3,
+  "keyPattern": [0, 2, 1, 0, 1, 2, 1, 0, 2, 0, 2, 1],
+  "duck": { "attackSec": 0.2, "holdSec": 0.25, "releaseSec": 0.7, "mergeGapSec": 0.5 },
+  "minGapSec": { "click": 0.06, "key": 0.045, "whoosh": 0.3, "pop": 0.3 },
+  "snapSec": 0.4,
+  "seamFadeSec": 0.03,
+  "limiterCeiling": 0.85
+}

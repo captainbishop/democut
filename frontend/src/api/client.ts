@@ -456,6 +456,22 @@ export function uploadBackdropImage(
   ).then(normalizeProjectEdl);
 }
 
+export function uploadMusic(projectId: string, track: File): Promise<ProjectEDL> {
+  const form = new FormData();
+  form.append("file", track);
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/music`,
+    { method: "POST", body: form },
+  ).then(normalizeProjectEdl);
+}
+
+export function removeMusic(projectId: string): Promise<ProjectEDL> {
+  return request<ProjectEDL>(
+    `/api/projects/${encodeURIComponent(projectId)}/music`,
+    { method: "DELETE" },
+  ).then(normalizeProjectEdl);
+}
+
 export function removeBackdropImage(projectId: string): Promise<ProjectEDL> {
   return request<ProjectEDL>(
     `/api/projects/${encodeURIComponent(projectId)}/backdrop-image`,

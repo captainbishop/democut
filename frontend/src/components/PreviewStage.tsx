@@ -34,6 +34,7 @@ import {
 } from "../engine/playback";
 import { cardAtSourceTime, resolveCards } from "../engine/titleCards";
 import { clamp, formatPrecise } from "../lib/format";
+import { useSoundPreview } from "../hooks/useSoundPreview";
 import CaptionOverlay from "./CaptionOverlay";
 import IconSwap from "./motion/IconSwap";
 import { PillGlide } from "./motion/PillTabs";
@@ -171,6 +172,16 @@ export default function PreviewStage({
     return null;
   }, [bypassEdits, activeSpan, currentTime, project.chapters]);
 
+  const { voiceMuted } = useSoundPreview({
+    project,
+    videoRef,
+    spans,
+    isPlaying,
+    bypassEdits,
+    muted,
+    speed: PLAYBACK_SPEEDS[speedIndex],
+  });
+
   // Latest-value refs for the 60fps loop.
   const projectRef = useRef(project);
   const spanRangesRef = useRef(spanRanges);
@@ -184,7 +195,7 @@ export default function PreviewStage({
   spanRangesRef.current = spanRanges;
   spansRef.current = spans;
   bypassRef.current = bypassEdits;
-  mutedRef.current = muted;
+  mutedRef.current = muted || voiceMuted;
   baseSpeedRef.current = PLAYBACK_SPEEDS[speedIndex];
   onTimeUpdateRef.current = onTimeUpdate;
   onPlayingChangeRef.current = onPlayingChange;

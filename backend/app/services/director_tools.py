@@ -18,6 +18,7 @@ from .color_names import color_hex, is_color
 from .pointer import CLICK_EFFECT_IDS, CURSOR_LOOK, CURSOR_SHAPE_IDS, has_pointer
 from .look import LOOK_FIELDS, LOOK_PRESETS, LOOK_PRESET_IDS, look_preset
 from .themes import THEME_IDS, THEMES, apply_theme, theme_matches
+from .sound_tool import SET_SOUND_DESCRIPTION, SET_SOUND_PROPERTIES, apply_sound_change
 from .analyzer import (
     MULTI_WORD_FILLERS,
     SINGLE_WORD_FILLERS,
@@ -2024,6 +2025,11 @@ def cannot_apply(
     )
 
 
+def set_sound(edl: ProjectEDL, **changes: Any) -> tuple[ProjectEDL, ToolActionResult]:
+    new_edl, summary, args, changed = apply_sound_change(edl, **changes)
+    return new_edl, ToolActionResult("set_sound", summary, args, changed)
+
+
 TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
     "tighten_pacing": tighten_pacing,
     "restore_all_cuts": restore_all_cuts,
@@ -2056,6 +2062,7 @@ TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
     "update_chapter": update_chapter,
     "clear_chapters": clear_chapters,
     "rewrite_narration": rewrite_narration,
+    "set_sound": set_sound,
     "cannot_apply": cannot_apply,
 }
 
@@ -2089,6 +2096,7 @@ def _schema(name: str, description: str, properties: dict[str, Any], required: l
 
 
 TOOL_SCHEMAS: list[dict[str, Any]] = [
+    _schema("set_sound", SET_SOUND_DESCRIPTION, SET_SOUND_PROPERTIES, []),
     _schema(
         "tighten_pacing",
         "Make the whole video move faster: turn on every suggested cut and cut "

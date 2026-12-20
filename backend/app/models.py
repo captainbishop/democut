@@ -6,6 +6,8 @@ from typing import Any, Literal, Optional, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
+from .sound_models import SoundDesign
+
 BackdropPreset = Literal[
     "midnight-indigo",
     "ember-slate",
@@ -481,6 +483,7 @@ class ProjectEDL(BaseModel):
     cards: list[TitleCard] = Field(default_factory=list)
     waveform: WaveformData = Field(default_factory=WaveformData)
     style: VideoStyle = Field(default_factory=VideoStyle)
+    sound: SoundDesign = Field(default_factory=SoundDesign)
     status: Literal["ingested", "analyzing", "ready", "error"] = "ingested"
     errorMessage: Optional[str] = None
     generation: Optional[GenerationReceipt] = None
