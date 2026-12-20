@@ -170,6 +170,89 @@ export function normalizeCaptionStyle(
   };
 }
 
+export const CURSOR_SHAPE_IDS = ["arrow", "hand", "dot", "ring"] as const;
+export type CursorShape = (typeof CURSOR_SHAPE_IDS)[number];
+
+export const CLICK_EFFECT_IDS = ["ripple", "ring", "none"] as const;
+export type ClickEffect = (typeof CLICK_EFFECT_IDS)[number];
+
+export const CURSOR_SIZE_MIN = 0.5;
+export const CURSOR_SIZE_MAX = 3;
+
+/** How the recorded pointer is drawn over the footage. */
+export interface CursorStyle {
+  visible: boolean;
+  shape: CursorShape;
+  /** Multiplies the base size, 0.5 to 3. */
+  size: number;
+  /** `#rrggbb`, or null for the shape's own color. */
+  color: string | null;
+  clickEffect: ClickEffect;
+  clickColor: string | null;
+  /** 0 follows the recorded path exactly, 1 eases it the most. */
+  smoothing: number;
+  hideWhenIdle: boolean;
+}
+
+/** What "Reset cursor" puts back. */
+export const CURSOR_DEFAULTS: CursorStyle = {
+  visible: true,
+  shape: "arrow",
+  size: 1,
+  color: null,
+  clickEffect: "ripple",
+  clickColor: null,
+  smoothing: 0.5,
+  hideWhenIdle: false,
+};
+
+/** Fill in a cursor style an older EDL lacks and drop values this version does not know. */
+export function normalizeCursorStyle(
+  cursor: Partial<CursorStyle> | null | undefined,
+): CursorStyle {
+  return {
+    visible:
+      typeof cursor?.visible === "boolean"
+        ? cursor.visible
+        : CURSOR_DEFAULTS.visible,
+    shape: (CURSOR_SHAPE_IDS as readonly unknown[]).includes(cursor?.shape)
+      ? (cursor?.shape as CursorShape)
+      : CURSOR_DEFAULTS.shape,
+    size:
+      clampNumber(cursor?.size, CURSOR_SIZE_MIN, CURSOR_SIZE_MAX) ??
+      CURSOR_DEFAULTS.size,
+    color: hexOrNull(cursor?.color) ?? null,
+    clickEffect: (CLICK_EFFECT_IDS as readonly unknown[]).includes(
+      cursor?.clickEffect,
+    )
+      ? (cursor?.clickEffect as ClickEffect)
+      : CURSOR_DEFAULTS.clickEffect,
+    clickColor: hexOrNull(cursor?.clickColor) ?? null,
+    smoothing: clampNumber(cursor?.smoothing, 0, 1) ?? CURSOR_DEFAULTS.smoothing,
+    hideWhenIdle:
+      typeof cursor?.hideWhenIdle === "boolean"
+        ? cursor.hideWhenIdle
+        : CURSOR_DEFAULTS.hideWhenIdle,
+  };
+}
+
+/** `[t, x, y]`: source time in seconds, then the position as a share of the source frame. */
+export type PointerSample = [number, number, number];
+
+/** Something the pointer or keyboard did, in source time. */
+export interface RecordedPointerEvent {
+  t: number;
+  kind: "click" | "key" | "scroll";
+  x: number;
+  y: number;
+}
+
+/** Where the pointer was during the recording, and what it did. */
+export interface PointerTrack {
+  samples: PointerSample[];
+  events: RecordedPointerEvent[];
+}
+
 export interface VideoStyle {
   aspectRatio: "16:9" | "16:10" | "4:3" | "1:1" | "9:16";
   padding: number;
@@ -182,6 +265,8 @@ export interface VideoStyle {
   backdropImage: string | null;
   backdropBlur: number;
   captions: CaptionStyle;
+  /** Absent in projects saved before the cursor could be styled. */
+  cursor?: CursorStyle;
   targetDurationSec: number;
   silenceMode: "cut" | "speedup";
   silenceSpeed: number;
@@ -214,6 +299,7 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
           ? style.silenceThreshold
           : DEFAULT_SILENCE_THRESHOLD,
       captions: normalizeCaptionStyle(style.captions),
+      cursor: normalizeCursorStyle(style.cursor),
       backdropColor: style.backdropColor ?? "#1f1f23",
       backdropColor2: style.backdropColor2 ?? "#0a0a0a",
       backdropAngle:
@@ -252,6 +338,8 @@ export interface ProjectEDL {
   status: "ingested" | "analyzing" | "ready" | "error";
   errorMessage: string | null;
   generation?: GenerationReceipt | null;
+  /** Recorded for generated walkthroughs. Uploads and older projects have none. */
+  pointer?: PointerTrack | null;
 }
 
 export interface CommandAction {

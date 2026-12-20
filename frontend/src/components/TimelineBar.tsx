@@ -47,6 +47,7 @@ import {
   type TimeRange,
 } from "../lib/timeline";
 import useTimelineView from "../hooks/useTimelineView";
+import TimelineClickTicks from "./TimelineClickTicks";
 import TimelineCutPopover from "./TimelineCutPopover";
 import TimelineEdgeHandle from "./TimelineEdgeHandle";
 import TimelineFloat from "./TimelineFloat";
@@ -1307,6 +1308,12 @@ export default function TimelineBar({
                   </button>
                 );
               })}
+
+              <TimelineClickTicks
+                track={project.pointer}
+                duration={duration}
+                onSeek={onSeek}
+              />
 
               {/* Playhead */}
               <div

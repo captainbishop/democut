@@ -13,6 +13,7 @@ from ..models import ProjectEDL
 from .analyzer import SINGLE_WORD_FILLERS
 from .caption_styles import CAPTION_FONTS, CAPTION_SCALE_MAX, CAPTION_SCALE_MIN
 from .color_names import COLOR_MENTION, COLOR_WORD, color_hex
+from .director_cursor import cursor_call, cursor_modifier, cursor_values
 from .director_phrases import (
     CAPTION_BACKGROUND,
     KEEP_TOGETHER,
@@ -858,7 +859,7 @@ _BARE_OBJECT = re.compile(r"(?:the|all|every|any|my|those|these)\b", re.I)
 def _read_clause(edl: ProjectEDL, clause: str) -> dict[str, Any] | None:
     """Read one clause, trying the most specific reading first."""
     # Chapter titles and new narration are free text, so they are read as typed.
-    call = chapter_call(edl, clause) or narration_call(edl, clause)
+    call = chapter_call(edl, clause) or narration_call(edl, clause) or cursor_call(edl, clause)
     if call is not None:
         return call
     plain = everyday(clause, edl)
@@ -913,6 +914,16 @@ def _read_locally(
                     calls[-1]["arguments"].setdefault(key, value)
                 current, done = execute_tool_calls(
                     current, [{"name": "set_captions", "arguments": modifier}]
+                )
+                actions.extend(done)
+                continue
+        if call is None and calls and calls[-1]["name"] == "set_cursor":
+            # "Use a hand pointer, bigger": a short tail joins the pointer clause.
+            modifier = cursor_modifier(current, clause)
+            if modifier is not None:
+                calls[-1]["arguments"].update(modifier)
+                current, done = execute_tool_calls(
+                    current, [{"name": "set_cursor", "arguments": modifier}]
                 )
                 actions.extend(done)
                 continue
@@ -1196,6 +1207,7 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"captions.position={style.captions.position}, "
         f"captions.preset={style.captions.preset}, "
         f"{_caption_values(edl)}, "
+        f"{cursor_values(edl)}"
         f"silenceMode={style.silenceMode}, silenceSpeed={style.silenceSpeed}, "
         f"silenceThreshold={style.silenceThreshold}, "
         f"targetDurationSec={style.targetDurationSec}.\n"

@@ -8,6 +8,7 @@ import type {
 import BackdropPicker from "./BackdropPicker";
 import CaptionPresetPicker from "./CaptionPresetPicker";
 import CaptionStyleControls from "./CaptionStyleControls";
+import CursorSection from "./inspector/CursorSection";
 import { clamp, formatPrecise } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
 
@@ -404,6 +405,7 @@ export default function DirectorPanel({
                 className="w-full"
               />
             </label>
+            <CursorSection project={project} onUpdate={onUpdate} />
           </section>
         ) : activeTab === "camera" ? (
           <section className="space-y-3">

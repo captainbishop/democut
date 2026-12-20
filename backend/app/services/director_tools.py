@@ -14,6 +14,7 @@ from .caption_styles import (
     CAPTION_SCALE_MIN,
 )
 from .color_names import color_hex, is_color
+from .pointer import CLICK_EFFECT_IDS, CURSOR_LOOK, CURSOR_SHAPE_IDS, has_pointer
 from .analyzer import (
     MULTI_WORD_FILLERS,
     SINGLE_WORD_FILLERS,
@@ -662,6 +663,128 @@ def set_captions(
         summary="Captions " + ", ".join(parts) + ".",
         args=applied,
     )
+
+
+CURSOR_SIZE_MIN = float(CURSOR_LOOK["sizeMin"])
+CURSOR_SIZE_MAX = float(CURSOR_LOOK["sizeMax"])
+# Added to a receipt when the project has no pointer for the setting to show on.
+NO_POINTER_NOTE = (
+    "This recording has no pointer data. The setting is saved and takes effect "
+    "on walkthroughs that recorded a pointer."
+)
+
+
+def _cursor_color(value: str, what: str) -> str | None:
+    """A hex color, or None when the value asks for the default color."""
+    if (value or "").strip().lower() in ("default", "none", "auto", ""):
+        return None
+    if is_color(value):
+        return color_hex(value)
+    try:
+        return _normalize_hex(value)
+    except ValueError:
+        raise ValueError(f"'{value}' is not a {what} like #fb923c") from None
+
+
+def set_cursor(
+    edl: ProjectEDL,
+    visible: bool | None = None,
+    shape: str | None = None,
+    size: float | None = None,
+    color: str | None = None,
+    clickEffect: str | None = None,
+    clickColor: str | None = None,
+    smoothing: float | None = None,
+    hideWhenIdle: bool | None = None,
+    reset: bool | None = None,
+) -> tuple[ProjectEDL, ToolActionResult]:
+    if shape is not None:
+        shape = str(shape).strip().lower()
+        if shape not in CURSOR_SHAPE_IDS:
+            raise ValueError(f"Unsupported cursor shape '{shape}'")
+    if clickEffect is not None:
+        clickEffect = str(clickEffect).strip().lower()
+        if clickEffect not in CLICK_EFFECT_IDS:
+            raise ValueError(f"Unsupported click effect '{clickEffect}'")
+    new_edl = edl.model_copy(deep=True)
+    cursor = new_edl.style.cursor
+    applied: dict[str, Any] = {}
+    parts: list[str] = []
+    if reset:
+        # Whether the cursor shows stays as it is.
+        defaults = CURSOR_LOOK["defaults"]
+        cursor.shape = defaults["shape"]
+        cursor.size = float(defaults["size"])
+        cursor.color = defaults["color"]
+        cursor.clickEffect = defaults["clickEffect"]
+        cursor.clickColor = defaults["clickColor"]
+        cursor.smoothing = float(defaults["smoothing"])
+        cursor.hideWhenIdle = defaults["hideWhenIdle"]
+        applied["reset"] = True
+        parts.append("shape, size, colors and click effect reset")
+    if visible is not None:
+        cursor.visible = bool(visible)
+        applied["visible"] = cursor.visible
+        parts.append("shown" if cursor.visible else "hidden")
+    if shape is not None:
+        cursor.shape = shape
+        applied["shape"] = shape
+        parts.append(f"{shape} shape")
+    if size is not None:
+        value = float(size)
+        if value > 10:
+            # 150 is a percentage, not 150 times the size.
+            value /= 100
+        value = round(_clamp(value, CURSOR_SIZE_MIN, CURSOR_SIZE_MAX), 2)
+        cursor.size = value
+        applied["size"] = value
+        parts.append(f"size {round(value * 100)}%")
+    if color is not None:
+        cursor.color = _cursor_color(color, "cursor color")
+        applied["color"] = cursor.color or "default"
+        parts.append(f"color {cursor.color}" if cursor.color else "in the shape's own color")
+    if clickEffect is not None:
+        cursor.clickEffect = clickEffect
+        applied["clickEffect"] = clickEffect
+        parts.append("click effect off" if clickEffect == "none" else f"{clickEffect} on each click")
+    if clickColor is not None:
+        cursor.clickColor = _cursor_color(clickColor, "click color")
+        applied["clickColor"] = cursor.clickColor or "default"
+        parts.append(
+            f"click color {cursor.clickColor}"
+            if cursor.clickColor
+            else "click effect in the default color"
+        )
+    if smoothing is not None:
+        value = float(smoothing)
+        if value > 1:
+            value /= 100
+        value = round(_clamp(value, 0.0, 1.0), 2)
+        cursor.smoothing = value
+        applied["smoothing"] = value
+        parts.append(f"smoothing {round(value * 100)}%")
+    if hideWhenIdle is not None:
+        cursor.hideWhenIdle = bool(hideWhenIdle)
+        applied["hideWhenIdle"] = cursor.hideWhenIdle
+        parts.append("hidden while idle" if cursor.hideWhenIdle else "shown while idle")
+    if not applied:
+        return edl, ToolActionResult(
+            tool="set_cursor",
+            summary="No cursor changes supplied.",
+            args={},
+            changed=False,
+        )
+    if _dump(cursor) == _dump(edl.style.cursor):
+        return edl, ToolActionResult(
+            tool="set_cursor",
+            summary=f"The cursor was already set this way ({', '.join(parts)}).",
+            args=applied,
+            changed=False,
+        )
+    summary = "Cursor " + ", ".join(parts) + "."
+    if not has_pointer(edl):
+        summary = f"{summary} {NO_POINTER_NOTE}"
+    return new_edl, ToolActionResult(tool="set_cursor", summary=summary, args=applied)
 
 
 def add_zoom(
@@ -1765,6 +1888,7 @@ TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
     "set_aspect_ratio": set_aspect_ratio,
     "set_framing": set_framing,
     "set_captions": set_captions,
+    "set_cursor": set_cursor,
     "add_zoom": add_zoom,
     "set_zoom_scale": set_zoom_scale,
     "clear_zooms": clear_zooms,
@@ -1964,6 +2088,72 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "description": (
                     "True puts font, size, colors and capitals back to the "
                     "style's own look. The style, position and on/off stay."
+                ),
+            },
+        },
+        [],
+    ),
+    _schema(
+        "set_cursor",
+        "Change the mouse pointer drawn over the recording: show or hide it, "
+        "or change its shape, size, color, the effect shown on each click, how "
+        "smooth its path is and whether it hides while it is still. Pass only "
+        "the values the user asked to change. Only generated walkthroughs "
+        "have a recorded pointer.",
+        {
+            "visible": {"type": "boolean", "description": "False hides the pointer."},
+            "shape": {
+                "type": "string",
+                "enum": list(CURSOR_SHAPE_IDS),
+                "description": (
+                    "arrow: the usual pointer. hand: a pointing hand. "
+                    "dot: a filled circle. ring: a hollow circle."
+                ),
+            },
+            "size": {
+                "type": "number",
+                "description": (
+                    f"Size as a multiple of the normal size ({CURSOR_SIZE_MIN:g}-"
+                    f"{CURSOR_SIZE_MAX:g}). 1 is normal, 1.5 is half as big again. "
+                    "For 'bigger' or 'smaller', work from the current size."
+                ),
+            },
+            "color": {
+                "type": "string",
+                "description": "Pointer color as #rrggbb, or 'default' for the shape's own color.",
+            },
+            "clickEffect": {
+                "type": "string",
+                "enum": list(CLICK_EFFECT_IDS),
+                "description": (
+                    "What appears where the pointer clicks. ripple: a filled "
+                    "circle that spreads out. ring: a hollow circle that "
+                    "spreads out. none: nothing."
+                ),
+            },
+            "clickColor": {
+                "type": "string",
+                "description": "Color of the click effect as #rrggbb, or 'default'.",
+            },
+            "smoothing": {
+                "type": "number",
+                "description": (
+                    "How much the pointer's path is eased, from 0 (exactly as "
+                    "recorded) to 1 (smoothest)."
+                ),
+            },
+            "hideWhenIdle": {
+                "type": "boolean",
+                "description": (
+                    "True hides the pointer after about two seconds without "
+                    "movement and shows it again when it moves."
+                ),
+            },
+            "reset": {
+                "type": "boolean",
+                "description": (
+                    "True puts shape, size, colors, click effect and smoothing "
+                    "back to their defaults. Shown or hidden stays."
                 ),
             },
         },

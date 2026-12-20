@@ -34,6 +34,7 @@ from .caption_styles import (
     needs_guard,
 )
 from .ffmpeg_utils import project_media_paths, resolve_ffmpeg
+from .pointer import cursor_renderer
 
 TARGET_FPS = 30
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
@@ -1262,6 +1263,8 @@ def render_project(
             look=caption_look(edl.style.captions),
         )
 
+    pointer_cursor = cursor_renderer(edl, inner_w, inner_h)
+
     chapter_renderer: _ChapterRenderer | None = None
     if any(chapter.enabled for chapter in edl.chapters):
         chapter_renderer = _ChapterRenderer(
@@ -1458,6 +1461,8 @@ def render_project(
                     flags=cv2.INTER_LINEAR,
                     borderMode=cv2.BORDER_REPLICATE,
                 )
+                if pointer_cursor is not None:
+                    pointer_cursor.apply(warped, src_t, (center_x, center_y, scale))
 
                 canvas = backdrop.copy()
                 canvas[offset_y : offset_y + inner_h, offset_x : offset_x + inner_w] = warped

@@ -27,6 +27,7 @@ from ..models import (
     ChapterMarker,
     ClickMarker,
     GenerationReceipt,
+    PointerTrack,
     ProjectEDL,
     SourceMedia,
     TranscriptWord,
@@ -41,6 +42,7 @@ from .ffmpeg_utils import (
     probe_video,
     resolve_ffmpeg,
 )
+from .pointer import PointerRecorder
 from .product_demo import (
     ProductBrief,
     _brief_for_prompt,
@@ -89,75 +91,6 @@ _COOKIE_DISMISS_RE = re.compile(
     re.I,
 )
 
-_CURSOR_INIT_SCRIPT = r"""
-(() => {
-  if (window.__democutCursorInstalled) return;
-  window.__democutCursorInstalled = true;
-
-  function ensureCursor() {
-    if (!document.body) return null;
-    let el = document.getElementById("__democut_cursor");
-    if (el) return el;
-    el = document.createElement("div");
-    el.id = "__democut_cursor";
-    el.style.cssText = [
-      "position:fixed",
-      "left:0",
-      "top:0",
-      "width:24px",
-      "height:24px",
-      "z-index:2147483647",
-      "pointer-events:none",
-      "transform:translate3d(640px,360px,0)",
-      "will-change:transform",
-      "filter:drop-shadow(0 3px 6px rgba(0,0,0,0.48))",
-      "transition:opacity 180ms ease",
-      "opacity:1"
-    ].join(";");
-    el.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M5.2 3.2L18.4 13.1L12.1 14.2L8.9 19.8L5.2 3.2Z" fill="#09090b" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"/>
-    </svg>`;
-    document.body.appendChild(el);
-    return el;
-  }
-
-  window.__democutMoveCursor = (x, y) => {
-    const el = ensureCursor();
-    if (!el) return;
-    el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
-  };
-
-  window.__democutClickRipple = (x, y) => {
-    if (!document.body) return;
-    const ring = document.createElement("div");
-    ring.style.cssText = [
-      "position:fixed",
-      `left:${Math.round(x)}px`,
-      `top:${Math.round(y)}px`,
-      "width:16px",
-      "height:16px",
-      "margin-left:-8px",
-      "margin-top:-8px",
-      "border-radius:9999px",
-      "border:2px solid rgba(255,255,255,0.92)",
-      "background:rgba(255,255,255,0.18)",
-      "z-index:2147483646",
-      "pointer-events:none",
-      "transform:scale(0.6)",
-      "opacity:0.95",
-      "transition:transform 420ms cubic-bezier(0.22,1,0.36,1), opacity 420ms ease"
-    ].join(";");
-    document.body.appendChild(ring);
-    requestAnimationFrame(() => {
-      ring.style.transform = "scale(2.6)";
-      ring.style.opacity = "0";
-    });
-    setTimeout(() => ring.remove(), 460);
-  };
-})();
-"""
-
-
 @dataclass
 class WalkthroughBeat:
     chapter: str
@@ -182,6 +115,7 @@ class LiveCaptureResult:
     duration: float = 0.0
     plan: DemoPlan | None = None
     recorded_steps: int = 0
+    pointer: PointerTrack | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -405,9 +339,12 @@ def _smooth_move(
     target_y: float,
     duration_ms: int = 550,
     steps: int = 24,
+    pointer: PointerRecorder | None = None,
 ) -> None:
     x0, y0 = cur[0], cur[1]
     step_ms = max(12, duration_ms // max(1, steps))
+    if pointer is not None:
+        pointer.hold()
     for i in range(1, steps + 1):
         u = i / float(steps)
         eased = u * u * (3.0 - 2.0 * u)
@@ -415,20 +352,29 @@ def _smooth_move(
         ny = y0 + (target_y - y0) * eased
         try:
             page.mouse.move(nx, ny)
-            page.evaluate("([x, y]) => window.__democutMoveCursor?.(x, y)", [nx, ny])
         except Exception:
             break
+        if pointer is not None:
+            pointer.move(nx, ny)
         page.wait_for_timeout(step_ms)
     cur[0], cur[1] = target_x, target_y
 
 
-def _smooth_scroll(page: Any, target_y: int, duration_ms: int = 900, steps: int = 28) -> None:
+def _smooth_scroll(
+    page: Any,
+    target_y: int,
+    duration_ms: int = 900,
+    steps: int = 28,
+    pointer: PointerRecorder | None = None,
+) -> None:
     try:
         start_y = int(page.evaluate("() => Math.round(window.scrollY || 0)"))
     except Exception:
         return
     if abs(target_y - start_y) < 12:
         return
+    if pointer is not None:
+        pointer.event("scroll")
     step_ms = max(16, duration_ms // max(1, steps))
     for i in range(1, steps + 1):
         u = i / float(steps)
@@ -650,11 +596,13 @@ def _approach(
     action: Action,
     item: dict[str, Any],
     cursor: list[float] | None,
+    pointer: PointerRecorder | None = None,
 ) -> tuple[float, float, float, float]:
     """Bring the target into reach. Returns the pointer position and where the camera should look.
 
-    With a ``cursor`` the move is acted out for the recording. Without one it
-    happens instantly, which is what the off-camera scout wants.
+    With a ``cursor`` the move is acted out for the recording, and ``pointer``
+    keeps its path. Without one it happens instantly, which is what the
+    off-camera scout wants.
     """
     if action.kind == "press":
         return VIEWPORT_W * 0.5, VIEWPORT_H * 0.45, 0.5, 0.45
@@ -665,44 +613,67 @@ def _approach(
         if cursor is None:
             page.evaluate("(y) => window.scrollTo(0, y)", target_y)
         else:
-            _smooth_scroll(page, target_y, duration_ms=1000)
+            _smooth_scroll(page, target_y, duration_ms=1000, pointer=pointer)
             page.wait_for_timeout(300)
-            _smooth_move(page, cursor, tx, ty, duration_ms=600)
+            _smooth_move(page, cursor, tx, ty, duration_ms=600, pointer=pointer)
         return tx, ty, 0.5, 0.42
 
     tx, ty = float(item["cx"]), float(item["cy"])
     if cursor is None:
         page.mouse.move(tx, ty)
     else:
-        _smooth_move(page, cursor, tx, ty, duration_ms=680)
+        _smooth_move(page, cursor, tx, ty, duration_ms=680, pointer=pointer)
         page.wait_for_timeout(300)
     fx = round(max(0.15, min(0.85, tx / VIEWPORT_W)), 4)
     fy = round(max(0.15, min(0.85, ty / VIEWPORT_H)), 4)
     return tx, ty, fx, fy
 
 
-def _act(page: Any, action: Action, item: dict[str, Any], tx: float, ty: float, on_camera: bool) -> bool:
-    """Run one vetted action. The safety checks are repeated against the live element."""
+def _act(
+    page: Any,
+    action: Action,
+    item: dict[str, Any],
+    tx: float,
+    ty: float,
+    on_camera: bool,
+    pointer: PointerRecorder | None = None,
+) -> bool:
+    """Run one vetted action. The safety checks are repeated against the live element.
+
+    On camera, ``pointer`` notes each click and keystroke as it happens.
+    """
     label = str(item.get("text") or action.label)
+
+    def note(kind: str) -> None:
+        if pointer is not None:
+            pointer.event(kind)
+
     try:
         if action.kind == "press":
+            note("key")
             page.keyboard.press(action.text)
         elif action.kind == "click":
             if not click_is_safe(label, str(item.get("href") or "")):
                 return False
-            if on_camera:
-                page.evaluate("([x, y]) => window.__democutClickRipple?.(x, y)", [tx, ty])
+            note("click")
             page.mouse.click(tx, ty)
         elif action.kind == "type":
             if not field_is_typeable(str(item.get("inputType") or ""), label, str(item.get("name") or "")):
                 return False
-            if on_camera:
-                page.evaluate("([x, y]) => window.__democutClickRipple?.(x, y)", [tx, ty])
+            note("click")
             page.mouse.click(tx, ty)
             page.keyboard.press("ControlOrMeta+a")
-            page.keyboard.type(action.text, delay=55 if on_camera else 0)
+            if on_camera:
+                # One character at a time, so each keystroke gets its own time.
+                for char in action.text:
+                    note("key")
+                    page.keyboard.type(char)
+                    page.wait_for_timeout(55)
+            else:
+                page.keyboard.type(action.text)
             if action.submit:
                 page.wait_for_timeout(350 if on_camera else 0)
+                note("key")
                 page.keyboard.press("Enter")
         return True
     except Exception as exc:
@@ -865,6 +836,7 @@ def record_live_walkthrough(
     video_file: Path | None = None
     plan: DemoPlan | None = None
     recorded_steps = 0
+    pointer: PointerRecorder | None = None
 
     def _route_guard(route: Any) -> None:
         req_url = route.request.url
@@ -941,11 +913,14 @@ def record_live_walkthrough(
             )
             page = context.new_page()
             page.route("**/*", _route_guard)
-            page.add_init_script(_CURSOR_INIT_SCRIPT)
             rec_start = time.perf_counter()
 
             def elapsed() -> float:
                 return round(max(0.0, time.perf_counter() - rec_start), 3)
+
+            # The cursor is not part of the page. Its path is kept on the same
+            # clock as the zoom markers and drawn over the footage afterwards.
+            pointer = PointerRecorder(elapsed, VIEWPORT_W, VIEWPORT_H)
 
             page.goto(validated_url, wait_until="domcontentloaded", timeout=CAPTURE_TIMEOUT_MS)
             try:
@@ -956,14 +931,18 @@ def record_live_walkthrough(
             _try_dismiss_cookie_banner(page)
 
             cursor = [VIEWPORT_W * 0.5, VIEWPORT_H * 0.48]
-            page.evaluate("([x, y]) => window.__democutMoveCursor?.(x, y)", cursor)
+            pointer.move(cursor[0], cursor[1])
             first_chapter = plan.lines[0].chapter if plan.lines else (page_title or "Walkthrough")[:36]
 
             # The opening line plays over the first screen, before anything is touched.
             opening_start = elapsed()
-            _smooth_move(page, cursor, VIEWPORT_W * 0.5, VIEWPORT_H * 0.36, duration_ms=650)
+            _smooth_move(
+                page, cursor, VIEWPORT_W * 0.5, VIEWPORT_H * 0.36, duration_ms=650, pointer=pointer
+            )
             page.wait_for_timeout(700)
-            _smooth_move(page, cursor, VIEWPORT_W * 0.54, VIEWPORT_H * 0.55, duration_ms=800)
+            _smooth_move(
+                page, cursor, VIEWPORT_W * 0.54, VIEWPORT_H * 0.55, duration_ms=800, pointer=pointer
+            )
             hold = speech_seconds(plan.opening, plan.treatment) - (elapsed() - opening_start)
             page.wait_for_timeout(int(max(0.3, hold) * 1000))
             beats.append(
@@ -985,7 +964,7 @@ def record_live_walkthrough(
                     # The page did not come back to the state the scout saw. Leave the step out.
                     continue
                 started = elapsed()
-                tx, ty, fx, fy = _approach(page, action, item, cursor)
+                tx, ty, fx, fy = _approach(page, action, item, cursor, pointer)
                 speak_sec = speech_seconds(line.narration, plan.treatment)
                 scale = plan.treatment.zoom_scale
                 if action.kind == "scroll":
@@ -1000,9 +979,11 @@ def record_live_walkthrough(
                             holdSec=round(max(2.0, min(6.0, speak_sec)), 2),
                         )
                     )
-                if not _act(page, action, item, tx, ty, on_camera=True):
+                acting = elapsed()
+                if not _act(page, action, item, tx, ty, on_camera=True, pointer=pointer):
                     if action.kind != "press" and markers:
                         markers.pop()
+                    pointer.forget_events(acting)
                     continue
                 page.wait_for_timeout(450)
                 remaining = speak_sec - (elapsed() - started)
@@ -1029,7 +1010,9 @@ def record_live_walkthrough(
 
             # The closing line plays over wherever the demo ended up.
             closing_start = elapsed()
-            _smooth_move(page, cursor, VIEWPORT_W * 0.5, VIEWPORT_H * 0.46, duration_ms=700)
+            _smooth_move(
+                page, cursor, VIEWPORT_W * 0.5, VIEWPORT_H * 0.46, duration_ms=700, pointer=pointer
+            )
             hold = speech_seconds(plan.closing, plan.treatment) - (elapsed() - closing_start)
             page.wait_for_timeout(int(max(0.6, hold) * 1000))
             beats.append(
@@ -1045,6 +1028,7 @@ def record_live_walkthrough(
                 )
             )
 
+            pointer.hold()
             vid = page.video
             context.close()
             if vid is not None:
@@ -1074,6 +1058,7 @@ def record_live_walkthrough(
         duration=probe.duration,
         plan=plan,
         recorded_steps=recorded_steps,
+        pointer=pointer.track(duration=probe.duration) if pointer is not None else None,
     )
 
 
@@ -1347,6 +1332,8 @@ def build_live_walkthrough_project(
             ),
             status="ready",
         )
+        if capture.pointer is not None:
+            edl.pointer = capture.pointer.within(final_duration)
         plan = capture.plan
         if plan is not None:
             edl.generation = GenerationReceipt(

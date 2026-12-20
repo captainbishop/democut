@@ -153,6 +153,60 @@ class CaptionStyle(BaseModel):
         return min(1.0, max(0.0, float(value)))
 
 
+CursorShape = Literal["arrow", "hand", "dot", "ring"]
+ClickEffect = Literal["ripple", "ring", "none"]
+CURSOR_SIZE_MIN = 0.5
+CURSOR_SIZE_MAX = 3.0
+
+
+class CursorStyle(BaseModel):
+    """How the recorded pointer is drawn over the footage."""
+
+    visible: bool = True
+    shape: CursorShape = "arrow"
+    # Multiplies the base size.
+    size: float = Field(default=1.0, ge=CURSOR_SIZE_MIN, le=CURSOR_SIZE_MAX)
+    # None keeps the shape's own color.
+    color: Optional[str] = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    clickEffect: ClickEffect = "ripple"
+    clickColor: Optional[str] = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    # 0 follows the recorded path exactly, 1 eases it the most.
+    smoothing: float = Field(default=0.5, ge=0.0, le=1.0)
+    hideWhenIdle: bool = False
+
+    # As with captions, an unknown value falls back instead of failing the load.
+    @field_validator("shape", mode="before")
+    @classmethod
+    def _known_shape(cls, value: Any) -> Any:
+        return value if value in get_args(CursorShape) else "arrow"
+
+    @field_validator("clickEffect", mode="before")
+    @classmethod
+    def _known_effect(cls, value: Any) -> Any:
+        return value if value in get_args(ClickEffect) else "ripple"
+
+    @field_validator("size", mode="before")
+    @classmethod
+    def _size_in_range(cls, value: Any) -> Any:
+        if not _is_number(value):
+            return 1.0
+        return min(CURSOR_SIZE_MAX, max(CURSOR_SIZE_MIN, float(value)))
+
+    @field_validator("smoothing", mode="before")
+    @classmethod
+    def _smoothing_in_range(cls, value: Any) -> Any:
+        if not _is_number(value):
+            return 0.5
+        return min(1.0, max(0.0, float(value)))
+
+    @field_validator("color", "clickColor", mode="before")
+    @classmethod
+    def _hex_or_unset(cls, value: Any) -> Any:
+        if isinstance(value, str) and _HEX_COLOR.match(value):
+            return value.lower()
+        return None
+
+
 class VideoStyle(BaseModel):
     aspectRatio: Literal["16:9", "16:10", "4:3", "1:1", "9:16"] = "16:9"
     padding: int = Field(ge=0, le=160, default=48)
@@ -165,6 +219,7 @@ class VideoStyle(BaseModel):
     backdropImage: Optional[str] = Field(default=None, pattern=r"^backdrop-[0-9a-f]{8}\.jpg$")
     backdropBlur: int = Field(ge=0, le=40, default=0)
     captions: CaptionStyle = Field(default_factory=CaptionStyle)
+    cursor: CursorStyle = Field(default_factory=CursorStyle)
     targetDurationSec: int = Field(ge=15, le=600, default=120)
     silenceMode: Literal["cut", "speedup"] = "cut"
     silenceSpeed: float = Field(ge=1.5, le=4.0, default=2.5)
@@ -198,6 +253,53 @@ class GenerationReceipt(BaseModel):
     recordedSteps: int = 0
 
 
+class PointerEvent(BaseModel):
+    """Something the pointer or keyboard did, in source time."""
+
+    t: float = Field(ge=0.0)
+    kind: Literal["click", "key", "scroll"]
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+
+
+class PointerTrack(BaseModel):
+    """Where the pointer was during the recording, and what it did.
+
+    Each sample is ``[t, x, y]``: source time in seconds, then the position
+    as a share of the source frame's width and height.
+    """
+
+    samples: list[tuple[float, float, float]] = Field(default_factory=list)
+    events: list[PointerEvent] = Field(default_factory=list)
+
+    @field_validator("samples", mode="before")
+    @classmethod
+    def _usable_samples(cls, value: Any) -> Any:
+        if not isinstance(value, (list, tuple)):
+            return []
+        kept = [
+            (max(0.0, float(item[0])), *(min(1.0, max(0.0, float(v))) for v in item[1:]))
+            for item in value
+            if isinstance(item, (list, tuple))
+            and len(item) == 3
+            and all(_is_number(v) for v in item)
+        ]
+        return sorted(kept, key=lambda item: item[0])
+
+    @field_validator("events", mode="after")
+    @classmethod
+    def _events_in_order(cls, value: list[PointerEvent]) -> list[PointerEvent]:
+        return sorted(value, key=lambda event: event.t)
+
+    def within(self, duration: float) -> "PointerTrack":
+        """The track with every time held inside a video ``duration`` seconds long."""
+        last = max(0.0, float(duration))
+        return PointerTrack(
+            samples=[(min(t, last), x, y) for t, x, y in self.samples],
+            events=[event.model_copy(update={"t": min(event.t, last)}) for event in self.events],
+        )
+
+
 class ProjectEDL(BaseModel):
     projectId: str
     source: SourceMedia
@@ -210,6 +312,8 @@ class ProjectEDL(BaseModel):
     status: Literal["ingested", "analyzing", "ready", "error"] = "ingested"
     errorMessage: Optional[str] = None
     generation: Optional[GenerationReceipt] = None
+    # Recorded for generated walkthroughs. Uploads and older projects have none.
+    pointer: Optional[PointerTrack] = None
 
 
 class ProjectSummary(BaseModel):

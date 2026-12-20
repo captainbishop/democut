@@ -30,6 +30,7 @@ import {
 } from "../engine/playback";
 import { clamp, formatPrecise } from "../lib/format";
 import CaptionOverlay from "./CaptionOverlay";
+import PointerOverlay from "./PointerOverlay";
 
 const ASPECT_VALUES: Record<VideoStyle["aspectRatio"], number> = {
   "16:9": 16 / 9,
@@ -476,6 +477,11 @@ export default function PreviewStage({
               preload="auto"
               className="absolute inset-0 h-full w-full object-cover will-change-transform"
               style={{ transformOrigin: "center center" }}
+            />
+            <PointerOverlay
+              project={project}
+              videoRef={videoRef}
+              bypassEdits={bypassEdits}
             />
 
             {bypassEdits && (

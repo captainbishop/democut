@@ -1,0 +1,64 @@
+{
+  "baseHeight": 48,
+  "referenceSide": 1000,
+  "sizeMin": 0.5,
+  "sizeMax": 3,
+  "zoomGrowth": 0.5,
+  "defaults": {
+    "visible": true,
+    "shape": "arrow",
+    "size": 1,
+    "color": null,
+    "clickEffect": "ripple",
+    "clickColor": null,
+    "smoothing": 0.5,
+    "hideWhenIdle": false
+  },
+  "clickColor": "#ffffff",
+  "outline": { "dark": "#0b0b0f", "light": "#ffffff", "width": 0.05 },
+  "shadow": { "offsetY": 0.05, "blur": 0.045, "opacity": 0.4 },
+  "smoothing": { "windowSec": 0.3, "taps": 9 },
+  "idle": { "delaySec": 2, "fadeOutSec": 0.35, "fadeInSec": 0.18, "moveEpsilon": 0.0002 },
+  "press": { "leadSec": 0.07, "releaseSec": 0.2, "depth": 0.2 },
+  "click": { "durationSec": 0.45, "guardOpacity": 0.45, "guardWidth": 0.03, "guardFill": 0.12 },
+  "effects": {
+    "ripple": { "startRadius": 0.2, "endRadius": 1.15, "fill": 0.3, "stroke": 0.8, "startWidth": 0.045, "endWidth": 0.02 },
+    "ring": { "startRadius": 0.3, "endRadius": 1.2, "fill": 0, "stroke": 0.95, "startWidth": 0.11, "endWidth": 0.035 }
+  },
+  "box": { "left": -0.8, "top": -0.6, "width": 1.8, "height": 2.1 },
+  "shapes": [
+    {
+      "id": "arrow",
+      "label": "Arrow",
+      "color": "#0b0b0f",
+      "parts": [
+        { "type": "poly", "points": [[0, 0], [0, 0.74], [0.17, 0.585], [0.305, 0.9], [0.415, 0.855], [0.285, 0.545], [0.535, 0.545]] }
+      ]
+    },
+    {
+      "id": "hand",
+      "label": "Hand",
+      "color": "#ffffff",
+      "parts": [
+        { "type": "line", "x1": -0.25, "y1": 0.52, "x2": -0.06, "y2": 0.74, "width": 0.17 },
+        { "type": "rect", "x": -0.085, "y": 0.46, "w": 0.7, "h": 0.5, "r": 0.17 },
+        { "type": "line", "x1": 0, "y1": 0.085, "x2": 0, "y2": 0.6, "width": 0.17 },
+        { "type": "line", "x1": 0.195, "y1": 0.4, "x2": 0.195, "y2": 0.6, "width": 0.17 },
+        { "type": "line", "x1": 0.385, "y1": 0.43, "x2": 0.385, "y2": 0.6, "width": 0.16 },
+        { "type": "line", "x1": 0.54, "y1": 0.48, "x2": 0.54, "y2": 0.62, "width": 0.15 }
+      ]
+    },
+    {
+      "id": "dot",
+      "label": "Dot",
+      "color": "#ffffff",
+      "parts": [{ "type": "disc", "cx": 0, "cy": 0, "r": 0.27 }]
+    },
+    {
+      "id": "ring",
+      "label": "Ring",
+      "color": "#ffffff",
+      "parts": [{ "type": "ring", "cx": 0, "cy": 0, "r": 0.34, "width": 0.11 }]
+    }
+  ]
+}

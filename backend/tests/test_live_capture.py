@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import DATA_DIR, app
+from app.models import ProjectEDL
 from app.services.ffmpeg_utils import probe_video
 from app.services.live_capture import (
     _LocalStaticServer,
@@ -123,6 +124,9 @@ def test_build_live_walkthrough_end_to_end(tmp_path: Path) -> None:
     assert edl.generation.recordedSteps >= 2
     assert edl.generation.style
     assert len(edl.waveform.peaks) >= 20
+    assert edl.pointer is not None and len(edl.pointer.samples) >= 10
+    saved = ProjectEDL.model_validate_json((proj_dir / "edl.json").read_text(encoding="utf-8"))
+    assert saved.pointer == edl.pointer
 
     video_path = proj_dir / "normalized.mp4"
     assert video_path.is_file()
@@ -620,6 +624,50 @@ def test_edit_with_text_restyles_captions_and_nothing_else(directed_walkthrough)
         edited = run_director_command(combined, phrase, use_fireworks=False).edl
         assert edited != combined
         assert edited.style.captions == combined.style.captions
+
+
+def test_walkthrough_records_the_pointer_and_what_it_did(directed_walkthrough) -> None:
+    from app.services.pointer import pointer_position
+
+    edl, _ = directed_walkthrough
+    track = edl.pointer
+    assert track is not None
+    duration = edl.source.duration
+
+    times = [sample[0] for sample in track.samples]
+    assert times == sorted(times)
+    assert 0.0 <= times[0] and times[-1] <= duration
+    assert all(0.0 <= x <= 1.0 and 0.0 <= y <= 1.0 for _, x, y in track.samples)
+    # The whole path of a short take fits in a few kilobytes.
+    assert 20 <= len(track.samples) <= 300
+    assert len(track.model_dump_json()) < 9000
+
+    # Typing is a click into the field and one key per character. Then comes
+    # the click on the button, and the scroll down the page.
+    typed = "Acme Studio"
+    assert [event.kind for event in track.events] == [
+        "click",
+        *["key"] * len(typed),
+        "click",
+        "scroll",
+    ]
+    event_times = [event.t for event in track.events]
+    assert event_times == sorted(event_times)
+    assert event_times[-1] <= duration
+    keys = [event.t for event in track.events if event.kind == "key"]
+    assert all(0.03 < later - earlier < 0.5 for earlier, later in zip(keys, keys[1:]))
+
+    clicks = [event for event in track.events if event.kind == "click"]
+    for click in clicks:
+        # The pointer has come to rest on the target by the time it clicks,
+        x, y = pointer_position(track.samples, click.t, 0.0)
+        assert (x, y) == (click.x, click.y)
+        assert pointer_position(track.samples, click.t - 0.2, 0.0) == (click.x, click.y)
+        # and the zoom made for that step is on screen.
+        assert any(zoom.start - 0.5 <= click.t <= zoom.end for zoom in edl.zoomKeyframes)
+    # The name field is left of the button on the page.
+    assert clicks[0].x < clicks[1].x
+    assert abs(clicks[0].y - clicks[1].y) < 0.02
 
 
 # ---------------------------------------------------------------------------

@@ -14,7 +14,9 @@ from app.main import DATA_DIR, app
 from app.models import (
     CaptionStyle,
     ChapterMarker,
+    CursorStyle,
     CutSegment,
+    PointerTrack,
     ProjectEDL,
     SourceMedia,
     TranscriptWord,
@@ -29,6 +31,7 @@ from app.services.director_agent import (
     run_director_command,
 )
 from app.services.director_tools import (
+    NO_POINTER_NOTE,
     TOOL_FUNCS,
     TOOL_SCHEMAS,
     _sync_words,
@@ -870,6 +873,188 @@ def test_plain_english_table_uses_no_editing_terms() -> None:
     assert [phrase for phrase in phrases if _EDITING_TERM.search(phrase)] == []
 
 
+# --- The pointer --------------------------------------------------------------
+
+
+def cursor(**expected: Any) -> Check:
+    def check(before: ProjectEDL, after: ProjectEDL) -> None:
+        for key, value in expected.items():
+            assert getattr(after.style.cursor, key) == value
+
+    return check
+
+
+_STYLED_CURSOR = CursorStyle(
+    shape="hand",
+    size=2.0,
+    color="#ff0000",
+    clickEffect="ring",
+    clickColor="#00ff00",
+    smoothing=0.2,
+    hideWhenIdle=True,
+)
+
+POINTER_WORDING = [
+    case("make the pointer bigger", ("style.cursor.size",), cursor(size=1.25)),
+    case("smaller cursor", ("style.cursor.size",), cursor(size=0.75)),
+    case("make the mouse pointer 20% bigger", ("style.cursor.size",), cursor(size=1.2)),
+    case("make the cursor twice as big", ("style.cursor.size",), cursor(size=2.0)),
+    case("the cursor is too small", ("style.cursor.size",), cursor(size=1.25)),
+    case(
+        "could you make the pointer a little smaller, thanks",
+        ("style.cursor.size",),
+        cursor(size=0.9),
+    ),
+    case("hide the mouse", ("style.cursor.visible",), cursor(visible=False)),
+    case("I don't want the cursor", ("style.cursor.visible",), cursor(visible=False)),
+    case(
+        "show the cursor",
+        ("style.cursor.visible",),
+        cursor(visible=True),
+        cursor=CursorStyle(visible=False),
+    ),
+    case("use a hand pointer", ("style.cursor.shape",), cursor(shape="hand")),
+    case("make the pointer a dot", ("style.cursor.shape",), cursor(shape="dot")),
+    case("make the pointer a ring", ("style.cursor.shape",), cursor(shape="ring", clickEffect="ripple")),
+    case(
+        "use the arrow pointer",
+        ("style.cursor.shape",),
+        cursor(shape="arrow"),
+        cursor=CursorStyle(shape="dot"),
+    ),
+    case("white cursor", ("style.cursor.color",), cursor(color="#ffffff")),
+    case("no click effect", ("style.cursor.clickEffect",), cursor(clickEffect="none")),
+    case("turn off the click animation", ("style.cursor.clickEffect",), cursor(clickEffect="none")),
+    case(
+        "show a ripple when I click",
+        ("style.cursor.clickEffect",),
+        cursor(clickEffect="ripple"),
+        cursor=CursorStyle(clickEffect="none"),
+    ),
+    case("use a ring when I click", ("style.cursor.clickEffect",), cursor(clickEffect="ring", shape="arrow")),
+    case(
+        "make the click ring orange",
+        ("style.cursor.clickColor",),
+        cursor(clickColor="#ffa500", clickEffect="ripple", color=None),
+    ),
+    case(
+        "make the click ring orange",
+        ("style.cursor.clickColor", "style.cursor.clickEffect"),
+        cursor(clickColor="#ffa500", clickEffect="ring"),
+        cursor=CursorStyle(clickEffect="none"),
+    ),
+    case("smoother pointer", ("style.cursor.smoothing",), cursor(smoothing=0.75)),
+    case("no smoothing on the pointer", ("style.cursor.smoothing",), cursor(smoothing=0.0)),
+    case(
+        "hide the pointer when it is not moving",
+        ("style.cursor.hideWhenIdle",),
+        cursor(hideWhenIdle=True, visible=True),
+    ),
+    case(
+        "always show the pointer",
+        ("style.cursor.hideWhenIdle",),
+        cursor(hideWhenIdle=False, visible=True),
+        cursor=CursorStyle(hideWhenIdle=True),
+    ),
+    case(
+        "reset the cursor",
+        tuple(f"style.cursor.{name}" for name in _STYLED_CURSOR.model_fields_set),
+        cursor(**CursorStyle().model_dump()),
+        cursor=_STYLED_CURSOR,
+    ),
+    # Compounds
+    case(
+        "make the pointer bigger and orange",
+        ("style.cursor.size", "style.cursor.color"),
+        cursor(size=1.25, color="#ffa500"),
+    ),
+    case(
+        "use a hand pointer, a lot bigger",
+        ("style.cursor.shape", "style.cursor.size"),
+        cursor(shape="hand", size=1.5),
+    ),
+    case(
+        "hide the mouse and remove the shadow",
+        ("style.cursor.visible", "style.shadow"),
+        both(cursor(visible=False), style(shadow=False)),
+    ),
+]
+
+
+@pytest.mark.parametrize(("phrase", "paths", "check", "setup"), POINTER_WORDING)
+def test_pointer_wording_changes_only_the_cursor(
+    phrase: str, paths: tuple[str, ...], check: Check, setup: dict[str, Any]
+) -> None:
+    before = _project(**setup)
+    result = _run(phrase, before)
+    check(before, result.edl)
+    _assert_only_changed(before, result.edl, paths)
+    assert all(action.changed for action in result.actions)
+    assert result.unapplied == ()
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "zoom in on the click",
+        "zoom in when I click deploy",
+        "cut the word click",
+        "remove every time I say click",
+        "add a chapter at 0:05 called Hand Pointer",
+        "rename chapter Intro to Big Cursor",
+        "make the subtitles bigger",
+        "round the corners more",
+        "blue background",
+    ],
+)
+def test_pointer_words_in_other_commands_keep_their_meaning(phrase: str) -> None:
+    before = _project(cursor=_STYLED_CURSOR)
+    result = _run(phrase, before)
+    assert result.edl.style.cursor == before.style.cursor
+    assert [action.tool for action in result.actions if action.changed] != []
+    assert "set_cursor" not in [action.tool for action in result.actions]
+
+
+@pytest.mark.parametrize(
+    ("phrase", "reason"),
+    [
+        ("don't hide the cursor", "negated"),
+        ("leave the pointer alone", "negated"),
+        ("pointer", "not_understood"),
+        ("click", "not_understood"),
+        ("what does the cursor do?", "not_understood"),
+        ("make it a dot", "not_understood"),
+    ],
+)
+def test_pointer_text_that_is_not_an_edit_changes_nothing(phrase: str, reason: str) -> None:
+    before = _project(cursor=_STYLED_CURSOR)
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert result.actions == []
+    assert [(part.text, part.reason) for part in result.unapplied] == [(phrase, reason)]
+
+
+def test_cursor_command_on_a_project_without_a_pointer_is_saved_with_a_note() -> None:
+    before = _project()
+    result = _run("make the pointer bigger", before)
+    assert result.edl.style.cursor.size == 1.25
+    assert result.actions[0].summary == f"Cursor size 125%. {NO_POINTER_NOTE}"
+    assert "walkthroughs that recorded a pointer" in command_message(
+        result.actions, result.unapplied
+    )
+
+    recorded = before.model_copy(
+        update={"pointer": PointerTrack(samples=[(0.0, 0.5, 0.5), (1.0, 0.6, 0.5)])}
+    )
+    result = _run("make the pointer bigger", recorded)
+    assert result.actions[0].summary == "Cursor size 125%."
+
+    again = _run("show the cursor", recorded)
+    assert again.edl.model_dump() == recorded.model_dump()
+    assert [action.changed for action in again.actions] == [False]
+    assert again.actions[0].summary == "The cursor was already set this way (shown)."
+
+
 # --- Instructions that must change nothing ------------------------------------
 
 
@@ -1430,6 +1615,7 @@ def test_system_prompt_lists_what_the_model_must_address() -> None:
     assert "captions.scale=1," in prompt
     assert "captions.textColor=default" in prompt
     assert "captions.uppercase=False" in prompt
+    assert "cursor." not in prompt
     assert (
         "Caption fonts: default, inter, montserrat, roboto-slab, jetbrains-mono, "
         "bebas-neue, comfortaa."
@@ -1444,6 +1630,25 @@ def test_system_prompt_lists_what_the_model_must_address() -> None:
         '"breathing room"',
     ):
         assert rule in prompt
+
+
+def test_system_prompt_gives_the_cursor_values_once_there_is_a_cursor_to_change() -> None:
+    recorded = _project().model_copy(
+        update={"pointer": PointerTrack(samples=[(0.0, 0.5, 0.5), (1.0, 0.6, 0.5)])}
+    )
+    prompt = _system_prompt(recorded)
+    assert (
+        "captions.uppercase=False, cursor.visible=True, cursor.shape=arrow, cursor.size=1, "
+        "cursor.color=default, cursor.clickEffect=ripple, cursor.clickColor=default, "
+        "cursor.smoothing=0.5, cursor.hideWhenIdle=False, pointerRecorded=True, silenceMode=cut"
+    ) in prompt
+
+    styled = _system_prompt(_project(cursor=_STYLED_CURSOR))
+    assert (
+        "cursor.shape=hand, cursor.size=2, cursor.color=#ff0000, cursor.clickEffect=ring, "
+        "cursor.clickColor=#00ff00, cursor.smoothing=0.2, cursor.hideWhenIdle=True, "
+        "pointerRecorded=False, "
+    ) in styled
 
 
 def test_system_prompt_stays_short_for_a_long_project() -> None:
