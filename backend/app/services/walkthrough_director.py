@@ -27,11 +27,13 @@ import httpx
 
 from .product_demo import (
     FIREWORKS_CHAT_URL,
-    FIREWORKS_TIMEOUT_SEC,
     _nexus_providers_header,
 )
 
 logger = logging.getLogger(__name__)
+
+# A reasoning model can take most of a minute to plan steps or write a script.
+DIRECTOR_TIMEOUT_SEC = 75.0
 
 MIN_TARGET_SEC = 20
 MAX_TARGET_SEC = 180
@@ -777,7 +779,7 @@ class NexusDirector:
                         if attempt == 1
                         else {"type": "function", "function": {"name": name}},
                     },
-                    timeout=FIREWORKS_TIMEOUT_SEC,
+                    timeout=DIRECTOR_TIMEOUT_SEC,
                 )
                 response.raise_for_status()
                 data = response.json()
