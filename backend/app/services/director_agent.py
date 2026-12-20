@@ -223,7 +223,7 @@ _PAUSE_CUT = re.compile(
 )
 
 _FIT = re.compile(
-    r"\b(?:fit|shorten|compress)\b.*?(\d+(?:\.\d+)?)\s*"
+    r"\b(?:fit|shorten|compress|extend|lengthen|stretch)\b.*?(\d+(?:\.\d+)?)\s*"
     r"(s|sec|secs|seconds?|min|mins|minutes?)\b",
     re.I,
 )
@@ -1187,7 +1187,7 @@ I click deploy" is a zoom over those words (zoom_on_words or add_zoom).
 "more contrast", "black and white", "the lighting": set_look.
 - "split it into sections with titles", "headings": chapters (auto_chapters,
 add_chapter).
-- "make it 30 seconds", "get it under a minute": fit_to_duration.
+- "make it 30 seconds", "make it a 1 min video": fit_to_duration.
 - "the script", "the narration", "the voiceover", "what I say", "the
 wording", "the commentary": the narration (rewrite_narration). "rewrite the
 script", "the narration is clumsy, fix it": write a new line for every

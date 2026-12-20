@@ -387,13 +387,13 @@ _FILLER_WORDS = re.compile(
 
 _VIDEO = r"(?:it|this|that|the\s+(?:video|demo|clip|recording|whole\s+thing|edit))"
 _FIT_PHRASE = re.compile(
-    rf"^(?:(?:make|get|keep|bring|cut|trim|squeeze|shrink|shorten)\s+{_VIDEO}"
+    rf"^(?:(?:make|get|keep|bring|cut|trim|squeeze|shrink|shorten|extend|stretch|lengthen)\s+{_VIDEO}"
     rf"|{_VIDEO}\s+(?:should|needs\s+to|has\s+to|must))\s+"
-    r"(?:down\s+)?(?:(?:to|under|below|within|at\s+most|about|around|roughly|just|only"
+    r"(?:down\s+)?(?:(?:up\s+to|to|under|below|within|at\s+most|about|around|roughly|just|only|an?"
     r"|be|last|run|fit\s+in|no\s+(?:more|longer)\s+than|less\s+than|shorter\s+than)\s+)*"
     rf"(?P<len>{NUMBER}\s*(?:{_MINUTES}|{_SECONDS})\b(?:\s*{NUMBER}\s*{_SECONDS}\b)?"
     r"|\d+:\d{2}(?=\s+(?:long|in\s+length)))"
-    r"(?:\s+(?:long|in\s+length|or\s+(?:less|shorter|under)|max|tops|total))*$",
+    r"(?:\s+(?:long|in\s+length|or\s+(?:less|shorter|under)|max|tops|total|video|demo|clip))*$",
     re.I,
 )
 _KEEP_FIRST = re.compile(rf"^keep\s+(?:only|just)\s+the\s+first\s+(?P<len>{SPAN})$", re.I)

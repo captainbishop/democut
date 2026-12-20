@@ -75,7 +75,7 @@ def test_compound_six_tool_prompt() -> None:
     instruction = (
         "set backdrop to emerald dusk, set aspect ratio to 4:3, "
         "disable captions, fast-forward pauses at 3x, "
-        "add a zoom from 2s to 5s at 1.8x, and fit under 30 seconds"
+        "add a zoom from 2s to 5s at 1.8x, and fit under 15 seconds"
     )
     calls = parse_local_commands(edl, instruction)
     assert [call["name"] for call in calls] == [
@@ -101,7 +101,7 @@ def test_compound_six_tool_prompt() -> None:
         and zoom.scale == 1.8
         for zoom in new_edl.zoomKeyframes
     )
-    assert new_edl.style.targetDurationSec == 30
+    assert new_edl.style.targetDurationSec == 15
 
 
 @pytest.mark.parametrize(
@@ -200,8 +200,8 @@ def test_key_tool_semantics() -> None:
     assert [ch.title for ch in removed.chapters] == ["Intro"]
 
     # fit to duration
-    fitted, _ = execute_tool_calls(edl, parse_local_commands(edl, "fit under 30 seconds"))
-    assert fitted.style.targetDurationSec == 30
+    fitted, _ = execute_tool_calls(edl, parse_local_commands(edl, "fit under 15 seconds"))
+    assert fitted.style.targetDurationSec == 15
 
 
 def test_standalone_zoom_scale_and_caption_top_compound() -> None:
@@ -814,3 +814,18 @@ def test_command_endpoint_saves_caption_preset() -> None:
         assert saved == expected
     finally:
         shutil.rmtree(proj_dir, ignore_errors=True)
+
+
+def test_asking_for_longer_than_the_recording_changes_nothing_and_says_why() -> None:
+    edl = _sample_edl()
+    for instruction in (
+        "make it up to a 1 min video",
+        "extend it to 60 seconds",
+        "make the video 2 minutes long",
+    ):
+        result = run_director_command(edl, instruction, use_fireworks=False)
+        assert result.edl.model_dump() == edl.model_dump(), instruction
+        assert len(result.actions) == 1, instruction
+        summary = result.actions[0].summary
+        assert "cannot lengthen" in summary and "generate it again" in summary
+        assert result.actions[0].changed is False

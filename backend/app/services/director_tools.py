@@ -1362,8 +1362,22 @@ def polish_demo(
 def fit_to_duration(
     edl: ProjectEDL, targetSec: float
 ) -> tuple[ProjectEDL, ToolActionResult]:
+    asked = float(targetSec)
+    recorded = float(edl.source.duration)
+    if asked > recorded + 0.5:
+        # Editing removes time. It has no footage to add.
+        return edl, ToolActionResult(
+            tool="fit_to_duration",
+            summary=(
+                f"This recording is {_clock(recorded)} long, already under "
+                f"{_clock(asked)}. Editing can shorten a video but cannot lengthen it. "
+                "For a longer demo, generate it again with a longer Length."
+            ),
+            args={"targetSec": asked, "achievedSec": recorded, "fits": False},
+            changed=False,
+        )
     new_edl = edl.model_copy(deep=True)
-    target = int(round(_clamp(float(targetSec), 15.0, 600.0)))
+    target = int(round(_clamp(asked, 15.0, 600.0)))
     new_edl.style.targetDurationSec = target
     new_edl.cuts = [cut.model_copy(update={"enabled": True}) for cut in new_edl.cuts]
 
