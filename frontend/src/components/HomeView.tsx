@@ -29,11 +29,15 @@ import {
   type HealthStatus,
   type ProjectSummary,
 } from "../api/client";
-import type { RepoDemoMode } from "../types/edl";
+import type { RepoDemoMode, WalkthroughFormat } from "../types/edl";
 import { clamp, formatWalkthroughLength, type WalkthroughLength } from "../lib/format";
 import {
   readStoredWalkthroughLength,
   storeWalkthroughLength,
+  readStoredVoiceOver,
+  readStoredWalkthroughStyle,
+  storeVoiceOver,
+  storeWalkthroughStyle,
 } from "../lib/walkthroughLength";
 import ToggleSwitch from "./ToggleSwitch";
 import { motionForced, setMotionForced } from "../lib/motion/env";
@@ -58,6 +62,23 @@ import PopBadge from "./motion/PopBadge";
 import ProgressButton from "./motion/ProgressButton";
 import { shakeElement } from "./motion/shake";
 import useMagnetic from "./motion/useMagnetic";
+
+const WALKTHROUGH_STYLES = [
+  {
+    value: "film",
+    label: "Film",
+    hint: "Title cards carry the story over music, like a launch film",
+  },
+  {
+    value: "tour",
+    label: "Tour",
+    hint: "A narrated walkthrough with captions",
+  },
+] as const satisfies ReadonlyArray<{
+  value: WalkthroughFormat;
+  label: string;
+  hint: string;
+}>;
 
 const DEMO_MODES = [
   {
@@ -124,6 +145,7 @@ interface HomeViewProps {
     mode: RepoDemoMode,
     liveUrl?: string,
     targetDurationSec?: number,
+    walkthrough?: { format: WalkthroughFormat; narration: boolean },
   ) => void;
   onOpenProject: (projectId: string) => void;
   onError: (message: string) => void;
@@ -192,6 +214,12 @@ export default function HomeView({
   const [repoMode, setRepoMode] = useState<RepoDemoMode>("walkthrough");
   const [walkthroughLength, setWalkthroughLength] = useState<WalkthroughLength>(
     () => readStoredWalkthroughLength(),
+  );
+  const [walkthroughStyle, setWalkthroughStyle] = useState<WalkthroughFormat>(
+    () => readStoredWalkthroughStyle(),
+  );
+  const [voiceOver, setVoiceOver] = useState<boolean>(() =>
+    readStoredVoiceOver(readStoredWalkthroughStyle()),
   );
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -326,6 +354,20 @@ export default function HomeView({
     setWalkthroughLength(length);
     storeWalkthroughLength(length);
   }, []);
+
+  const handleStyleChange = useCallback((style: WalkthroughFormat) => {
+    setWalkthroughStyle(style);
+    storeWalkthroughStyle(style);
+    setVoiceOver(readStoredVoiceOver(style));
+  }, []);
+
+  const handleVoiceOverChange = useCallback(
+    (on: boolean) => {
+      setVoiceOver(on);
+      storeVoiceOver(walkthroughStyle, on);
+    },
+    [walkthroughStyle],
+  );
 
   const repoIsLiveUrl =
     repoUrl.trim().toLowerCase().startsWith("http") &&
@@ -731,6 +773,9 @@ export default function HomeView({
                       repoMode,
                       cleanLive ? cleanLive : undefined,
                       repoMode === "walkthrough" ? walkthroughLength : undefined,
+                      repoMode === "walkthrough"
+                        ? { format: walkthroughStyle, narration: voiceOver }
+                        : undefined,
                     ),
                   );
                 }}
@@ -794,6 +839,31 @@ export default function HomeView({
                     />
                   )}
                 </div>
+                {repoMode === "walkthrough" && (
+                  <div className="flex items-center justify-between gap-3 sm:col-span-2">
+                    <ChipChoice
+                      label="Style"
+                      options={WALKTHROUGH_STYLES}
+                      value={walkthroughStyle}
+                      onChange={handleStyleChange}
+                      disabled={busy}
+                    />
+                    <label className="flex shrink-0 items-center gap-2 text-[12px] text-muted-foreground max-sm:text-[13px]">
+                      <span aria-hidden="true">Voice-over</span>
+                      <ToggleSwitch
+                        checked={voiceOver}
+                        onChange={handleVoiceOverChange}
+                        label="Voice-over"
+                        title={
+                          voiceOver
+                            ? "The narration plays over the video"
+                            : "The narration is kept but muted. Unmute it in the Studio."
+                        }
+                        disabled={busy}
+                      />
+                    </label>
+                  </div>
+                )}
 
                 {/* One row holds the options toggle and any message, so neither moves the form. */}
                 <div className="flex min-h-7 items-center justify-between gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1 sm:col-span-2">

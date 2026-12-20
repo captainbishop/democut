@@ -1055,6 +1055,8 @@ def _build_repo_demo(
         live_url=request.liveUrl,
         target_duration_sec=request.targetDurationSec,
         progress=progress,
+        format=request.format,
+        narration=request.narration,
     )
     if user is not None:
         auth_store.assign_project_owner(edl.projectId, user.id)

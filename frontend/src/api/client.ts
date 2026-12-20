@@ -11,6 +11,7 @@ import {
   type ProjectSummary,
   type RepoDemoJob,
   type RepoDemoMode,
+  type WalkthroughFormat,
   type VoiceoverMode,
   type VoicesResponse,
 } from "../types/edl";
@@ -179,9 +180,13 @@ export interface RepoDemoOptions {
   elevenlabsVoiceId?: string;
   /** Walkthrough length to aim for, in seconds (20 to 180). */
   targetDurationSec?: number;
+  /** Walkthroughs only: film or tour. */
+  format?: WalkthroughFormat;
+  /** Walkthroughs only: whether the voice-over is heard. */
+  narration?: boolean;
 }
 
-function repoDemoBody(opts: RepoDemoOptions): string {
+export function repoDemoBody(opts: RepoDemoOptions): string {
   return JSON.stringify({
     repoUrl: opts.repoUrl,
     mode: opts.mode ?? "walkthrough",
@@ -199,6 +204,8 @@ function repoDemoBody(opts: RepoDemoOptions): string {
     ...(opts.targetDurationSec !== undefined
       ? { targetDurationSec: opts.targetDurationSec }
       : {}),
+    ...(opts.format ? { format: opts.format } : {}),
+    ...(opts.narration !== undefined ? { narration: opts.narration } : {}),
   });
 }
 

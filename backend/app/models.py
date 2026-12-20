@@ -414,6 +414,9 @@ class WaveformData(BaseModel):
     peaks: list[float] = Field(default_factory=list)
 
 
+WalkthroughFormat = Literal["film", "tour"]
+
+
 class GenerationReceipt(BaseModel):
     """Who directed a generated walkthrough, and how."""
 
@@ -430,6 +433,12 @@ class GenerationReceipt(BaseModel):
     fallbacks: list[str] = Field(default_factory=list)
     # Plain sentences about what the walkthrough could and could not show.
     notes: list[str] = Field(default_factory=list)
+    format: Optional[WalkthroughFormat] = None
+    narration: Optional[bool] = None
+    theme: Optional[str] = None
+    accentColor: Optional[str] = None
+    # One sentence on why the theme and accent were chosen.
+    look: str = ""
 
 
 class PointerEvent(BaseModel):
@@ -535,6 +544,10 @@ class RepoDemoRequest(BaseModel):
     mode: Literal["walkthrough", "product", "technical"] = "product"
     liveUrl: Optional[str] = None
     targetDurationSec: int = Field(default=60, ge=20, le=180)
+    # Walkthroughs only. A film tells the story with title cards over music, a tour is narrated.
+    format: WalkthroughFormat = "film"
+    # None gives the format's own default: off for a film, on for a tour.
+    narration: Optional[bool] = None
     useFireworks: bool = True
     useElevenLabs: bool = False
     elevenlabsVoiceId: Optional[str] = None

@@ -25,6 +25,24 @@ export function generationDetails(
   const style = generation.style?.trim();
   if (style) lines.push(`Style: ${style}`);
 
+  if (generation.format) {
+    const voice =
+      typeof generation.narration === "boolean"
+        ? `, voice-over ${generation.narration ? "on" : "off"}`
+        : "";
+    lines.push(
+      `Format: ${generation.format === "film" ? "Film" : "Tour"}${voice}`,
+    );
+  }
+  const look = generation.look?.trim();
+  if (look) {
+    lines.push(`Look: ${look}`);
+  } else if (generation.theme) {
+    lines.push(
+      `Look: ${generation.theme}${generation.accentColor ? `, accent ${generation.accentColor}` : ""}`,
+    );
+  }
+
   const model =
     generation.engine === "nexus" ? shortModelName(generation.model) : null;
   if (model) {

@@ -390,7 +390,17 @@ export interface GenerationReceipt {
   notes?: string[];
   /** Why a planning step fell back to the offline planner, if any did. */
   fallbacks?: string[];
+  /** Walkthroughs made after films existed: film or tour. */
+  format?: WalkthroughFormat | null;
+  narration?: boolean | null;
+  theme?: string | null;
+  accentColor?: string | null;
+  /** One sentence on why the theme and accent were chosen. */
+  look?: string;
 }
+
+/** A film tells the story with title cards over music. A tour is narrated. */
+export type WalkthroughFormat = "film" | "tour";
 
 export interface ProjectEDL {
   projectId: string;

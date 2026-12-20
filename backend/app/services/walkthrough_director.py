@@ -29,6 +29,13 @@ from .product_demo import (
     FIREWORKS_CHAT_URL,
     _nexus_providers_header,
 )
+from .themes import THEME_IDS
+from .walkthrough_look import (
+    MAX_SECTION_CARDS,
+    clean_section,
+    intro_text,
+    section_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +83,8 @@ class Treatment:
     tone: str = "plain and direct"
     pace: str = "steady"
     framing: str = "medium"
+    # A theme id for the finished video. None keeps the one read from the page.
+    theme: str | None = None
 
     @property
     def words_per_sec(self) -> float:
@@ -119,6 +128,9 @@ class DemoPlan:
     latency_ms: int | None = None
     # Director calls the local director answered in place of Nexus, and why.
     fallbacks: list[str] = field(default_factory=list)
+    # Title cards: the opening one, and section cards keyed by the step they come before.
+    intro_card: str = ""
+    section_cards: dict[int, str] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -324,6 +336,7 @@ class LocalDirector:
         )
         sections = sum(1 for target in targets if target["kind"] == "heading")
         long_page = int(screen.get("scroll_h") or 0) > int(screen.get("viewport_h") or 720) * 2.2
+        theme = (screen.get("look") or {}).get("suggested_theme")
 
         if inputs or toggles >= 2:
             return Treatment(
@@ -331,6 +344,7 @@ class LocalDirector:
                 tone="practical and specific",
                 pace="steady",
                 framing="close",
+                theme=theme,
             )
         if long_page and sections >= 2:
             return Treatment(
@@ -338,12 +352,14 @@ class LocalDirector:
                 tone="calm and explanatory",
                 pace="calm" if target_sec >= 90 else "steady",
                 framing="medium",
+                theme=theme,
             )
         return Treatment(
             style="A short tour of the main screen and the actions it offers, because that is where the product starts.",
             tone="plain and direct",
             pace="steady",
             framing="medium",
+            theme=theme,
         )
 
     def next_actions(
@@ -421,6 +437,7 @@ class LocalDirector:
         brief: dict[str, Any],
         actions: list[Action],
         target_sec: int,
+        max_sections: int = MAX_SECTION_CARDS,
     ) -> dict[str, Any]:
         """Write a script that fills its word budget with what the page says.
 
@@ -476,6 +493,7 @@ class LocalDirector:
             "opening_line": clip_words(opening, opening_words + 6),
             "lines": lines,
             "closing_line": clip_words(closing, closing_words + 6),
+            "intro_card": intro_text(_squash(brief.get("headline")), "", name),
         }
 
     @staticmethod
@@ -607,6 +625,11 @@ _TREATMENT_TOOL: dict[str, Any] = {
                     "enum": list(FRAMING_SCALE),
                     "description": "How tight the camera sits on each step.",
                 },
+                "theme": {
+                    "type": "string",
+                    "enum": list(THEME_IDS),
+                    "description": "The video theme, from the offered themes, that sets this product off best.",
+                },
             },
             "required": ["style", "tone", "pace", "framing"],
         },
@@ -620,6 +643,8 @@ _TREATMENT_PROMPT = (
     "A marketing or content site wants a guided read. Many products need something else entirely. "
     "Choose from the brief and what is on screen, not from a template, and say why in one sentence. "
     "Pick the tone, pace and camera framing that suit the product and the requested length. "
+    "Pick a theme from the offered list that sets the product off: a dark page on a dark stage, a light page on a light one. "
+    "The suggested theme was read from the page's own colours. Keep it unless another offered theme clearly suits the product better. "
     "Call set_treatment once."
 )
 
@@ -689,6 +714,22 @@ _SCRIPT_TOOL: dict[str, Any] = {
                     },
                 },
                 "closing_line": {"type": "string"},
+                "intro_card": {
+                    "type": "string",
+                    "description": "The opening title card: what the product is, at most six words.",
+                },
+                "section_cards": {
+                    "type": "array",
+                    "maxItems": MAX_SECTION_CARDS,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "step": {"type": "integer", "description": "The step this card comes before."},
+                            "text": {"type": "string", "description": "Two to five words naming what this part shows."},
+                        },
+                        "required": ["step", "text"],
+                    },
+                },
             },
             "required": ["opening_line", "lines", "closing_line"],
         },
@@ -704,6 +745,9 @@ _SCRIPT_PROMPT = (
     "Stay close to the word budget: it sets the length of the video. "
     "Steps that belong together share one chapter title, so a chapter runs for about 20 to 30 seconds. "
     "Use only facts from the brief and the scout notes. Do not invent features, numbers or URLs. "
+    "Also write the title cards that carry the story on screen. intro_card says what the product is in at most six words. "
+    "section_cards puts a card of two to five words before each main part, naming what that part shows, "
+    "at most the number given in max_section_cards. "
     "Call write_script once."
 )
 
@@ -812,10 +856,18 @@ class NexusDirector:
     def choose_treatment(
         self, brief: dict[str, Any], screen: dict[str, Any], target_sec: int
     ) -> Treatment:
+        look = screen.get("look") or {}
+        offered = look.get("themes") or []
         answer = self._ask(
             _TREATMENT_TOOL,
             _TREATMENT_PROMPT,
-            {"brief": brief, "screen": _screen_for_prompt(screen), "target_seconds": target_sec},
+            {
+                "brief": brief,
+                "screen": _screen_for_prompt(screen),
+                "target_seconds": target_sec,
+                "page_colors": {key: look.get(key) for key in ("page_is_dark", "brand_color", "suggested_theme")},
+                "themes": offered,
+            },
             max_tokens=1200,
         )
         style = clip_words(answer.get("style"), 30)
@@ -823,11 +875,13 @@ class NexusDirector:
             raise DirectorError("set_treatment: empty style")
         pace = _squash(answer.get("pace")).lower()
         framing = _squash(answer.get("framing")).lower()
+        chosen = _squash(answer.get("theme")).lower()
         return Treatment(
             style=style,
             tone=clip_words(answer.get("tone"), 8) or "plain and direct",
             pace=pace if pace in PACE_WORDS_PER_SEC else "steady",
             framing=framing if framing in FRAMING_SCALE else "medium",
+            theme=chosen if chosen in {item.get("id") for item in offered} else look.get("suggested_theme"),
         )
 
     def next_actions(
@@ -868,6 +922,7 @@ class NexusDirector:
         brief: dict[str, Any],
         actions: list[Action],
         target_sec: int,
+        max_sections: int = MAX_SECTION_CARDS,
     ) -> dict[str, Any]:
         opening_words, step_words, closing_words = word_budget(target_sec, len(actions), treatment)
         return self._ask(
@@ -883,6 +938,7 @@ class NexusDirector:
                     "each_step_about": step_words,
                     "closing_line": closing_words,
                 },
+                "max_section_cards": max_sections,
                 "steps": [
                     {
                         "step": index + 1,
@@ -980,12 +1036,16 @@ class DirectorSession:
         brief: dict[str, Any],
         actions: list[Action],
         target_sec: int,
+        max_sections: int = MAX_SECTION_CARDS,
     ) -> DemoPlan:
-        raw = self._run("write_script", treatment, brief, actions, target_sec)
-        filler = self.local.write_script(treatment, brief, actions, target_sec)
+        raw = self._run("write_script", treatment, brief, actions, target_sec, max_sections)
+        filler = self.local.write_script(treatment, brief, actions, target_sec, max_sections)
         opening, lines, closing = fit_script(raw, filler, actions, treatment, target_sec)
+        intro, sections = fit_cards(raw, filler, actions, lines, brief, max_sections)
         nexus = self.engine == "nexus"
         return DemoPlan(
+            intro_card=intro,
+            section_cards=sections,
             treatment=treatment,
             opening=opening,
             actions=actions,
@@ -1050,6 +1110,51 @@ def fit_script(
         for line in lines:
             line.narration = clip_sentences(line.narration, max(5, int(len(line.narration.split()) * keep)))
     return opening, lines, closing
+
+
+def fit_cards(
+    raw: dict[str, Any],
+    filler: dict[str, Any],
+    actions: list[Action],
+    lines: list[ScriptLine],
+    brief: dict[str, Any],
+    max_sections: int,
+) -> tuple[str, dict[int, str]]:
+    """The intro card and the section cards, held to the card length limits.
+
+    The director's section cards are kept where it put them. Without them a
+    card goes before each step that starts a new chapter, spread evenly when
+    there are more chapters than cards.
+    """
+    name = _squash(brief.get("display_name") or brief.get("product"))
+    intro = intro_text(_squash(brief.get("headline")), _squash(raw.get("intro_card")), name)
+    if not _squash(raw.get("intro_card")):
+        intro = _squash(filler.get("intro_card")) or intro
+    limit = max(0, min(MAX_SECTION_CARDS, max_sections))
+    if not actions or not limit:
+        return intro, {}
+
+    chosen: dict[int, str] = {}
+    for item in raw.get("section_cards") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item.get("step")) - 1
+        except (TypeError, ValueError):
+            continue
+        text = clean_section(item.get("text"))
+        if 0 <= index < len(actions) and text and index not in chosen:
+            chosen[index] = text
+        if len(chosen) >= limit:
+            break
+    if chosen:
+        return intro, dict(sorted(chosen.items()))
+
+    starts = [i for i in range(len(lines)) if i == 0 or lines[i].chapter != lines[i - 1].chapter]
+    if len(starts) > limit:
+        starts = [starts[round(k * (len(starts) - 1) / max(1, limit - 1))] for k in range(limit)] if limit > 1 else starts[:1]
+        starts = sorted(set(starts))
+    return intro, {i: section_text(actions[i].kind, actions[i].label) for i in starts}
 
 
 def clip_sentences(text: str, limit: int) -> str:

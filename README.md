@@ -9,7 +9,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-1932%20passing-246047?style=flat-square" alt="1932 passing tests (1552 pytest + 380 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-1941%20passing-246047?style=flat-square" alt="1941 passing tests (1556 pytest + 385 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -116,6 +116,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS v4, Lucide Icons, 
 | OpenCV auto-zoom & Click-to-Zoom | Detect active typing and terminal regions automatically, prioritize recorded click markers, drag or resize zoom pills on the timeline, or click the preview stage to add manual focus points. |
 | Studio framing, chapters & captions | Light and dark studio themes, aspect ratios (`16:9`, `16:10`, `4:3`, square `1:1`, and vertical `9:16` for Reels, Shorts and TikTok), 18 gradient and solid backdrops plus custom colors, two-color blends and uploaded images with blur, padding, corner radius, drop shadow, caption position, size (S/M/L) and spoken-word highlight, lower-third chapter cards (`C`), and 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`). |
 | Themes and look | Pick one of ten themes (Midnight, Clean Light, Paper, Graphite, Aurora, Sunset, Ocean, Terminal, Blueprint, Mono), then change any value by hand or by text. Look adjusts brightness, contrast, saturation, warmth and vignette on the recording; preview and export match. The inspector is tabbed (Theme, Look, Frame, Captions, Cursor, Sound, Pacing, Camera, Cards, Chapters) and becomes a bottom sheet on phones. |
+| Designed walkthroughs | A generated walkthrough comes out finished: a theme and accent color taken from the product's own colors, an intro card, section cards and an end card with the product name, a larger pointer with a ripple in the accent, music and sound effects. Choose Film (cards carry the story, no narrator) or Tour (narrated, captions on), and switch the voice-over on or off. Everything it sets is ordinary Studio state you can change by hand or by text. |
 | Title cards | Title cards fill the frame with a few words while the recording plays underneath: an intro, section titles and an end card with your product name. Pick an animation (words, rise, fade, typed) and a ground (auto, light, dark, blur), then edit them in the Cards tab, on the timeline, or by typing `add an intro card that says ...`. They use the theme's accent color and heading font. |
 | Command palette, motion and phone layout | Press `Ctrl` or `Cmd+K` for the command palette; its first entry sends free text to Edit with Text. Hold a delete or reset button to confirm it. After a text edit, the controls, timeline regions and transcript words that changed are highlighted. On a phone the Studio keeps the preview on top, with the timeline, transcript, inspector and Edit with Text one tap away, and dialogs open as bottom sheets. |
 | Sound | Add a music bed (four built in, or upload your own), click and typing sounds, and whooshes on zooms and title cards from the Sound tab or by text. The mixer sets voice, music and effects levels, how far the music drops under speech, and fades. Mute the voice for a film with music only. The preview plays the same files the export mixes. |
@@ -224,11 +225,11 @@ Run the verification script to execute backend `pytest`, frontend `Vitest`, cros
 Or run each stage on its own:
 
 ```powershell
-# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (1552 tests)
+# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (1556 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend engine & parity tests (380 tests) + TypeScript/Vite build
+# Frontend engine & parity tests (385 tests) + TypeScript/Vite build
 cd frontend
 npm test
 npm run build
@@ -245,8 +246,8 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 1552 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 380 `Vitest` tests |
+| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 1556 `pytest` tests |
+| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 385 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |

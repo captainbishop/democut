@@ -9,6 +9,7 @@ import type {
   ProjectEDL,
   RepoDemoJob,
   RepoDemoMode,
+  WalkthroughFormat,
   ZoomKeyframe,
 } from "./types/edl";
 import {
@@ -861,9 +862,11 @@ export default function App() {
       mode: RepoDemoMode = "walkthrough",
       liveUrl?: string,
       targetDurationSec?: number,
+      walkthrough?: { format: WalkthroughFormat; narration: boolean },
     ) => {
       const walkthroughLength =
         mode === "walkthrough" ? targetDurationSec : undefined;
+      const look = mode === "walkthrough" ? walkthrough : undefined;
       setError(null);
       dirtyRef.current = false;
       setSaveState("saved");
@@ -883,6 +886,8 @@ export default function App() {
           useElevenLabs,
           elevenlabsVoiceId: elevenlabsVoiceId || undefined,
           targetDurationSec: walkthroughLength,
+          format: look?.format,
+          narration: look?.narration,
         });
         if (job.status === "completed" || job.status === "failed") {
           await settleRepoJob(job);
@@ -1205,8 +1210,14 @@ export default function App() {
           onFileSelect={(file) => void handleFileSelect(file)}
           onOpenRecorder={() => setRecordOpen(true)}
           onLoadSample={() => void handleLoadSample()}
-          onGenerateRepo={(repoUrl, mode, liveUrl, targetDurationSec) =>
-            void handleGenerateRepo(repoUrl, mode, liveUrl, targetDurationSec)
+          onGenerateRepo={(repoUrl, mode, liveUrl, targetDurationSec, walkthrough) =>
+            void handleGenerateRepo(
+              repoUrl,
+              mode,
+              liveUrl,
+              targetDurationSec,
+              walkthrough,
+            )
           }
           onOpenProject={(projectId) => void handleOpenProject(projectId)}
           onError={setError}

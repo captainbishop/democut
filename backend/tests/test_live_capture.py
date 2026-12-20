@@ -774,6 +774,8 @@ def test_from_repo_job_reports_progress_and_finishes(tmp_path: Path) -> None:
         assert any(message.startswith("Recording the take") for message in seen_messages)
         edl = client.get(f"/api/projects/{pid}/edl").json()
         assert edl["generation"]["targetDurationSec"] == 20
+        # A request without a style or voice-over choice gets a film with the voice muted.
+        assert (edl["generation"]["format"], edl["generation"]["narration"]) == ("film", False)
     finally:
         if pid:
             shutil.rmtree(DATA_DIR / pid, ignore_errors=True)
@@ -1050,3 +1052,174 @@ def test_a_site_behind_sign_in_gets_a_full_tour_of_its_public_pages(tmp_path: Pa
     # The sign-in button is never clicked: every click lands on the pricing link.
     clicks = [event for event in edl.pointer.events if event.kind == "click"]
     assert clicks and all(event.x < 0.2 and event.y < 0.12 for event in clicks), clicks
+
+
+# ---------------------------------------------------------------------------
+# The designed finish: look, title cards and the holds under them
+# ---------------------------------------------------------------------------
+
+_BRAND_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Brightdesk | Support inbox for small teams</title>
+<meta name="description" content="Brightdesk turns customer email into one shared inbox your whole team can answer from.">
+<style>
+  body { margin: 0; font-family: sans-serif; background: #ffffff; color: #111827; }
+  section { min-height: 720px; padding: 64px 48px; box-sizing: border-box; }
+  .btn { padding: 12px 20px; border-radius: 8px; background: #2563eb; color: #fff; border: 0; font-weight: 600; }
+  .card { padding: 16px; border: 1px solid #e5e7eb; border-radius: 8px; margin-top: 12px; max-width: 520px; }
+</style></head><body>
+<section>
+  <h1>One inbox for every customer</h1>
+  <p>Brightdesk turns customer email into one shared inbox your whole team can answer from.</p>
+  <button class="btn" onclick="document.getElementById('inbox').textContent='3 open conversations'">Open inbox</button>
+  <button class="btn" onclick="document.getElementById('inbox').textContent='Reply drafted'">Draft a reply</button>
+  <div class="card" id="inbox">No conversation selected</div>
+</section>
+<section><h2>Shared replies</h2><p>Save the answers your team gives most often. Anyone can send them in two clicks.</p></section>
+<section><h2>Assignment rules</h2><p>New messages go to the right person by topic. Nobody answers the same customer twice.</p></section>
+</body></html>
+"""
+
+
+def _assert_card_limits(edl: ProjectEDL) -> None:
+    from app.services.walkthrough_look import INTRO_MAX_WORDS, SECTION_MAX_WORDS, SECTION_MIN_WORDS
+
+    kinds = [card.kind for card in edl.cards]
+    assert kinds[0] == "title" and kinds[-1] == "end" and "section" in kinds, kinds
+    assert kinds.count("section") <= 4
+    for card in edl.cards:
+        assert card.start + card.duration <= edl.source.duration + 1e-3
+        words = " ".join(card.lines).split()
+        if card.kind == "title":
+            assert 1 <= len(words) <= INTRO_MAX_WORDS and card.animation == "words"
+        elif card.kind == "section":
+            assert SECTION_MIN_WORDS <= len(words) <= SECTION_MAX_WORDS, card.lines
+        else:
+            assert card.wordmark and len(card.lines) == 1
+
+
+def _assert_nothing_under_cards(edl: ProjectEDL) -> None:
+    spans = [(card.start, card.start + card.duration) for card in edl.cards]
+    assert edl.pointer is not None and edl.pointer.events
+    for event in edl.pointer.events:
+        assert not any(start <= event.t <= end for start, end in spans), (event, spans)
+    for word in edl.words:
+        assert not any(start < word.end and word.start < end for start, end in spans), (word, spans)
+
+
+@pytest.mark.skipif(
+    resolve_chromium_executable() is None,
+    reason="No Chromium/Chrome/Edge executable available for live walkthrough test",
+)
+def test_a_film_carries_its_story_on_cards_over_still_footage(tmp_path: Path) -> None:
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    (site_dir / "index.html").write_text(_BRAND_HTML, encoding="utf-8")
+
+    target = 30
+    with _LocalStaticServer(site_dir) as server:
+        edl = build_live_walkthrough_project(
+            tmp_path / "proj", "walk_film", server.url, display_name="Brightdesk",
+            use_fireworks=False, allow_local=True, target_duration_sec=target, format="film",
+        )
+
+    assert abs(edl.source.duration - target) <= target * 0.15, edl.source.duration
+    _assert_card_limits(edl)
+    _assert_nothing_under_cards(edl)
+    assert edl.cards[-1].wordmark == "Brightdesk"
+    assert edl.cards[0].lines == ["One inbox for every customer"]
+
+    assert edl.sound.voice.muted is True
+    assert edl.words, "the narration is kept so unmuting brings it back"
+    assert edl.style.captions.enabled is False
+    assert edl.sound.music.track == "calm" and edl.sound.music.volume >= 0.25
+    assert edl.sound.effects.enabled is True
+    assert not any(chapter.enabled for chapter in edl.chapters)
+
+    assert (edl.style.theme, edl.style.accentColor) == ("clean-light", "#2563eb")
+    assert edl.style.cursor.size > 1.0 and edl.style.cursor.clickEffect == "ripple"
+    assert edl.style.cursor.clickColor == "#2563eb"
+    receipt = edl.generation
+    assert receipt is not None
+    assert (receipt.format, receipt.narration, receipt.theme, receipt.accentColor) == ("film", False, "clean-light", "#2563eb")
+    assert "#2563eb" in receipt.look and "\u2014" not in receipt.look
+
+
+@pytest.mark.skipif(
+    resolve_chromium_executable() is None,
+    reason="No Chromium/Chrome/Edge executable available for live walkthrough test",
+)
+def test_a_tour_is_narrated_on_a_stage_that_matches_a_dark_page(tmp_path: Path) -> None:
+    from app.services.walkthrough_look import is_orange
+
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    (site_dir / "index.html").write_text(_SAMPLE_APP_HTML, encoding="utf-8")
+
+    target = 30
+    with _LocalStaticServer(site_dir) as server:
+        edl = build_live_walkthrough_project(
+            tmp_path / "proj", "walk_tour", server.url, display_name="Acme Studio",
+            use_fireworks=False, allow_local=True, target_duration_sec=target, format="tour",
+        )
+
+    assert abs(edl.source.duration - target) <= target * 0.15, edl.source.duration
+    _assert_card_limits(edl)
+    _assert_nothing_under_cards(edl)
+    assert edl.sound.voice.muted is False
+    assert edl.style.captions.enabled is True
+    # The page is dark and has no brand colour: a dark stage, never orange.
+    assert edl.style.theme == "graphite"
+    assert edl.style.accentColor and not is_orange(edl.style.accentColor)
+    assert edl.generation is not None and edl.generation.format == "tour"
+
+
+def test_the_look_comes_from_the_page_colours() -> None:
+    from app.services.caption_styles import contrast_ratio
+    from app.services.walkthrough_look import (
+        ACCENT_MIN_CONTRAST,
+        fit_accent,
+        is_orange,
+        offered_themes,
+        read_look,
+        stage_ground,
+    )
+
+    light = read_look({"body": "#ffffff", "fills": {"#2563eb": 4, "#ffffff": 9}})
+    assert (light.theme, light.accent, light.brand) == ("clean-light", "#2563eb", "#2563eb")
+    dark = read_look({"body": "#0a0a0a", "main": "#111111", "fills": {"#fafafa": 3}})
+    assert dark.theme != light.theme and dark.brand is None
+    assert not is_orange(dark.accent)
+    assert all(item["id"] != "sunset" for item in offered_themes(dark))
+
+    # A meta theme-color is used when no button carries the brand.
+    assert read_look({"body": "rgb(255, 255, 255)", "themeColor": "#16a34a", "fills": {}}).accent == "#16a34a"
+    # An orange brand stays orange, and only then.
+    orange = read_look({"body": "#ffffff", "fills": {"#f97316": 2}})
+    assert is_orange(orange.brand) and any(item["id"] == "sunset" for item in offered_themes(orange))
+
+    # A pale brand on a light stage is darkened just enough to read.
+    ground = stage_ground("clean-light")
+    fitted, moved = fit_accent("#a5f3fc", ground)
+    assert moved and contrast_ratio(fitted, ground) >= ACCENT_MIN_CONTRAST
+    assert contrast_ratio(fitted, ground) < ACCENT_MIN_CONTRAST + 0.6
+
+
+def test_card_text_respects_the_card_limits() -> None:
+    from app.services.walkthrough_director import Action, ScriptLine, fit_cards
+
+    actions = [Action("click", "Open inbox", "control"), Action("scroll", "Assignment", "heading"),
+               Action("hover", "A very long label that keeps on going past five words", "control")]
+    lines = [ScriptLine("Inbox", "a"), ScriptLine("Rules", "b"), ScriptLine("Rules", "c")]
+    brief = {"display_name": "Brightdesk", "headline": "The support inbox your whole team will actually enjoy using"}
+
+    intro, sections = fit_cards({"intro_card": "Shared support inbox for small teams, made simple"}, {}, actions, lines, brief, 4)
+    assert intro == "Shared support inbox for small teams"
+    assert sections == {0: "Open inbox", 1: "Inside Assignment"}
+
+    raw = {"section_cards": [{"step": 3, "text": "Hover over every single control today"}, {"step": 9, "text": "Out of range"},
+                             {"step": 1, "text": "One"}]}
+    _, chosen = fit_cards(raw, {}, actions, lines, {"headline": "One inbox"}, 4)
+    assert chosen == {2: "Hover over every single control"}
+    _, capped = fit_cards({}, {}, actions, [ScriptLine(str(i), "x") for i in range(3)], brief, 1)
+    assert list(capped) == [0]

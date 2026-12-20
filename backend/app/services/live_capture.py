@@ -24,14 +24,17 @@ import numpy as np
 
 from ..models import (
     CaptionStyle,
+    CursorStyle,
     ChapterMarker,
     ClickMarker,
     GenerationReceipt,
     PointerTrack,
     ProjectEDL,
     SourceMedia,
+    TitleCard,
     TranscriptWord,
     VideoStyle,
+    WalkthroughFormat,
     WaveformData,
 )
 from ..sound_models import EffectsSound, MusicSound, SoundDesign
@@ -59,10 +62,26 @@ from .repo_demo import (
     _word_timings,
 )
 
+from .walkthrough_look import (
+    END_CARD_SEC,
+    INTRO_CARD_SEC,
+    MAX_SECTION_CARDS,
+    PAGE_COLORS_SCRIPT,
+    SECTION_CARD_SEC,
+    LIGHT_STAGE,
+    Look,
+    end_line,
+    finish_look,
+    offered_themes,
+    read_look,
+    wordmark_text,
+)
+from .themes import apply_theme
 from .walkthrough_director import (
     AUTH_ACTION_RE,
     AUTH_PATH_RE,
     DEFAULT_TARGET_SEC,
+    MIN_TARGET_SEC,
     Action,
     DemoPlan,
     DirectorSession,
@@ -89,6 +108,10 @@ VIEWPORT_H = 720
 CAPTURE_TIMEOUT_MS = 22_000
 GITHUB_API_TIMEOUT_SEC = 5.0
 XFADE_SEC = 0.02
+FILM_LENGTH_SHARE = 0.85
+SHORT_TAKE_SEC = 25
+SHORT_INTRO_SEC = 2.0
+SHORT_END_SEC = 2.4
 
 _COOKIE_DISMISS_RE = re.compile(
     r"^(accept(\s+all)?|allow(\s+all)?|got\s*it|i\s+understand|agree|ok|dismiss)$",
@@ -121,6 +144,8 @@ class LiveCaptureResult:
     recorded_steps: int = 0
     pointer: PointerTrack | None = None
     notes: list[str] = field(default_factory=list)
+    cards: list[TitleCard] = field(default_factory=list)
+    look: Look | None = None
 
 
 SIGN_IN_NOTE = "The app asks for sign-in, so this walkthrough covers the public pages."
@@ -1072,6 +1097,9 @@ def record_live_walkthrough(
     recorded_steps = 0
     pointer: PointerRecorder | None = None
     notes: list[str] = []
+    cards: list[TitleCard] = []
+    look: Look | None = None
+    intro_sec, end_sec = INTRO_CARD_SEC, END_CARD_SEC
 
     def _route_guard(route: Any) -> None:
         req_url = route.request.url
@@ -1122,7 +1150,13 @@ def record_live_walkthrough(
                 heading_texts = [
                     str(h.get("text") or "") for h in first["dom"].get("headings") or [] if h.get("text")
                 ]
+                try:
+                    look = read_look(page.evaluate(PAGE_COLORS_SCRIPT) or {})
+                except Exception:
+                    look = read_look({})
+                first["look"] = {**look.for_director(), "themes": offered_themes(look)}
                 brief_data = dict(brief or {})
+                brief_data.setdefault("headline", str(first["dom"].get("h1") or ""))
                 brief_data.setdefault("display_name", page_title or validated_url)
                 brief_data.setdefault("page_description", page_desc)
                 brief_data.setdefault("url", validated_url)
@@ -1132,7 +1166,17 @@ def record_live_walkthrough(
                     notes.append(SIGN_IN_NOTE)
                     brief_data.setdefault("note", SIGN_IN_NOTE)
                 treatment = session.choose_treatment(brief_data, first, target_sec)
-                steps_wanted = steps_for_target(target_sec, getattr(session.active, "seconds_per_step", 9.5))
+                if treatment.theme and treatment.theme != look.theme:
+                    look = finish_look(treatment.theme, look.page_dark, look.brand)
+                # The intro and end cards hold the take still, so the steps get what is left.
+                steps_wanted = steps_for_target(
+                    round(target_sec - INTRO_CARD_SEC - END_CARD_SEC),
+                    getattr(session.active, "seconds_per_step", 9.5),
+                )
+                max_sections = min(MAX_SECTION_CARDS, max(1, round(steps_wanted / 3)))
+                if target_sec < SHORT_TAKE_SEC:
+                    # A short take has no room for section cards, and its other cards are briefer.
+                    intro_sec, end_sec, max_sections = SHORT_INTRO_SEC, SHORT_END_SEC, 0
                 source_parts = [json.dumps(brief_data, ensure_ascii=False), page_title, page_desc]
                 actions = _scout(page, session, treatment, brief_data, source_parts, steps_wanted, progress)
                 # Whatever the director found, the take gets enough steps to fill its length.
@@ -1163,7 +1207,12 @@ def record_live_walkthrough(
                 scout_context.close()
 
             _report(progress, "scripting", 0.34, "Writing the script")
-            plan = session.write_plan(treatment, brief_data, actions, target_sec)
+            # Section cards take their time out of the narration.
+            speech_target = max(
+                8, round(target_sec - INTRO_CARD_SEC - END_CARD_SEC - max(1, max_sections) * SECTION_CARD_SEC)
+            )
+            plan = session.write_plan(treatment, brief_data, actions, speech_target, max_sections)
+            plan.target_sec = target_sec
 
             # Pass 2, on camera: replay the scouted actions to the script.
             _report(progress, "recording", 0.4, "Recording the take")
@@ -1194,6 +1243,28 @@ def record_live_walkthrough(
 
             cursor = [VIEWPORT_W * 0.5, VIEWPORT_H * 0.48]
             pointer.move(cursor[0], cursor[1])
+
+            def hold_for_card(kind: str, seconds: float, lines: list[str], **extra: Any) -> None:
+                """Hold the take still for as long as the card covers it."""
+                start = elapsed()
+                page.wait_for_timeout(int(seconds * 1000))
+                if kind == "title":
+                    # The intro also covers the page loading under it.
+                    start = max(0.0, elapsed() - 10.0)
+                cards.append(
+                    TitleCard(
+                        id=f"card_{len(cards)}",
+                        start=round(start, 3),
+                        duration=round(min(10.0, elapsed() - start), 3),
+                        lines=lines,
+                        kind=kind,
+                        animation="words",
+                        **extra,
+                    )
+                )
+                pointer.hold()
+
+            hold_for_card("title", intro_sec, [plan.intro_card] if plan.intro_card else [])
             first_chapter = plan.lines[0].chapter if plan.lines else (page_title or "Walkthrough")[:36]
 
             # The opening line plays over the first screen, before anything is touched.
@@ -1226,6 +1297,9 @@ def record_live_walkthrough(
                     # The page did not come back to the state the scout saw. Leave the step out.
                     logger.info("Walkthrough step %s '%s' was not on screen and was left out", action.kind, action.label)
                     continue
+                section = plan.section_cards.get(index)
+                if section:
+                    hold_for_card("section", SECTION_CARD_SEC, [section])
                 started = elapsed()
                 tx, ty, fx, fy = _approach(page, action, item, cursor, pointer)
                 speak_sec = speech_seconds(line.narration, plan.treatment)
@@ -1284,7 +1358,7 @@ def record_live_walkthrough(
                 )
 
             # Last resort when the steps ran short: a slow return to the top of the page.
-            closing_sec = speech_seconds(plan.closing, plan.treatment) + 0.9
+            closing_sec = speech_seconds(plan.closing, plan.treatment) + 0.9 + end_sec
             short_by = target_sec - (elapsed() + closing_sec + 0.5)
             if short_by > 1.0:
                 logger.info("Walkthrough ran %.1fs short of its length, holding before the closing", short_by)
@@ -1310,6 +1384,13 @@ def record_live_walkthrough(
                     context="closing",
                     narration=plan.closing,
                 )
+            )
+            host = urllib.parse.urlparse(validated_url).hostname or ""
+            hold_for_card(
+                "end",
+                end_sec,
+                [end_line(host)],
+                wordmark=wordmark_text(str(brief_data.get("display_name") or page_title or host)),
             )
 
             pointer.hold()
@@ -1344,6 +1425,8 @@ def record_live_walkthrough(
         recorded_steps=recorded_steps,
         pointer=pointer.track(duration=probe.duration) if pointer is not None else None,
         notes=notes,
+        cards=cards,
+        look=look,
     )
 
 
@@ -1442,12 +1525,35 @@ def _mux_walkthrough_audio(video_path: Path, audio_wav: Path) -> float:
     return probe_video(video_path).duration
 
 
-def generated_sound() -> SoundDesign:
-    """Sound for a generated walkthrough: effects on, a quiet calm bed that ducks under the voice."""
-    return SoundDesign(
-        music=MusicSound(track="calm", volume=0.14, duck=0.7),
+def generated_sound(format: str = "tour", narration: bool = True) -> SoundDesign:
+    """Sound for a generated walkthrough: effects on and the calm bed.
+
+    A tour keeps the bed quiet under the voice. A film puts the music up front.
+    Narration off mutes the voice but keeps it, so unmuting brings it back.
+    """
+    sound = SoundDesign(
+        music=MusicSound(track="calm", volume=0.3 if format == "film" else 0.14, duck=0.7),
         effects=EffectsSound(enabled=True, clicks=True, typing=True, whoosh=True),
     )
+    sound.voice.muted = not narration
+    return sound
+
+
+def film_target(target_sec: int) -> int:
+    """A film aims near the low end of the length asked for."""
+    return max(MIN_TARGET_SEC, round(target_sec * FILM_LENGTH_SHARE))
+
+
+def _clear_of_cards(start: float, length: float, spans: list[tuple[float, float]]) -> float:
+    """The first start at or after ``start`` where a line of ``length`` seconds overlaps no card."""
+    moved = True
+    while moved:
+        moved = False
+        for card_start, card_end in spans:
+            if start < card_end and start + length > card_start:
+                start = card_end + 0.15
+                moved = True
+    return start
 
 
 def build_live_walkthrough_project(
@@ -1464,8 +1570,18 @@ def build_live_walkthrough_project(
     allow_local: bool = False,
     target_duration_sec: int = DEFAULT_TARGET_SEC,
     progress: ProgressFn | None = None,
+    format: WalkthroughFormat = "tour",
+    narration: bool | None = None,
 ) -> ProjectEDL:
-    """Scout, script and record a live walkthrough, then assemble a complete Studio ProjectEDL."""
+    """Scout, script and record a live walkthrough, then assemble a complete Studio ProjectEDL.
+
+    ``format`` is ``film`` (title cards carry the story over music) or
+    ``tour`` (narrated, with captions). ``narration`` defaults to off for a
+    film and on for a tour.
+    """
+    format = "film" if format == "film" else "tour"
+    voice_on = (format == "tour") if narration is None else bool(narration)
+    requested_sec = clamp_target(target_duration_sec)
     proj_dir = Path(proj_dir)
     proj_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1489,7 +1605,7 @@ def build_live_walkthrough_project(
         allow_local=allow_local,
         session=session,
         brief=brief_data,
-        target_duration_sec=target_duration_sec,
+        target_duration_sec=film_target(requested_sec) if format == "film" else requested_sec,
         progress=progress,
     )
 
@@ -1514,6 +1630,7 @@ def build_live_walkthrough_project(
     beat_starts: list[float] = []
     beat_ends: list[float] = []
 
+    card_spans = [(card.start, card.start + card.duration) for card in capture.cards]
     try:
         next_free_sec = 0.25
         for idx, (beat, line) in enumerate(zip(capture.beats, narrations)):
@@ -1531,8 +1648,8 @@ def build_live_walkthrough_project(
             beat_samples.append(samples)
 
             desired_start = max(0.2, min(beat.start_sec, max(0.2, video_duration - 1.0)))
-            actual_start = max(desired_start, next_free_sec)
             dur_sec = samples.size / float(AUDIO_SAMPLE_RATE)
+            actual_start = _clear_of_cards(max(desired_start, next_free_sec), dur_sec, card_spans)
             beat_starts.append(round(actual_start, 3))
             beat_ends.append(round(actual_start + dur_sec, 3))
             next_free_sec = actual_start + dur_sec + 0.35
@@ -1588,7 +1705,8 @@ def build_live_walkthrough_project(
                     time=round(min(beat_starts[idx], max(0.0, final_duration - 0.2)), 3),
                     title=beat.chapter[:60],
                     durationSec=2.4,
-                    enabled=True,
+                    # In a film the section cards name each part instead.
+                    enabled=format != "film",
                 )
             )
 
@@ -1640,7 +1758,13 @@ def build_live_walkthrough_project(
         )
         if capture.pointer is not None:
             edl.pointer = capture.pointer.within(final_duration)
-        edl.sound = generated_sound()
+        edl.sound = generated_sound(format, voice_on)
+        look = capture.look or finish_look(LIGHT_STAGE, False, None)
+        apply_theme(edl.style, look.theme)
+        edl.style.accentColor = look.accent
+        edl.style.captions.enabled = format == "tour"
+        edl.style.cursor = CursorStyle(size=1.35, clickEffect="ripple", clickColor=look.accent)
+        edl.cards = _fit_cards(capture.cards, final_duration, resolved_name)
         plan = capture.plan
         if plan is not None:
             edl.generation = GenerationReceipt(
@@ -1648,18 +1772,36 @@ def build_live_walkthrough_project(
                 model=plan.model,
                 latencyMs=plan.latency_ms,
                 style=plan.treatment.style,
-                targetDurationSec=plan.target_sec,
+                targetDurationSec=requested_sec,
                 plannedSteps=len(plan.actions),
                 recordedSteps=capture.recorded_steps,
                 recordedDurationSec=round(final_duration, 2),
                 fallbacks=plan.fallbacks[:6],
                 notes=list(capture.notes),
+                format=format,
+                narration=voice_on,
+                theme=look.theme,
+                accentColor=look.accent,
+                look=look.reason,
             )
         (proj_dir / "edl.json").write_text(edl.model_dump_json(indent=2), encoding="utf-8")
         return edl
     finally:
         for wav_p in beat_wavs:
             wav_p.unlink(missing_ok=True)
+
+
+def _fit_cards(cards: list[TitleCard], duration: float, name: str) -> list[TitleCard]:
+    """Keep each card inside the finished video and put the product name on the end card."""
+    kept = []
+    for card in cards:
+        start = min(card.start, max(0.0, duration - 1.0))
+        length = max(1.0, min(card.duration, duration - start))
+        update: dict[str, Any] = {"start": round(start, 3), "duration": round(length, 3)}
+        if card.kind == "end" and name:
+            update["wordmark"] = wordmark_text(name)
+        kept.append(card.model_copy(update=update))
+    return kept
 
 
 def try_build_repo_walkthrough(
@@ -1677,6 +1819,8 @@ def try_build_repo_walkthrough(
     elevenlabs_voice_id: str | None = None,
     target_duration_sec: int = DEFAULT_TARGET_SEC,
     progress: ProgressFn | None = None,
+    format: WalkthroughFormat = "tour",
+    narration: bool | None = None,
 ) -> ProjectEDL | None:
     """Attempt a real browser walkthrough for a repository; return None to fall back cleanly."""
     brief = extract_product_brief(repo_root, snapshot, source_input)
@@ -1705,6 +1849,8 @@ def try_build_repo_walkthrough(
                 allow_local=False,
                 target_duration_sec=target_duration_sec,
                 progress=progress,
+                format=format,
+                narration=narration,
             )
         except Exception as exc:
             logger.warning("Live URL walkthrough failed for '%s' (%s); trying fallback", live_url, exc)
@@ -1727,6 +1873,8 @@ def try_build_repo_walkthrough(
                     allow_local=True,
                     target_duration_sec=target_duration_sec,
                     progress=progress,
+                    format=format,
+                    narration=narration,
                 )
         except Exception as exc:
             logger.warning("Static HTML walkthrough failed for '%s': %s", static_dir, exc)

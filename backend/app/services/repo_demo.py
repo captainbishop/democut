@@ -1603,6 +1603,8 @@ def create_repo_demo_project(
     live_url: str | None = None,
     target_duration_sec: int = 60,
     progress: Callable[[str, float, str], None] | None = None,
+    format: Literal["film", "tour"] = "film",
+    narration: bool | None = None,
 ) -> ProjectEDL:
     """Inspect a repository (or live app URL) and generate a ready-to-edit demo project.
 
@@ -1643,6 +1645,8 @@ def create_repo_demo_project(
                 allow_local=False,
                 target_duration_sec=target_duration_sec,
                 progress=progress,
+                format=format,
+                narration=narration,
             )
 
         report("inspecting", 0.03, "Reading the repository")
@@ -1669,6 +1673,8 @@ def create_repo_demo_project(
                 elevenlabs_voice_id=elevenlabs_voice_id,
                 target_duration_sec=target_duration_sec,
                 progress=progress,
+                format=format,
+                narration=narration,
             )
             if walkthrough is not None:
                 return walkthrough
