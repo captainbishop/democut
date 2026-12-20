@@ -9,7 +9,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-634%20passing-246047?style=flat-square" alt="634 passing tests (542 pytest + 92 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-651%20passing-246047?style=flat-square" alt="651 passing tests (542 pytest + 109 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -48,7 +48,7 @@ Open the live deployment at **[https://democut.up.railway.app](https://democut.u
 
 ## Workspaces
 
-The Landing screen brings together private account sign-in, file upload, browser screen recording, the 1-click sample demo, live URL / GitHub repo generation (`Walkthrough` / `Slides` / `Code Tour`), and the Settings popover (Fireworks Nexus Auto toggle + ElevenLabs narration voice selector), alongside live backend status, `Nexus Auto` / `ElevenLabs` pills, and your private Recent Projects shelf.
+The Landing screen brings together private account sign-in, file upload, browser screen recording, the 1-click sample demo, live URL / GitHub repo generation (`Walkthrough` / `Slides` / `Code Tour`), and the Settings popover (Fireworks Nexus Auto toggle + ElevenLabs narration voice selector), alongside live backend status, `Nexus Auto` / `ElevenLabs` pills, and a Projects button in the header that opens your saved projects in a side panel.
 
 ![DemoCut landing screen with file dropzone, Record Screen, Load Sample Demo, live URL and GitHub walkthrough generator, and Recent Projects](docs/landing.png)
 
@@ -223,7 +223,7 @@ Or run each stage on its own:
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend engine & parity tests (92 tests) + TypeScript/Vite build
+# Frontend engine & parity tests (109 tests) + TypeScript/Vite build
 cd frontend
 npm test
 npm run build
@@ -241,7 +241,7 @@ npm run build
 | Path | Contents |
 | --- | --- |
 | [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 542 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 92 `Vitest` tests |
+| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 109 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |

@@ -4,17 +4,16 @@ import {
   useRef,
   useState,
   type DragEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
   AlertCircle,
+  Folder,
   GitBranch,
   Globe,
   Loader2,
   LogOut,
   Settings,
   Sparkles,
-  Trash2,
   Upload,
   User as UserIcon,
 } from "lucide-react";
@@ -28,7 +27,7 @@ import {
   type ProjectSummary,
 } from "../api/client";
 import type { RepoDemoMode } from "../types/edl";
-import { clamp, formatClock, type WalkthroughLength } from "../lib/format";
+import { clamp, type WalkthroughLength } from "../lib/format";
 import {
   readStoredWalkthroughLength,
   storeWalkthroughLength,
@@ -40,6 +39,7 @@ import VoiceSelect from "./VoiceSelect";
 import WalkthroughLengthPicker from "./WalkthroughLengthPicker";
 import { errorText } from "../lib/errors";
 import ErrorText from "./ErrorText";
+import ProjectsPanel from "./ProjectsPanel";
 
 interface HomeViewProps {
   health: HealthStatus | null;
@@ -144,8 +144,11 @@ export default function HomeView({
   const [dragActive, setDragActive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const [voices, setVoices] = useState<ElevenLabsVoice[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const projectsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const browseButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!health?.elevenlabsConfigured || guest) return;
@@ -182,7 +185,7 @@ export default function HomeView({
     }
   }, [guest]);
 
-  // Refresh the shelf whenever the app returns to idle or the signed-in user changes.
+  // Refresh the list whenever the app returns to idle or the signed-in user changes.
   useEffect(() => {
     if (pipeline === null) void refreshProjects();
   }, [pipeline, user?.id, refreshProjects]);
@@ -197,22 +200,27 @@ export default function HomeView({
   }, [settingsOpen]);
 
   const handleDelete = useCallback(
-    async (event: ReactMouseEvent, projectId: string) => {
-      event.stopPropagation();
+    async (projectId: string): Promise<string | null> => {
       try {
         await deleteProject(projectId);
         setProjects(
           (prev) =>
             prev?.filter((item) => item.projectId !== projectId) ?? prev,
         );
+        return null;
       } catch (err) {
-        onError(
-          errorText(err, "That project couldn't be deleted.\nRefresh the page and try again."),
+        const message = errorText(
+          err,
+          "That project couldn't be deleted.\nRefresh the page and try again.",
         );
+        onError(message);
+        return message;
       }
     },
     [onError],
   );
+
+  const closeProjects = useCallback(() => setProjectsOpen(false), []);
 
   const handleLengthChange = useCallback((length: WalkthroughLength) => {
     setWalkthroughLength(length);
@@ -229,6 +237,7 @@ export default function HomeView({
       ? null
       : Math.round(clamp(pipelineProgress, 0, 1) * 100);
 
+  const projectCount = projects?.length ?? 0;
   const healthy = health?.status === "ok";
   const statusText = healthy
     ? "Engine ready"
@@ -238,16 +247,16 @@ export default function HomeView({
 
   return (
     <div className="studio-canvas flex h-full flex-col overflow-hidden text-foreground">
-      <header className="flex h-13 shrink-0 items-center justify-between border-b border-border/70 bg-background/60 px-6 backdrop-blur-md">
-        <div className="flex items-center gap-2.5">
+      <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/60 px-4 backdrop-blur-md sm:px-6">
+        <div className="flex shrink-0 items-center gap-2.5">
           <DemoMark />
           <span className="text-sm font-semibold tracking-tight text-foreground">
             DemoCut
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
             <span
               className={`h-[7px] w-[7px] rounded-full ${
                 healthy ? "bg-emerald-400" : "bg-amber-400"
@@ -270,10 +279,26 @@ export default function HomeView({
             </span>
           )}
 
+          {(projectCount > 0 || projectsOpen) && (
+            <button
+              ref={projectsTriggerRef}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={projectsOpen}
+              aria-label={`Projects (${projectCount})`}
+              onClick={() => setProjectsOpen(true)}
+              className="studio-btn flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[11.5px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center"
+            >
+              <Folder className="h-4 w-4" />
+              <span className="hidden sm:inline">Projects</span>
+              <span className="tabular-nums text-foreground/85">{projectCount}</span>
+            </button>
+          )}
+
           {user ? (
-            <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 py-0.5 pl-2.5 pr-1 text-[11px]">
-              <UserIcon className="h-3 w-3 text-primary" />
-              <span className="max-w-[120px] truncate font-medium text-foreground">
+            <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 py-0.5 pl-2.5 pr-1 text-[11px]">
+              <UserIcon className="h-3 w-3 shrink-0 text-primary" />
+              <span className="min-w-0 max-w-[120px] truncate font-medium text-foreground">
                 {user.name}
               </span>
               <button
@@ -281,13 +306,13 @@ export default function HomeView({
                 onClick={onLogout}
                 title={`Sign out (${user.email})`}
                 aria-label="Sign out"
-                className="studio-btn flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+                className="studio-btn flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
                 <LogOut className="h-3 w-3" />
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 disabled={busy}
@@ -309,13 +334,13 @@ export default function HomeView({
 
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
 
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               aria-label="Settings"
               aria-expanded={settingsOpen}
               onClick={() => setSettingsOpen((open) => !open)}
-              className="studio-btn flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+              className="studio-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -464,6 +489,7 @@ export default function HomeView({
                 }}
               />
               <button
+                ref={browseButtonRef}
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -674,62 +700,24 @@ export default function HomeView({
             )}
           </div>
 
-          {projects !== null && projects.length > 0 && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                  {user ? `${user.name}'s Projects` : "Recent Projects"}
-                </div>
-                <span className="text-[10.5px] text-muted-foreground/70">
-                  {projects.length} {projects.length === 1 ? "project" : "projects"}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {projects.slice(0, 6).map((project) => (
-                  <div key={project.projectId} className="group relative">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onOpenProject(project.projectId)}
-                      className="studio-btn w-full rounded-xl border border-border/80 bg-card/70 px-3.5 py-3 text-left shadow-sm hover:border-primary/45 hover:bg-card disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <div className="truncate pr-6 text-[13px] font-medium text-foreground">
-                        {project.filename}
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
-                        <span className="text-foreground/85">
-                          {formatClock(project.duration)} →{" "}
-                          {formatClock(project.editedDuration)}
-                        </span>
-                        <span>
-                          {project.cutCount}{" "}
-                          {project.cutCount === 1 ? "cut" : "cuts"} ·{" "}
-                          {project.zoomCount}{" "}
-                          {project.zoomCount === 1 ? "zoom" : "zooms"}
-                        </span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${project.filename}`}
-                      onClick={(event) =>
-                        void handleDelete(event, project.projectId)
-                      }
-                      className="studio-btn absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-secondary hover:text-rose-300 focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
         </div>
       </main>
 
       <footer className="flex h-10 shrink-0 items-center justify-center border-t border-border/60 bg-background/40 text-[11px] text-muted-foreground/75">
         Fireworks Nexus Auto · ElevenLabs Voice Cloning · OpenCV Smoothstep Zoom · 1080p MP4 / GIF
       </footer>
+
+      <ProjectsPanel
+        open={projectsOpen}
+        projects={projects ?? []}
+        ownerName={user?.name ?? null}
+        busy={busy}
+        onClose={closeProjects}
+        onOpenProject={onOpenProject}
+        onDeleteProject={handleDelete}
+        triggerRef={projectsTriggerRef}
+        fallbackFocusRef={browseButtonRef}
+      />
     </div>
   );
 }

@@ -395,6 +395,78 @@ body {
   animation: pop-in 140ms var(--ease-out) both;
 }
 
+/* Projects sheet: rises from the bottom on phones, slides in from the right on wider screens. */
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheet-slide {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.sheet-backdrop {
+  animation: sheet-fade 180ms ease both;
+}
+
+.sheet-panel {
+  animation: sheet-rise 240ms var(--ease-out) both;
+}
+
+@keyframes sheet-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-drop {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-slide-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.sheet-backdrop[data-closing] {
+  animation: sheet-fade-out 160ms ease both;
+}
+
+.sheet-panel[data-closing] {
+  animation: sheet-drop 160ms ease-in both;
+}
+
+@media (min-width: 640px) {
+  .sheet-panel {
+    animation-name: sheet-slide;
+  }
+
+  .sheet-panel[data-closing] {
+    animation-name: sheet-slide-out;
+  }
+}
+
 /*
  * Matte range sliders — strip default browser chrome and redraw as a crisp
  * neutral track with a solid light thumb.
@@ -467,7 +539,11 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   }
 
   .popover-in,
-  .popover-in-up {
+  .popover-in-up,
+  .sheet-backdrop,
+  .sheet-panel,
+  .sheet-backdrop[data-closing],
+  .sheet-panel[data-closing] {
     animation: none;
   }
 
