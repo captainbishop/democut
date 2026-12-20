@@ -76,6 +76,7 @@ from .services.auth import (
     is_multiuser_required,
 )
 from .services.autozoom import detect_auto_zoom, merge_click_markers
+from .services.caption_styles import CAPTION_FONT_FILES, FONT_DIR
 from .services.director_agent import UnappliedPart, command_message, run_director_command
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
@@ -333,6 +334,26 @@ def health() -> dict:
         "nexusModel": os.environ.get("FIREWORKS_DIRECTOR_MODEL", "auto"),
         "authRequired": is_multiuser_required(),
     }
+
+
+# The file names the route may serve, taken from the font table and never
+# from the request, so a crafted path cannot reach another file.
+_FONT_FILES = {name: FONT_DIR / name for name in CAPTION_FONT_FILES}
+_FONT_MEDIA_TYPES = {".otf": "font/otf", ".ttf": "font/ttf"}
+_FONT_CACHE_CONTROL = "public, max-age=2592000"
+
+
+@app.get("/api/fonts/{file}")
+def get_caption_font(file: str) -> FileResponse:
+    """Serve a caption font so the preview draws with the file the export uses."""
+    path = _FONT_FILES.get(file)
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="Font not found")
+    return FileResponse(
+        path,
+        media_type=_FONT_MEDIA_TYPES[path.suffix],
+        headers={"Cache-Control": _FONT_CACHE_CONTROL},
+    )
 
 
 @app.post("/api/auth/register")

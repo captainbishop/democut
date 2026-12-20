@@ -1,0 +1,17 @@
+{
+  "pillAccent": "#4f46e5",
+  "pillAlpha": 0.784,
+  "scaleMin": 0.5,
+  "scaleMax": 2.5,
+  "darkFill": 0.18,
+  "lowContrast": 3,
+  "guardStroke": 0.06,
+  "fonts": [
+    { "id": "inter", "label": "Inter", "file": "Inter-Bold.otf", "hint": "Clean sans serif", "capHeight": 0.728, "descent": 0.216, "lineAscent": 0.969, "lineDescent": 0.241 },
+    { "id": "montserrat", "label": "Montserrat", "file": "Montserrat-Bold.otf", "hint": "Wide geometric sans serif", "capHeight": 0.7, "descent": 0.202, "lineAscent": 0.968, "lineDescent": 0.251 },
+    { "id": "roboto-slab", "label": "Roboto Slab", "file": "RobotoSlab-Bold.otf", "hint": "Slab serif", "capHeight": 0.711, "descent": 0.214, "lineAscent": 1.048, "lineDescent": 0.271 },
+    { "id": "jetbrains-mono", "label": "JetBrains Mono", "file": "JetBrainsMono-Bold.ttf", "hint": "Monospaced code font", "capHeight": 0.73, "descent": 0.18, "lineAscent": 1.02, "lineDescent": 0.3 },
+    { "id": "bebas-neue", "label": "Bebas Neue", "file": "BebasNeue-Bold.otf", "hint": "Tall condensed capitals", "capHeight": 0.708, "descent": 0.008, "lineAscent": 0.75, "lineDescent": 0.25 },
+    { "id": "comfortaa", "label": "Comfortaa", "file": "Comfortaa-Bold.ttf", "hint": "Rounded letters", "capHeight": 0.781, "descent": 0.227, "lineAscent": 0.881, "lineDescent": 0.234 }
+  ]
+}

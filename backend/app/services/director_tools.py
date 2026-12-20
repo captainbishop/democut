@@ -7,7 +7,13 @@ from typing import Any, Callable, Literal
 
 from ..models import ChapterMarker, CutSegment, ProjectEDL, TranscriptWord, ZoomKeyframe
 from .backdrops import PRESET_IDS
-from .caption_styles import CAPTION_PRESET_IDS
+from .caption_styles import (
+    CAPTION_FONTS,
+    CAPTION_PRESET_IDS,
+    CAPTION_SCALE_MAX,
+    CAPTION_SCALE_MIN,
+)
+from .color_names import color_hex, is_color
 from .analyzer import (
     MULTI_WORD_FILLERS,
     SINGLE_WORD_FILLERS,
@@ -21,6 +27,11 @@ ASPECT_RATIOS = ("16:9", "16:10", "4:3", "1:1", "9:16")
 CAPTION_POSITIONS = ("bottom", "top")
 CAPTION_SIZES = ("small", "medium", "large")
 CAPTION_PRESETS = CAPTION_PRESET_IDS
+CAPTION_FONT_LABELS = {
+    "default": "the style's own",
+    **{font["id"]: font["label"] for font in CAPTION_FONTS},
+}
+CAPTION_FONT_CHOICES = tuple(CAPTION_FONT_LABELS)
 PAUSE_MODES = ("cut", "speedup")
 
 _NON_WORD_RE = re.compile(r"[^\w']+")
@@ -524,6 +535,18 @@ def set_framing(
     )
 
 
+def _caption_color(value: str, what: str) -> str | None:
+    """A hex color, or None when the value asks for the preset's own color."""
+    if (value or "").strip().lower() in ("default", "preset", "none", "auto", ""):
+        return None
+    if is_color(value):
+        return color_hex(value)
+    try:
+        return _normalize_hex(value)
+    except ValueError:
+        raise ValueError(f"'{value}' is not a caption {what} like #facc15") from None
+
+
 def set_captions(
     edl: ProjectEDL,
     enabled: bool | None = None,
@@ -531,6 +554,14 @@ def set_captions(
     size: Literal["small", "medium", "large"] | None = None,
     highlight: bool | None = None,
     preset: str | None = None,
+    font: str | None = None,
+    scale: float | None = None,
+    textColor: str | None = None,
+    accentColor: str | None = None,
+    boxColor: str | None = None,
+    boxOpacity: float | None = None,
+    uppercase: bool | None = None,
+    reset: bool | None = None,
 ) -> tuple[ProjectEDL, ToolActionResult]:
     if position is not None and position not in CAPTION_POSITIONS:
         raise ValueError(f"Unsupported caption position '{position}'")
@@ -538,43 +569,98 @@ def set_captions(
         raise ValueError(f"Unsupported caption size '{size}'")
     if preset is not None and preset not in CAPTION_PRESETS:
         raise ValueError(f"Unsupported caption style '{preset}'")
+    if font is not None:
+        # A model may send the font's display name: "Roboto Slab".
+        font = "-".join(str(font).lower().split())
+        if font not in CAPTION_FONT_CHOICES:
+            raise ValueError(f"Unsupported caption font '{font}'")
     new_edl = edl.model_copy(deep=True)
+    captions = new_edl.style.captions
     applied: dict[str, Any] = {}
+    parts: list[str] = []
+    if reset:
+        # Font, size, colors and capitals go back to the preset's own look.
+        # The preset, the position and whether captions show stay as they are.
+        captions.font = "default"
+        captions.size = "medium"
+        captions.scale = 1.0
+        captions.textColor = None
+        captions.accentColor = None
+        captions.boxColor = None
+        captions.boxOpacity = None
+        captions.uppercase = False
+        applied["reset"] = True
+        parts.append("font, size and colors reset")
     if enabled is not None:
-        new_edl.style.captions.enabled = bool(enabled)
+        captions.enabled = bool(enabled)
         applied["enabled"] = bool(enabled)
-    if position is not None:
-        new_edl.style.captions.position = position
-        applied["position"] = position
-    if size is not None:
-        new_edl.style.captions.size = size
-        applied["size"] = size
-    if highlight is not None:
-        new_edl.style.captions.highlightActiveWord = bool(highlight)
-        applied["highlight"] = bool(highlight)
+        parts.append("on" if applied["enabled"] else "off")
     if preset is not None:
-        new_edl.style.captions.preset = preset
+        captions.preset = preset
         applied["preset"] = preset
+        parts.append(f"{preset} style")
+    if position is not None:
+        captions.position = position
+        applied["position"] = position
+        parts.append(f"at the {position}")
+    if size is not None:
+        captions.size = size
+        applied["size"] = size
+        parts.append(f"{size} text")
+    if scale is not None:
+        value = float(scale)
+        if value > 10:
+            # 120 is a percentage, not 120 times the size.
+            value /= 100
+        value = round(_clamp(value, CAPTION_SCALE_MIN, CAPTION_SCALE_MAX), 2)
+        captions.scale = value
+        applied["scale"] = value
+        parts.append(f"size {round(value * 100)}%")
+    if font is not None:
+        captions.font = font
+        applied["font"] = font
+        parts.append(f"{CAPTION_FONT_LABELS[font]} font")
+    for key, raw, label in (
+        ("textColor", textColor, "text"),
+        ("accentColor", accentColor, "spoken word"),
+        ("boxColor", boxColor, "box"),
+    ):
+        if raw is None:
+            continue
+        color = _caption_color(raw, f"{label} color")
+        setattr(captions, key, color)
+        applied[key] = color or "default"
+        parts.append(f"{label} {color}" if color else f"{label} in the style's own color")
+    if boxOpacity is not None:
+        value = round(_clamp(float(boxOpacity), 0.0, 1.0), 2)
+        captions.boxOpacity = value
+        applied["boxOpacity"] = value
+        parts.append(f"box {round(value * 100)}% solid")
+    if uppercase is not None:
+        captions.uppercase = bool(uppercase)
+        applied["uppercase"] = bool(uppercase)
+        parts.append("in capitals" if applied["uppercase"] else "capitals off")
+    if highlight is not None:
+        captions.highlightActiveWord = bool(highlight)
+        applied["highlight"] = bool(highlight)
+        parts.append("word highlight " + ("on" if applied["highlight"] else "off"))
     if not applied:
         return edl, ToolActionResult(
             tool="set_captions",
             summary="No caption changes supplied.",
             args={},
         )
-    parts: list[str] = []
-    if "enabled" in applied:
-        parts.append("on" if applied["enabled"] else "off")
-    if "preset" in applied:
-        parts.append(f"{applied['preset']} style")
-    if "position" in applied:
-        parts.append(f"at the {applied['position']}")
-    if "size" in applied:
-        parts.append(f"{applied['size']} text")
-    if "highlight" in applied:
-        parts.append("word highlight " + ("on" if applied["highlight"] else "off"))
-    summary = "Captions " + ", ".join(parts) + "."
+    if _dump(captions) == _dump(edl.style.captions):
+        return edl, ToolActionResult(
+            tool="set_captions",
+            summary=f"Captions were already set this way ({', '.join(parts)}).",
+            args=applied,
+            changed=False,
+        )
     return new_edl, ToolActionResult(
-        tool="set_captions", summary=summary, args=applied
+        tool="set_captions",
+        summary="Captions " + ", ".join(parts) + ".",
+        args=applied,
     )
 
 
@@ -1810,7 +1896,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     ),
     _schema(
         "set_captions",
-        "Turn captions on/off, move them between bottom and top, resize them, change their style, or toggle the active-word highlight.",
+        "Change the captions: turn them on or off, move them, pick a style, "
+        "or change the font, size, colors and capitals. Pass only the values "
+        "the user asked to change. For 'bigger' or 'smaller' by an amount, "
+        "work from the current scale.",
         {
             "enabled": {"type": "boolean"},
             "position": {"type": "string", "enum": list(CAPTION_POSITIONS)},
@@ -1827,6 +1916,54 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "band: a translucent bar across the full width behind the text. "
                     "karaoke: words fill with the accent color as they are spoken, the rest dimmed. "
                     "pop: large bold text, one or two words at a time, the spoken word emphasized."
+                ),
+            },
+            "font": {
+                "type": "string",
+                "enum": list(CAPTION_FONT_CHOICES),
+                "description": (
+                    "Caption font. default: the font the style comes with. "
+                    + " ".join(
+                        f"{font['id']}: {font['hint'].lower()}." for font in CAPTION_FONTS
+                    )
+                ),
+            },
+            "scale": {
+                "type": "number",
+                "description": (
+                    f"Text size as a multiple of the small, medium or large size "
+                    f"({CAPTION_SCALE_MIN:g}-{CAPTION_SCALE_MAX:g}). 1 is normal, "
+                    "1.2 is 20% bigger, 0.8 is 20% smaller."
+                ),
+            },
+            "textColor": {
+                "type": "string",
+                "description": "Text color as #rrggbb, or 'default' for the style's own color.",
+            },
+            "accentColor": {
+                "type": "string",
+                "description": (
+                    "Color of the word being spoken as #rrggbb, or 'default'. "
+                    "It is the fill in karaoke and the highlight box in pill."
+                ),
+            },
+            "boxColor": {
+                "type": "string",
+                "description": (
+                    "Color of the box behind the text as #rrggbb, or 'default'. "
+                    "Only pill and band have a box."
+                ),
+            },
+            "boxOpacity": {
+                "type": "number",
+                "description": "How solid the box is, from 0 (clear) to 1 (solid).",
+            },
+            "uppercase": {"type": "boolean", "description": "Show the text in capital letters."},
+            "reset": {
+                "type": "boolean",
+                "description": (
+                    "True puts font, size, colors and capitals back to the "
+                    "style's own look. The style, position and on/off stay."
                 ),
             },
         },

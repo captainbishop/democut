@@ -11,7 +11,10 @@ import httpx
 
 from ..models import ProjectEDL
 from .analyzer import SINGLE_WORD_FILLERS
+from .caption_styles import CAPTION_FONTS, CAPTION_SCALE_MAX, CAPTION_SCALE_MIN
+from .color_names import COLOR_MENTION, COLOR_WORD, color_hex
 from .director_phrases import (
+    CAPTION_BACKGROUND,
     KEEP_TOGETHER,
     QUOTED_SPANS as _QUOTED_SPANS,
     as_removal,
@@ -292,6 +295,131 @@ _CAPTION_MODIFIER_ARGS: dict[str, tuple[str, str]] = {
     "bottom": ("position", "bottom"),
 }
 
+# What a caption clause can name besides the word "captions" itself.
+_COLOR = rf"(?:\b(?:{COLOR_WORD})\b|#(?:[0-9a-f]{{6}}|[0-9a-f]{{3}})\b)"
+_CAPTION_CAPS = (
+    r"(?:all[\s-]caps|caps|upper[\s-]?case|capitals?|capital\s+letters|capitali[sz]ed?"
+    r"|block\s+letters|shout(?:ing|y|s)?)"
+)
+_ABOUT_CAPTIONS = re.compile(
+    r"\bcaptions?\b|\b(?:font|typeface)s?\b"
+    r"|\b(?:spoken|active|current|highlighted)\s+words?\b"
+    rf"|{_COLOR}\s+(?:text|lettering|letters|writing)\b"
+    rf"|\b{_CAPTION_CAPS}\s+(?:text|words|letters|lettering)\b",
+    re.I,
+)
+_CAPTION_ON = re.compile(
+    r"\b(?:enable|turn\s+on|show|add)\s+(?:the\s+)?captions?\b|\bcaptions?\s+(?:on|enabled?)\b",
+    re.I,
+)
+_CAPTION_OFF = re.compile(
+    r"\b(?:disable|turn\s+off|hide|remove|delete|kill|no|without)\s+(?:the\s+)?captions?\b"
+    r"|\bcaptions?\s+(?:off|disabled?|hidden)\b",
+    re.I,
+)
+
+# The noun a color sits next to says what it colors. The spoken word is tried
+# first because "spoken word" also ends in a text noun.
+_COLOR_TARGETS: tuple[tuple[str, str], ...] = (
+    (
+        "accentColor",
+        r"(?:(?:spoken|active|current|highlighted|highlight)\s+words?"
+        r"|highlight(?:ed|ing|s)?|accent|fill)",
+    ),
+    ("boxColor", r"(?:box|pill|band|bar|strip|backing)"),
+    ("textColor", r"(?:text|words|letters|lettering|writing|fonts?|captions?)"),
+)
+_COLOR_JOIN = r"(?:(?:colou?r|to|in|into|is|as|be|of)\s+)*(?:an?\s+)?$"
+_BACKDROP_NOUN = r"(?:background|backdrop|bg)\b"
+
+_PERCENT = r"(\d+(?:\.\d+)?)\s*(?:%|percent)"
+_BOX_OPACITY = re.compile(
+    rf"{_PERCENT}\s+(?P<word>opaque|opacity|solid|transparent|see[\s-]through|clear)\b"
+    rf"|\b(?P<noun>opacity|transparency)\s*(?:to|of|at|=)?\s*{_PERCENT}",
+    re.I,
+)
+_GROW = r"(?:bigger|larger|enlarge[sd]?|grow|increase[sd]?|bump(?:ed)?\s+up)"
+_SHRINK = r"(?:smaller|shrink|shrunk|reduce[sd]?|decrease[sd]?)"
+_SCALE_UP_BY = re.compile(
+    rf"{_PERCENT}\s+(?:bigger|larger)\b|\b{_GROW}\b.*?\bby\s+{_PERCENT}", re.I
+)
+_SCALE_DOWN_BY = re.compile(
+    rf"{_PERCENT}\s+smaller\b|\b{_SHRINK}\b.*?\bby\s+{_PERCENT}", re.I
+)
+_SCALE_TO = re.compile(
+    rf"\b(?:size|scale|sized)\s*(?:to|at|of|=|:)?\s*{_PERCENT}"
+    rf"|{_PERCENT}\s+(?:size|scale|of\s+(?:the\s+)?(?:normal|default|usual))\b"
+    rf"|\b(?:at|to)\s+{_PERCENT}",
+    re.I,
+)
+_SCALE_TIMES = re.compile(
+    r"(\d+(?:\.\d+)?)\s*x\b(?=.*\b(?:size|big|bigger|large|larger)\b)"
+    r"|\b(?:size|big|bigger|large|larger)\b.*?(\d+(?:\.\d+)?)\s*x\b",
+    re.I,
+)
+_SCALE_WORDS: tuple[tuple[re.Pattern[str], float], ...] = (
+    (re.compile(r"\btwice\s+(?:as\s+(?:big|large)|the\s+size)\b", re.I), 2.0),
+    (re.compile(r"\bhalf\s+(?:as\s+(?:big|large)|the\s+size)\b", re.I), 0.5),
+)
+_A_LITTLE = re.compile(
+    r"\b(?:a\s+(?:little|bit|tad|touch|smidge)(?:\s+bit)?|slightly|somewhat)\b", re.I
+)
+_A_LOT = re.compile(r"\b(?:a\s+lot|lots|much|way|far)\b", re.I)
+
+_CAPS_OFF = re.compile(
+    r"\b(?:no|not|without|stop|stops|disable|remove|turn\s+off|switch\s+off|quit)\b"
+    rf"[^.]*?\b{_CAPTION_CAPS}\b"
+    rf"|\b{_CAPTION_CAPS}\s+off\b"
+    r"|\b(?:lower[\s-]?case|sentence\s+case|normal\s+case|mixed\s+case)\b",
+    re.I,
+)
+_CAPS_ON = re.compile(rf"\b{_CAPTION_CAPS}\b", re.I)
+
+_FONT_NOUN = r"(?:(?:style\s+|looking\s+)?(?:fonts?|typefaces?|lettering|letters|type|captions?|text))"
+_CAPTION_FONT_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern, re.I), font)
+    for pattern, font in (
+        (r"\bmontserrat\b", "montserrat"),
+        (r"\broboto(?:[\s-]*slab)?\b", "roboto-slab"),
+        (r"\bjet\s*brains(?:[\s-]*mono)?\b", "jetbrains-mono"),
+        (r"\bbebas(?:[\s-]*neue)?\b", "bebas-neue"),
+        (r"\bcomfortaa\b", "comfortaa"),
+        (r"\binter\b", "inter"),
+        (r"\b(?:default|normal|original|standard|regular|usual)\s+(?:fonts?|typefaces?)\b", "default"),
+        (r"\bsans(?:[\s-]*serif)?\b", "inter"),
+        (r"\b(?:slab|serif)\b", "roboto-slab"),
+        (r"\bmono(?:space[d]?)?\b|\bfixed[\s-]width\b", "jetbrains-mono"),
+        (rf"\b(?:code|coding|coder|programming|terminal|typewriter)\s+{_FONT_NOUN}\b", "jetbrains-mono"),
+        (rf"\b(?:rounded|round|bubbly|curvy|friendly|soft)\s+{_FONT_NOUN}\b", "comfortaa"),
+        (rf"\b(?:condensed|narrow|poster|headline|blocky)\s+{_FONT_NOUN}\b", "bebas-neue"),
+        (rf"\bgeometric\s+{_FONT_NOUN}\b", "montserrat"),
+        (rf"\b(?:clean|plain|simple)\s+{_FONT_NOUN}\b", "inter"),
+    )
+)
+
+_CAPTION_RESET = re.compile(r"\b(?:reset|clear|restore|revert)\b(?!\s+to\b)", re.I)
+_CAPTION_STYLE_NOUN = re.compile(
+    r"\bcaptions?(?:'s)?\s+(?:style|styling|look|fonts?|typeface|colou?rs?|size|settings|formatting)\b",
+    re.I,
+)
+_DEFAULT_COLORS = re.compile(
+    r"\b(?:default|normal|original|standard|usual)\s+colou?rs?\b", re.I
+)
+_ALL_CAPTION_COLORS = ("textColor", "accentColor", "boxColor")
+_TAKE_AWAY = r"(?:remove|delete|hide|kill|no|without)"
+_COLOR_REMOVED = re.compile(rf"\b{_TAKE_AWAY}\b[^.]*?\bcolou?rs?\b", re.I)
+_BOX_REMOVED = re.compile(
+    rf"\b{_TAKE_AWAY}\s+(?:the\s+|a\s+)?(?:caption\s+)?box\b|\b(?:clear|see[\s-]through)\s+box\b",
+    re.I,
+)
+_BOX_SOLID = re.compile(r"\b(?:solid|opaque)\s+(?:caption\s+)?box\b|\bbox\s+(?:solid|opaque)\b", re.I)
+# Words that mean the clause is about something else that has text of its own.
+_NOT_CAPTIONS = re.compile(
+    r"\b(?:chapters?|headings?|titles?|called|titled|named|labell?ed|narration|script"
+    r"|voice[\s-]?over)\b",
+    re.I,
+)
+
 _PADDING = re.compile(
     r"\b(?:padding|pad)\s*(?:to|of|=)?\s*(\d+)\b|\b(\d+)\s*(?:px)?\s+padding\b",
     re.I,
@@ -372,11 +500,156 @@ def _caption_preset(text: str) -> str | None:
     return min(found)[1] if found else None
 
 
-def _caption_modifier(clause: str) -> dict[str, Any] | None:
-    """Read a bare follow-up such as "large" or "at the top" after a caption clause."""
-    match = _CAPTION_MODIFIER.match(_scrub_quotes(clause).strip().lower())
-    if not match:
+def _caption_colors(text: str) -> dict[str, str]:
+    """Colors a caption clause names, keyed by what each one colors."""
+    found: dict[str, str] = {}
+    for match in COLOR_MENTION.finditer(text):
+        before, after = text[: match.start()], text[match.end() :]
+        # "Yellow captions on a blue background" leaves the backdrop alone.
+        if re.match(rf"\s+{_BACKDROP_NOUN}", after) or re.search(
+            rf"\b{_BACKDROP_NOUN}\s+{_COLOR_JOIN}", before
+        ):
+            continue
+        key = next(
+            (name for name, noun in _COLOR_TARGETS if re.match(rf"\s+{noun}\b", after)),
+            None,
+        ) or next(
+            (
+                name
+                for name, noun in _COLOR_TARGETS
+                if re.search(rf"\b{noun}(?:'s)?\s+{_COLOR_JOIN}", before)
+            ),
+            None,
+        )
+        if key is None and re.search(rf"{_COLOR}\s+on\s+(?:an?\s+)?$", before):
+            # "White on blue" is text on a box.
+            key = "boxColor"
+        found.setdefault(key or "textColor", color_hex(match.group(0)))
+    return found
+
+
+def _caption_size(text: str) -> str | None:
+    if re.search(r"\b(?:large|larger|big|bigger|enlarge)\b", text):
+        return "large"
+    if re.search(r"\b(?:small|smaller|tiny|shrink)\b", text):
+        return "small"
+    if re.search(
+        r"\bmedium\s+(?:size|captions?)\b|\b(?:normal|default)\s+siz(?:e|ed)\b", text
+    ):
+        return "medium"
+    return None
+
+
+def _caption_scale(text: str, current: float) -> float | None:
+    """The size multiple a clause asks for, worked out from the current one."""
+    value: float | None = None
+    if match := _SCALE_UP_BY.search(text):
+        value = current * (1 + float(match.group(1) or match.group(2)) / 100)
+    elif match := _SCALE_DOWN_BY.search(text):
+        value = current * (1 - float(match.group(1) or match.group(2)) / 100)
+    elif match := _SCALE_TO.search(text):
+        value = float(next(group for group in match.groups() if group)) / 100
+    elif match := _SCALE_TIMES.search(text):
+        value = current * float(match.group(1) or match.group(2))
+    else:
+        for pattern, factor in _SCALE_WORDS:
+            if pattern.search(text):
+                value = current * factor
+        step = 0.1 if _A_LITTLE.search(text) else 0.5 if _A_LOT.search(text) else None
+        if value is None and step is not None:
+            if re.search(rf"\b{_GROW}\b", text):
+                value = current + step
+            elif re.search(rf"\b{_SHRINK}\b", text):
+                value = current - step
+    if value is None:
         return None
+    return round(_clamp(value, CAPTION_SCALE_MIN, CAPTION_SCALE_MAX), 2)
+
+
+def _caption_font(text: str) -> str | None:
+    for pattern, font in _CAPTION_FONT_WORDS:
+        if pattern.search(text):
+            return font
+    return None
+
+
+def _caption_look(text: str, edl: ProjectEDL | None) -> dict[str, Any]:
+    """Font, size, color and capitals a caption clause asks for."""
+    args: dict[str, Any] = {}
+    captions = edl.style.captions if edl is not None else None
+    # "The caption background" is the box. Any other background is the backdrop.
+    text = CAPTION_BACKGROUND.sub("caption box", text)
+    # "Restore the default captions" picks the default style and keeps the
+    # rest, so a reset needs the style named or no "default" in the clause.
+    resetting = bool(_CAPTION_RESET.search(text)) and bool(
+        _CAPTION_STYLE_NOUN.search(text)
+        or not re.search(rf"\b{_CAPTION_DEFAULT_WORD}\b", text)
+    )
+    if re.search(r"\bcolou?rs?\b", text) and (resetting or _COLOR_REMOVED.search(text)):
+        # "Remove the box color" puts back the color the style comes with.
+        named = [
+            name for name, noun in _COLOR_TARGETS[:2] if re.search(rf"\b{noun}\b", text)
+        ]
+        if re.search(r"\b(?:text|words|letters|lettering|fonts?)\b", text):
+            named.append("textColor")
+        return {name: "default" for name in named or _ALL_CAPTION_COLORS}
+    if resetting:
+        if re.search(r"\b(?:fonts?|typefaces?)\b", text):
+            return {"font": "default"}
+        if re.search(r"\bsize\b", text):
+            return {"size": "medium", "scale": 1.0}
+        return {"reset": True}
+    if _DEFAULT_COLORS.search(text):
+        args.update({name: "default" for name in _ALL_CAPTION_COLORS})
+    if _BOX_REMOVED.search(text):
+        args["boxOpacity"] = 0.0
+    elif _BOX_SOLID.search(text):
+        args["boxOpacity"] = 1.0
+
+    opacity = _BOX_OPACITY.search(text)
+    if opacity:
+        share = float(opacity.group(1) or opacity.group(4)) / 100
+        see_through = (opacity.group("word") or opacity.group("noun") or "").lower()
+        if see_through.startswith(("transparen", "see", "clear")):
+            share = 1 - share
+        args["boxOpacity"] = round(_clamp(share, 0.0, 1.0), 2)
+        text = text[: opacity.start()] + " " + text[opacity.end() :]
+
+    scale = _caption_scale(text, captions.scale if captions is not None else 1.0)
+    if scale is not None:
+        args["scale"] = scale
+    elif captions is not None:
+        # The largest and smallest named sizes keep going in steps.
+        step = 0.0
+        if captions.size == "large" and re.search(rf"\b{_GROW}\b", text):
+            step = 0.2
+        elif captions.size == "small" and re.search(rf"\b{_SHRINK}\b", text):
+            step = -0.2
+        if step:
+            args["scale"] = round(
+                _clamp(captions.scale + step, CAPTION_SCALE_MIN, CAPTION_SCALE_MAX), 2
+            )
+
+    font = _caption_font(text)
+    if font is not None:
+        args["font"] = font
+    args.update(_caption_colors(text))
+    if _CAPS_OFF.search(text):
+        args["uppercase"] = False
+    elif _CAPS_ON.search(text):
+        args["uppercase"] = True
+    return args
+
+
+def _caption_modifier(clause: str, edl: ProjectEDL | None = None) -> dict[str, Any] | None:
+    """Read a bare follow-up such as "large" or "at the top" after a caption clause."""
+    text = _scrub_quotes(clause).strip().lower()
+    match = _CAPTION_MODIFIER.match(text)
+    if not match:
+        # "White text on a blue box and all caps": a short tail that only
+        # names a font, size, color or capitals belongs to the captions too.
+        look = _caption_look(text, edl) if len(text.split()) <= 6 else {}
+        return look or None
     word = match.group(1)
     if word in _CAPTION_MODIFIER_ARGS:
         key, value = _CAPTION_MODIFIER_ARGS[word]
@@ -384,12 +657,14 @@ def _caption_modifier(clause: str) -> dict[str, Any] | None:
     return {"preset": _caption_preset(word)}
 
 
-def _parse_clause(clause: str) -> dict[str, Any] | None:
+def _parse_clause(clause: str, edl: ProjectEDL | None = None) -> dict[str, Any] | None:
     """Read a clause with the broad patterns, after the specific handlers passed on it."""
     lowered = clause.lower()
     scrubbed = _scrub_quotes(clause)
     scrubbed_lower = scrubbed.lower()
-    about_captions = bool(re.search(r"\bcaptions?\b", scrubbed_lower))
+    about_captions = bool(_ABOUT_CAPTIONS.search(scrubbed_lower)) and (
+        "caption" in scrubbed_lower or not _NOT_CAPTIONS.search(scrubbed_lower)
+    )
     caption_preset = _caption_preset(scrubbed_lower) if about_captions else None
 
     # --- One-click demo polish -------------------------------------------
@@ -482,7 +757,15 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
     # --- Captions ---------------------------------------------------------
     if about_captions:
         caption_args: dict[str, Any] = {}
-        if _CAPTION_DISABLE.search(scrubbed):
+        look = _caption_look(scrubbed_lower, edl)
+        if look:
+            # "Add a yellow box to the captions" restyles them. Only a verb
+            # right next to "captions" turns them on or off.
+            if _CAPTION_OFF.search(scrubbed):
+                caption_args["enabled"] = False
+            elif _CAPTION_ON.search(scrubbed):
+                caption_args["enabled"] = True
+        elif _CAPTION_DISABLE.search(scrubbed):
             caption_args["enabled"] = False
         elif _CAPTION_ENABLE.search(scrubbed):
             caption_args["enabled"] = True
@@ -490,15 +773,10 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
             caption_args["position"] = "top"
         elif re.search(r"\bbottom\b", scrubbed_lower):
             caption_args["position"] = "bottom"
-        if re.search(r"\b(?:large|larger|big|bigger)\b", scrubbed_lower):
-            caption_args["size"] = "large"
-        elif re.search(r"\b(?:small|smaller|tiny)\b", scrubbed_lower):
-            caption_args["size"] = "small"
-        elif re.search(
-            r"\bmedium\s+(?:size|captions?)\b|\b(?:normal|default)\s+siz(?:e|ed)\b",
-            scrubbed_lower,
-        ):
-            caption_args["size"] = "medium"
+        # A size given as an amount is a scale and leaves the named size alone.
+        size = None if "scale" in look or "size" in look else _caption_size(scrubbed_lower)
+        if size is not None:
+            caption_args["size"] = size
         if re.search(r"\bhighlight", scrubbed_lower):
             caption_args["highlight"] = not re.search(
                 r"\b(?:no|without|disable|turn\s+off|stop)\b[^.]*highlight|highlight\w*\s+off\b",
@@ -513,6 +791,18 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
             caption_args["preset"] = "pill"
             if not re.search(r"\bcaptions?\s+(?:on|off)\b", scrubbed_lower):
                 caption_args.pop("enabled", None)
+        # "No caps on the captions" and "remove the caption box" restyle the
+        # captions and leave them showing.
+        takes_away_a_look = (
+            look.get("uppercase") is False
+            or look.get("boxOpacity") == 0.0
+            or "default" in look.values()
+        )
+        if takes_away_a_look and not re.search(
+            r"\bcaptions?\s+(?:on|off)\b", scrubbed_lower
+        ):
+            caption_args.pop("enabled", None)
+        caption_args.update(look)
         if caption_args:
             return {"name": "set_captions", "arguments": caption_args}
 
@@ -572,7 +862,7 @@ def _read_clause(edl: ProjectEDL, clause: str) -> dict[str, Any] | None:
     if call is not None:
         return call
     plain = everyday(clause, edl)
-    return specific_call(edl, plain) or _parse_clause(plain)
+    return specific_call(edl, plain) or _parse_clause(plain, edl)
 
 
 def _read_locally(
@@ -617,7 +907,7 @@ def _read_locally(
         if call is None and calls and calls[-1]["name"] == "set_captions":
             # "Karaoke captions at the top, large" splits at the comma, so a
             # bare size, position or style joins the caption clause before it.
-            modifier = _caption_modifier(clause)
+            modifier = _caption_modifier(everyday(clause, current), current)
             if modifier is not None:
                 for key, value in modifier.items():
                     calls[-1]["arguments"].setdefault(key, value)
@@ -724,7 +1014,8 @@ def _numbered(lines: list[str]) -> str:
 
 _MAX_NARRATION_LINES = 80
 _NARRATION_CHARS = (1500, 6000)
-_PROMPT_CHARS = 19500
+# The caption look and the font list take about 420 of these in every prompt.
+_PROMPT_CHARS = 19920
 
 
 def _narration_listing(edl: ProjectEDL, max_chars: int = _NARRATION_CHARS[1]) -> str:
@@ -840,6 +1131,8 @@ restore_all_cuts for everything.
 - "get closer", "magnify", "focus on", "close-up": a zoom. "get closer when
 I click deploy" is a zoom over those words (zoom_on_words or add_zoom).
 - "the words on screen", "the text at the bottom", "subtitles": captions.
+- "make the words yellow", "white text on a blue box", "a rounded font",
+"20% bigger", "all caps", "stop shouting": set_captions.
 - "space around the video", "margin", "border", "breathing room": padding.
 - "what's behind the video", "the background": the backdrop.
 - "make it fit a phone", "tall", "for reels": 9:16. "wide", "for YouTube":
@@ -866,6 +1159,28 @@ voice speaks about {NARRATION_WORDS_PER_SEC:g} words a second.
 """
 
 
+# The tool schema describes each font. The prompt only needs their ids.
+_CAPTION_FONT_LIST = ", ".join(["default"] + [font["id"] for font in CAPTION_FONTS])
+
+
+def _caption_values(edl: ProjectEDL) -> str:
+    """The caption look as the model should read it back in set_captions."""
+    captions = edl.style.captions
+    return ", ".join(
+        f"captions.{name}={value if value is not None else 'default'}"
+        for name, value in (
+            ("size", captions.size),
+            ("scale", f"{captions.scale:g}"),
+            ("font", captions.font),
+            ("textColor", captions.textColor),
+            ("accentColor", captions.accentColor),
+            ("boxColor", captions.boxColor),
+            ("boxOpacity", captions.boxOpacity),
+            ("uppercase", captions.uppercase),
+        )
+    )
+
+
 def _system_prompt(edl: ProjectEDL) -> str:
     style = edl.style
     before = (
@@ -880,9 +1195,11 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"shadow={style.shadow}, captions.enabled={style.captions.enabled}, "
         f"captions.position={style.captions.position}, "
         f"captions.preset={style.captions.preset}, "
+        f"{_caption_values(edl)}, "
         f"silenceMode={style.silenceMode}, silenceSpeed={style.silenceSpeed}, "
         f"silenceThreshold={style.silenceThreshold}, "
         f"targetDurationSec={style.targetDurationSec}.\n"
+        f"Caption fonts: {_CAPTION_FONT_LIST}.\n"
         f"{_project_listing(edl)}\n"
         "Narration lines (number. start-end, word limit, what is said):\n"
     )

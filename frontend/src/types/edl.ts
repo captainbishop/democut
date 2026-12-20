@@ -73,12 +73,101 @@ function isCaptionPreset(value: unknown): value is CaptionPreset {
   return CAPTION_PRESET_IDS.includes(value as CaptionPreset);
 }
 
+export const CAPTION_FONT_IDS = [
+  "inter",
+  "montserrat",
+  "roboto-slab",
+  "jetbrains-mono",
+  "bebas-neue",
+  "comfortaa",
+] as const;
+
+/** `default` is the face the chosen preset comes with. */
+export type CaptionFont = "default" | (typeof CAPTION_FONT_IDS)[number];
+
+export const CAPTION_SCALE_MIN = 0.5;
+export const CAPTION_SCALE_MAX = 2.5;
+
 export interface CaptionStyle {
   enabled: boolean;
   position: "bottom" | "top";
   highlightActiveWord: boolean;
   size: "small" | "medium" | "large";
   preset: CaptionPreset;
+  // The fields below are absent in projects saved before they existed.
+  // Absent means the default: the preset's own font and colors, scale 1.
+  font?: CaptionFont;
+  /** Multiplies the small, medium or large size, 0.5 to 2.5. */
+  scale?: number;
+  /** `#rrggbb`, or null for the preset's own color. */
+  textColor?: string | null;
+  accentColor?: string | null;
+  boxColor?: string | null;
+  /** 0 to 1, or null for the preset's own opacity. */
+  boxOpacity?: number | null;
+  uppercase?: boolean;
+}
+
+/** The fields "Reset caption style" puts back, at their defaults. */
+export const CAPTION_LOOK_DEFAULTS = {
+  font: "default",
+  size: "medium",
+  scale: 1,
+  textColor: null,
+  accentColor: null,
+  boxColor: null,
+  boxOpacity: null,
+  uppercase: false,
+} as const satisfies Partial<CaptionStyle>;
+
+/** A valid color, null for a value that is not one, undefined when absent. */
+function hexOrNull(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)
+    ? value.toLowerCase()
+    : null;
+}
+
+function clampNumber(
+  value: unknown,
+  low: number,
+  high: number,
+): number | undefined {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(high, Math.max(low, value))
+    : undefined;
+}
+
+/**
+ * Fill in caption fields an older EDL is missing and drop values this
+ * version does not know. The newer look fields stay absent when the EDL has
+ * none, which means their defaults.
+ */
+export function normalizeCaptionStyle(
+  captions: Partial<CaptionStyle> | undefined,
+): CaptionStyle {
+  return {
+    enabled: captions?.enabled ?? true,
+    position: captions?.position === "top" ? "top" : "bottom",
+    highlightActiveWord: captions?.highlightActiveWord ?? true,
+    size: captions?.size ?? "medium",
+    preset: isCaptionPreset(captions?.preset) ? captions.preset : "pill",
+    font:
+      captions?.font === "default" ||
+      (CAPTION_FONT_IDS as readonly unknown[]).includes(captions?.font)
+        ? captions?.font
+        : undefined,
+    scale: clampNumber(captions?.scale, CAPTION_SCALE_MIN, CAPTION_SCALE_MAX),
+    textColor: hexOrNull(captions?.textColor),
+    accentColor: hexOrNull(captions?.accentColor),
+    boxColor: hexOrNull(captions?.boxColor),
+    boxOpacity:
+      captions?.boxOpacity === undefined
+        ? undefined
+        : (clampNumber(captions.boxOpacity, 0, 1) ?? null),
+    uppercase:
+      typeof captions?.uppercase === "boolean" ? captions.uppercase : undefined,
+  };
 }
 
 export interface VideoStyle {
@@ -124,15 +213,7 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
         typeof style.silenceThreshold === "number"
           ? style.silenceThreshold
           : DEFAULT_SILENCE_THRESHOLD,
-      captions: {
-        enabled: style.captions?.enabled ?? true,
-        position: style.captions?.position === "top" ? "top" : "bottom",
-        highlightActiveWord: style.captions?.highlightActiveWord ?? true,
-        size: style.captions?.size ?? "medium",
-        preset: isCaptionPreset(style.captions?.preset)
-          ? style.captions.preset
-          : "pill",
-      },
+      captions: normalizeCaptionStyle(style.captions),
       backdropColor: style.backdropColor ?? "#1f1f23",
       backdropColor2: style.backdropColor2 ?? "#0a0a0a",
       backdropAngle:

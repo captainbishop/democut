@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.main import DATA_DIR, app
 from app.models import (
+    CaptionStyle,
     ChapterMarker,
     CutSegment,
     ProjectEDL,
@@ -21,6 +22,7 @@ from app.models import (
     ZoomKeyframe,
 )
 from app.services import director_agent
+from app.services.caption_styles import CAPTION_FONT_IDS
 from app.services.director_agent import (
     _system_prompt,
     command_message,
@@ -38,6 +40,7 @@ from app.services.director_tools import (
     execute_tool_calls,
     remove_zoom,
     restore_cut,
+    set_captions,
     update_chapter,
     update_zoom,
     zoom_on_words,
@@ -239,6 +242,31 @@ def case(
     return pytest.param(phrase, paths, check, setup, id=phrase)
 
 
+_LOOK_FIELDS = (
+    "font",
+    "size",
+    "scale",
+    "textColor",
+    "accentColor",
+    "boxColor",
+    "boxOpacity",
+    "uppercase",
+)
+# Captions with every look field, and the fields a reset keeps, off their defaults.
+_STYLED_CAPTIONS = CaptionStyle(
+    preset="band",
+    position="top",
+    highlightActiveWord=False,
+    font="montserrat",
+    size="large",
+    scale=1.4,
+    textColor="#ffff00",
+    accentColor="#008000",
+    boxColor="#0000ff",
+    boxOpacity=0.5,
+    uppercase=True,
+)
+
 EDITING_TERMS = [
     # Framing and backdrop
     case("add a drop shadow", ("style.shadow",), style(shadow=True), shadow=False),
@@ -405,6 +433,113 @@ EDITING_TERMS = [
     case("delete chapter 2", ("chapters",), chapters(_INTRO)),
     case("remove all chapters", ("chapters",), chapters()),
     case("auto-generate chapters", ("chapters",), auto_chapters),
+    # Caption font, size, color and capitals
+    case(
+        "make the captions yellow",
+        ("style.captions.textColor",),
+        captions(textColor="#ffff00"),
+    ),
+    case(
+        "make the caption box navy",
+        ("style.captions.boxColor",),
+        captions(boxColor="#000080"),
+    ),
+    case(
+        "make the caption background red",
+        ("style.captions.boxColor",),
+        both(captions(boxColor="#ff0000"), style(backdrop="midnight-indigo")),
+    ),
+    case(
+        "caption box 50% opacity",
+        ("style.captions.boxOpacity",),
+        captions(boxOpacity=0.5),
+    ),
+    case(
+        "captions in #1e90ff",
+        ("style.captions.textColor",),
+        captions(textColor="#1e90ff"),
+    ),
+    case(
+        "use Montserrat for the captions",
+        ("style.captions.font",),
+        captions(font="montserrat"),
+    ),
+    case(
+        "captions in a code font",
+        ("style.captions.font",),
+        captions(font="jetbrains-mono"),
+    ),
+    case("serif captions", ("style.captions.font",), captions(font="roboto-slab")),
+    case(
+        "use the default font for the captions",
+        ("style.captions.font",),
+        captions(font="default"),
+        captions=CaptionStyle(font="comfortaa"),
+    ),
+    case(
+        "make the captions 20% bigger",
+        ("style.captions.scale",),
+        captions(scale=1.2, size="medium"),
+    ),
+    case(
+        "make the captions 20% bigger",
+        ("style.captions.scale",),
+        captions(scale=1.8),
+        captions=CaptionStyle(scale=1.5),
+    ),
+    case("caption size 150%", ("style.captions.scale",), captions(scale=1.5)),
+    case(
+        "make the captions bigger",
+        ("style.captions.scale",),
+        captions(scale=1.2, size="large"),
+        captions=CaptionStyle(size="large"),
+    ),
+    case("all caps captions", ("style.captions.uppercase",), captions(uppercase=True)),
+    case(
+        "lowercase captions",
+        ("style.captions.uppercase",),
+        captions(uppercase=False),
+        captions=CaptionStyle(uppercase=True),
+    ),
+    case(
+        "no caps on the captions",
+        ("style.captions.uppercase",),
+        captions(uppercase=False, enabled=True),
+        captions=CaptionStyle(uppercase=True),
+    ),
+    case(
+        "reset the caption style",
+        tuple(f"style.captions.{field}" for field in _LOOK_FIELDS),
+        captions(
+            **CaptionStyle().model_dump(include=set(_LOOK_FIELDS)),
+            preset="band",
+            position="top",
+            enabled=True,
+            highlightActiveWord=False,
+        ),
+        captions=_STYLED_CAPTIONS,
+    ),
+    case(
+        "reset the caption colors",
+        ("style.captions.textColor", "style.captions.accentColor", "style.captions.boxColor"),
+        captions(textColor=None, accentColor=None, boxColor=None, font="montserrat", scale=1.4),
+        captions=_STYLED_CAPTIONS,
+    ),
+    case(
+        "karaoke captions with a yellow fill",
+        ("style.captions.preset", "style.captions.accentColor"),
+        captions(preset="karaoke", accentColor="#ffff00"),
+    ),
+    case(
+        "make the captions yellow and the spoken word green",
+        ("style.captions.textColor", "style.captions.accentColor"),
+        captions(textColor="#ffff00", accentColor="#008000"),
+    ),
+    case(
+        "use Bebas for the captions, all caps, 130% size",
+        ("style.captions.font", "style.captions.uppercase", "style.captions.scale"),
+        captions(font="bebas-neue", uppercase=True, scale=1.3),
+    ),
     # Compounds
     case(
         "switch to emerald and padding 60",
@@ -644,6 +779,60 @@ PLAIN_ENGLISH = [
         ("style.captions.highlightActiveWord",),
         captions(highlightActiveWord=False),
     ),
+    case(
+        "make the words on screen yellow",
+        ("style.captions.textColor",),
+        captions(textColor="#ffff00"),
+    ),
+    case("make the words yellow", ("style.captions.textColor",), captions(textColor="#ffff00")),
+    case(
+        "white text on a blue box",
+        ("style.captions.textColor", "style.captions.boxColor"),
+        captions(textColor="#ffffff", boxColor="#0000ff"),
+    ),
+    case(
+        "make the spoken word green",
+        ("style.captions.accentColor",),
+        captions(accentColor="#008000"),
+    ),
+    case(
+        "a rounded font for the subtitles",
+        ("style.captions.font",),
+        captions(font="comfortaa"),
+    ),
+    case(
+        "use Montserrat for the subtitles",
+        ("style.captions.font",),
+        captions(font="montserrat"),
+    ),
+    case(
+        "put the subtitles in a code font",
+        ("style.captions.font",),
+        captions(font="jetbrains-mono"),
+    ),
+    case(
+        "shrink the words on screen a little",
+        ("style.captions.scale",),
+        captions(scale=0.9, size="medium"),
+    ),
+    case(
+        "make the text at the bottom 20% bigger",
+        ("style.captions.scale",),
+        captions(scale=1.2, position="bottom"),
+    ),
+    case(
+        "bigger words at the bottom",
+        ("style.captions.size",),
+        captions(size="large", scale=1.0, position="bottom"),
+    ),
+    case("uppercase subtitles", ("style.captions.uppercase",), captions(uppercase=True)),
+    case(
+        "make the subtitles stop shouting",
+        ("style.captions.uppercase",),
+        captions(uppercase=False),
+        captions=CaptionStyle(uppercase=True),
+    ),
+    case("blue background", ("style.backdrop",), style(backdrop="ocean")),
 ]
 
 _EDITING_TERM = re.compile(
@@ -721,6 +910,50 @@ def test_forbidden_or_kept_changes_nothing(phrase: str) -> None:
 )
 def test_text_that_is_not_an_edit_changes_nothing(phrase: str) -> None:
     before = _project()
+    result = _run(phrase, before)
+    assert result.edl.model_dump() == before.model_dump()
+    assert result.actions == []
+    assert [(part.text, part.reason) for part in result.unapplied] == [
+        (phrase, "not_understood")
+    ]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "blue background",
+        "switch to emerald",
+        "use a darker background",
+        "put a green background behind it",
+        "yellow captions on a blue background",
+        "add a chapter at 0:05 called White Text",
+        "rename chapter Intro to Yellow Words",
+        "cut the word hello",
+        "zoom in on the click",
+        "make it vertical",
+        "round the corners more",
+    ],
+)
+def test_color_and_font_words_outside_captions_leave_them_alone(phrase: str) -> None:
+    before = _project(captions=_STYLED_CAPTIONS)
+    result = _run(phrase, before)
+    assert result.edl.style.captions == before.style.captions
+    assert [action.tool for action in result.actions if action.changed] != []
+    assert "set_captions" not in [action.tool for action in result.actions]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "stop shouting",
+        "make it all caps",
+        "make it yellow",
+        "use a darker shade of green",
+        "add a chapter called Blue Text",
+    ],
+)
+def test_look_words_with_nothing_to_apply_them_to_change_nothing(phrase: str) -> None:
+    before = _project(captions=_STYLED_CAPTIONS)
     result = _run(phrase, before)
     assert result.edl.model_dump() == before.model_dump()
     assert result.actions == []
@@ -1095,6 +1328,76 @@ def test_tools_have_plain_schemas_a_model_can_pick_from() -> None:
     assert "index" not in by_name["set_zoom_scale"]["parameters"]["properties"]
 
 
+def test_caption_schema_describes_font_size_color_and_reset() -> None:
+    by_name = {schema["function"]["name"]: schema["function"] for schema in TOOL_SCHEMAS}
+    properties = by_name["set_captions"]["parameters"]["properties"]
+    assert by_name["set_captions"]["parameters"]["required"] == []
+    assert {
+        "font",
+        "scale",
+        "textColor",
+        "accentColor",
+        "boxColor",
+        "boxOpacity",
+        "uppercase",
+        "reset",
+    } <= set(properties)
+    fonts = properties["font"]["enum"]
+    assert fonts == ["default", *CAPTION_FONT_IDS]
+    for font in fonts:
+        assert f"{font}:" in properties["font"]["description"]
+    for color in ("textColor", "accentColor", "boxColor"):
+        assert "#rrggbb" in properties[color]["description"]
+    assert "0.5" in properties["scale"]["description"]
+    assert "2.5" in properties["scale"]["description"]
+    assert properties["reset"]["type"] == "boolean"
+
+
+def test_set_captions_applies_the_look_and_resets_it() -> None:
+    edl = _project()
+    styled, action = set_captions(
+        edl,
+        font="comfortaa",
+        scale=9,
+        textColor="#FACC15",
+        accentColor="green",
+        boxColor="#00f",
+        boxOpacity=-1,
+        uppercase=True,
+    )
+    assert action.changed
+    assert styled.style.captions.model_dump(include=set(_LOOK_FIELDS)) == {
+        "font": "comfortaa",
+        "size": "medium",
+        "scale": 2.5,
+        "textColor": "#facc15",
+        "accentColor": "#008000",
+        "boxColor": "#0000ff",
+        "boxOpacity": 0.0,
+        "uppercase": True,
+    }
+
+    plain, _ = set_captions(styled, textColor="default")
+    assert plain.style.captions.textColor is None
+    assert plain.style.captions.accentColor == "#008000"
+
+    moved, _ = set_captions(styled, position="top", preset="band", enabled=False)
+    reset, action = set_captions(moved, reset=True)
+    assert action.changed
+    assert reset.style.captions == CaptionStyle(preset="band", position="top", enabled=False)
+
+    unchanged, action = set_captions(reset, reset=True)
+    assert unchanged is reset and not action.changed
+
+    named, _ = set_captions(edl, font="Roboto Slab", scale=120)
+    assert (named.style.captions.font, named.style.captions.scale) == ("roboto-slab", 1.2)
+
+    with pytest.raises(ValueError):
+        set_captions(edl, font="papyrus")
+    with pytest.raises(ValueError):
+        set_captions(edl, textColor="sort of blue")
+
+
 def test_execute_marks_calls_that_changed_nothing() -> None:
     edl = _project()
     after, actions = execute_tool_calls(
@@ -1123,6 +1426,14 @@ def test_system_prompt_lists_what_the_model_must_address() -> None:
     assert '2. 5.00s "Build"' in prompt
     assert "8.0s:click 8.5s:deploy" in prompt
     assert "padding=48" in prompt
+    assert "captions.font=default" in prompt
+    assert "captions.scale=1," in prompt
+    assert "captions.textColor=default" in prompt
+    assert "captions.uppercase=False" in prompt
+    assert (
+        "Caption fonts: default, inter, montserrat, roboto-slab, jetbrains-mono, "
+        "bebas-neue, comfortaa."
+    ) in prompt
     for rule in (
         "Change only what the instruction names.",
         "Never call a tool for something the user said not to do",

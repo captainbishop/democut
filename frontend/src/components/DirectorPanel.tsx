@@ -7,6 +7,7 @@ import type {
 } from "../types/edl";
 import BackdropPicker from "./BackdropPicker";
 import CaptionPresetPicker from "./CaptionPresetPicker";
+import CaptionStyleControls from "./CaptionStyleControls";
 import { clamp, formatPrecise } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
 
@@ -34,11 +35,6 @@ const ASPECT_RATIOS: Array<{
   { value: "4:3", hint: "Classic" },
   { value: "1:1", hint: "Square (feeds, LinkedIn)" },
   { value: "9:16", hint: "Vertical (Reels, Shorts, TikTok)" },
-];
-const CAPTION_SIZES: Array<{ value: CaptionStyle["size"]; label: string }> = [
-  { value: "small", label: "S" },
-  { value: "medium", label: "M" },
-  { value: "large", label: "L" },
 ];
 const TARGET_PRESETS = [60, 120, 180];
 const SILENCE_SPEEDS = [2, 2.5, 3];
@@ -302,7 +298,8 @@ export default function DirectorPanel({
                     type="button"
                     disabled={!captions.enabled}
                     onClick={() => updateCaptions({ position })}
-                    className={`studio-btn rounded-md py-1 text-[10.5px] font-medium capitalize transition-colors ${
+                    aria-pressed={captions.position === position}
+                    className={`studio-btn rounded-md py-1 text-[10.5px] font-medium capitalize transition-colors pointer-coarse:py-3 ${
                       captions.position === position
                         ? "bg-zinc-800 text-zinc-100"
                         : "text-zinc-500 hover:text-zinc-200"
@@ -312,45 +309,11 @@ export default function DirectorPanel({
                   </button>
                 ))}
               </div>
-              <div
-                className={`flex items-center justify-between gap-2 transition-opacity ${
-                  captions.enabled ? "opacity-100" : "opacity-40"
-                }`}
-              >
-                <span className="text-[10.5px] text-zinc-500">Text size</span>
-                <div className="flex gap-0.5 rounded-lg bg-zinc-950/60 p-0.5">
-                  {CAPTION_SIZES.map((item) => (
-                    <button
-                      key={item.value}
-                      type="button"
-                      disabled={!captions.enabled}
-                      aria-pressed={(captions.size ?? "medium") === item.value}
-                      aria-label={`${item.value} captions`}
-                      onClick={() => updateCaptions({ size: item.value })}
-                      className={`studio-btn h-6 w-7 rounded-md text-[10.5px] font-medium ${
-                        (captions.size ?? "medium") === item.value
-                          ? "bg-zinc-800 text-zinc-100"
-                          : "text-zinc-500 hover:text-zinc-200"
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div
-                className={`flex items-center justify-between gap-2 transition-opacity ${
-                  captions.enabled ? "opacity-100" : "opacity-40"
-                }`}
-              >
-                <span className="text-[10.5px] text-zinc-500">Highlight spoken word</span>
-                <ToggleSwitch
-                  checked={captions.highlightActiveWord}
-                  disabled={!captions.enabled}
-                  onChange={(value) => updateCaptions({ highlightActiveWord: value })}
-                  label="Highlight spoken word"
-                />
-              </div>
+              <CaptionStyleControls
+                captions={captions}
+                disabled={!captions.enabled}
+                onChange={updateCaptions}
+              />
             </div>
 
             <div className="space-y-1.5">

@@ -14,6 +14,7 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["Z"], label: "Add zoom at playhead" },
   { keys: ["C"], label: "Add chapter at playhead" },
   { keys: ["V"], label: "Voiceover studio" },
+  { keys: ["S"], label: "Show / hide captions" },
   { keys: ["Backspace", "Delete"], label: "Cut selected words" },
   { keys: ["Shift+Drag"], label: "Select a range on the timeline" },
   { keys: ["I", "O"], label: "Set range start / end at playhead" },

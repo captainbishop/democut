@@ -50,10 +50,16 @@ interface PreviewStageProps {
   onSeek: (t: number) => void;
   onTogglePlay: () => void;
   onToggleBypass: () => void;
+  onToggleCaptions: () => void;
   onAddManualZoom: (targetX: number, targetY: number) => void;
 }
 
 const PLAYBACK_SPEEDS = [1, 1.25, 1.5, 2] as const;
+/** Height of the player bar on one row, which the stage always leaves room for. */
+const BAR_HEIGHT = 50;
+// 40px under a finger, the bar's own compact size with a mouse.
+const BAR_ICON_BUTTON =
+  "studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50 pointer-coarse:h-10 pointer-coarse:w-10";
 /** Must match renderer.py _CHAPTER_FADE_SEC (1:1 parity). */
 const CHAPTER_FADE_SEC = 0.25;
 
@@ -68,9 +74,12 @@ export default function PreviewStage({
   onSeek,
   onTogglePlay,
   onToggleBypass,
+  onToggleCaptions,
   onAddManualZoom,
 }: PreviewStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barHeight, setBarHeight] = useState(BAR_HEIGHT);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const [zoomScale, setZoomScale] = useState(1);
@@ -165,6 +174,18 @@ export default function PreviewStage({
       const rect = el.getBoundingClientRect();
       setStageSize({ w: rect.width, h: rect.height });
     };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // The bar wraps onto a second row when the stage is narrow, so the frame
+  // has to leave room for whatever height the bar ends up at.
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const measure = () => setBarHeight(el.getBoundingClientRect().height);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -309,7 +330,9 @@ export default function PreviewStage({
 
   const ratio = ASPECT_VALUES[style.aspectRatio] ?? 16 / 9;
   const availW = Math.max(180, stageSize.w - 48);
-  const availH = Math.max(140, stageSize.h - 48 - 64);
+  const barRoom = Math.max(BAR_HEIGHT, barHeight) + 14;
+  const barWrapped = barHeight > BAR_HEIGHT * 1.4;
+  const availH = Math.max(140, stageSize.h - 48 - barRoom);
   let frameW = availW;
   let frameH = frameW / ratio;
   if (frameH > availH) {
@@ -405,7 +428,8 @@ export default function PreviewStage({
   return (
     <section
       ref={stageRef}
-      className="relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-zinc-950 p-6 pb-16"
+      className="relative min-h-[360px] lg:min-h-0 flex items-center justify-center overflow-hidden bg-zinc-950 p-6"
+      style={{ paddingBottom: barRoom }}
     >
       <div
         className="relative flex items-center justify-center max-w-full max-h-full"
@@ -539,127 +563,170 @@ export default function PreviewStage({
         </div>
       )}
 
-      <div className="absolute bottom-3 left-1/2 z-20 max-w-[calc(100%-24px)] -translate-x-1/2 flex flex-nowrap items-center gap-1.5 whitespace-nowrap rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2.5 py-1.5 shadow-xl shadow-black/50 backdrop-blur">
-        <button
-          type="button"
-          onClick={() => onSeek(currentTime - 5)}
-          title="Back 5s (←)"
-          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
-        >
-          <RotateCcw className="h-4 w-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onTogglePlay}
-          title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          className="studio-btn h-9 w-9 shrink-0 rounded-xl bg-zinc-100 hover:bg-zinc-50 text-zinc-950 flex items-center justify-center"
-        >
-          {isPlaying ? (
-            <Pause className="h-4 w-4" />
-          ) : (
-            <Play className="h-4 w-4 translate-x-px" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSeek(currentTime + 5)}
-          title="Forward 5s (→)"
-          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
-        >
-          <RotateCw className="h-4 w-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleMute}
-          title={muted ? "Unmute" : "Mute"}
-          className="studio-btn h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
-        >
-          {muted ? (
-            <VolumeX className="h-4 w-4" />
-          ) : (
-            <Volume2 className="h-4 w-4" />
-          )}
-        </button>
-
-        <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
-
-        <div className="px-1 shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-zinc-300">
-          {formatPrecise(displayTime)}
-          <span className="text-zinc-600"> / </span>
-          {formatPrecise(displayTotal)}
-        </div>
-
-        <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
-
-        {/* Original / Edited A/B toggle */}
-        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950/60 p-0.5">
+      <div
+        ref={barRef}
+        className="absolute bottom-3 left-1/2 z-20 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 rounded-2xl border border-zinc-800/90 bg-zinc-900/90 px-2.5 py-1.5 shadow-xl shadow-black/50 backdrop-blur"
+      >
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
           <button
             type="button"
-            onClick={() => {
-              if (bypassEdits) onToggleBypass();
-            }}
-            aria-pressed={!bypassEdits}
-            title="Edited playback (B to toggle)"
-            className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors ${
-              !bypassEdits
-                ? "bg-zinc-800 text-zinc-50"
-                : "text-zinc-500 hover:text-zinc-300"
-            }`}
+            onClick={() => onSeek(currentTime - 5)}
+            title="Back 5s (←)"
+            className={BAR_ICON_BUTTON}
           >
-            Edited
+            <RotateCcw className="h-4 w-4" />
           </button>
+
           <button
             type="button"
-            onClick={() => {
-              if (!bypassEdits) onToggleBypass();
-            }}
-            aria-pressed={bypassEdits}
-            title="Original raw playback (B to toggle)"
-            className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors ${
-              bypassEdits
-                ? "bg-zinc-800 text-zinc-50"
-                : "text-zinc-500 hover:text-zinc-300"
+            onClick={onTogglePlay}
+            title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+            className="studio-btn h-9 w-9 shrink-0 rounded-xl bg-zinc-100 hover:bg-zinc-50 text-zinc-950 flex items-center justify-center pointer-coarse:h-10 pointer-coarse:w-10"
+          >
+            {isPlaying ? (
+              <Pause className="h-4 w-4" />
+            ) : (
+              <Play className="h-4 w-4 translate-x-px" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSeek(currentTime + 5)}
+            title="Forward 5s (→)"
+            className={BAR_ICON_BUTTON}
+          >
+            <RotateCw className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            title={muted ? "Unmute" : "Mute"}
+            className={BAR_ICON_BUTTON}
+          >
+            {muted ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleCaptions}
+            aria-pressed={style.captions.enabled}
+            aria-label="Captions"
+            title={
+              style.captions.enabled ? "Hide captions (S)" : "Show captions (S)"
+            }
+            className={`${BAR_ICON_BUTTON} ${
+              style.captions.enabled ? "" : "text-zinc-500"
             }`}
           >
-            Original
+            <span
+              aria-hidden="true"
+              className={`rounded-[4px] border px-[3px] py-px text-[9.5px] font-semibold leading-none tracking-wide ${
+                style.captions.enabled
+                  ? "border-zinc-100 bg-zinc-100 text-zinc-950"
+                  : "border-current"
+              }`}
+            >
+              CC
+            </span>
           </button>
+
+          <div className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
+
+          <div className="px-1 shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-zinc-300">
+            {formatPrecise(displayTime)}
+            <span className="text-zinc-600"> / </span>
+            {formatPrecise(displayTotal)}
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            setSpeedIndex((prev) => (prev + 1) % PLAYBACK_SPEEDS.length)
-          }
-          title="Playback speed"
-          className="studio-btn shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium tabular-nums text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
-        >
-          {speed}×
-        </button>
-
+        {/* On a second row the divider keeps its space on both sides, so the
+            row stays centered and the bar does not flip between layouts. */}
         <div
-          className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-zinc-800/80 px-2 py-1 text-[11px] font-medium text-zinc-200 tabular-nums"
-          title="Current camera zoom"
-        >
-          <ZoomIn className="h-3.5 w-3.5 text-zinc-400" />
-          {zoomScale.toFixed(2)}×
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setClickToZoom((prev) => !prev)}
-          title="Click-to-Zoom: click the preview to add a zoom keyframe"
-          className={`studio-btn flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors ${
-            clickToZoom
-              ? "bg-zinc-800 text-zinc-100"
-              : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
+          className={`flex items-center gap-1.5 whitespace-nowrap ${
+            barWrapped ? "pr-[15px]" : ""
           }`}
         >
-          <MousePointerClick className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Click-to-Zoom</span>
-        </button>
+          <div
+            className={`mx-1 h-5 w-px shrink-0 bg-zinc-800 ${
+              barWrapped ? "invisible" : ""
+            }`}
+          />
+
+          {/* Original / Edited A/B toggle */}
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950/60 p-0.5 pointer-coarse:border-0 pointer-coarse:p-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (bypassEdits) onToggleBypass();
+              }}
+              aria-pressed={!bypassEdits}
+              title="Edited playback (B to toggle)"
+              className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:px-2.5 ${
+                !bypassEdits
+                  ? "bg-zinc-800 text-zinc-50"
+                  : "text-zinc-500 hover:text-zinc-300"
+              }`}
+            >
+              Edited
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!bypassEdits) onToggleBypass();
+              }}
+              aria-pressed={bypassEdits}
+              title="Original raw playback (B to toggle)"
+              className={`studio-btn rounded-md px-2 py-1 text-[10.5px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:px-2.5 ${
+                bypassEdits
+                  ? "bg-zinc-800 text-zinc-50"
+                  : "text-zinc-500 hover:text-zinc-300"
+              }`}
+            >
+              Original
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setSpeedIndex((prev) => (prev + 1) % PLAYBACK_SPEEDS.length)
+            }
+            title="Playback speed"
+            className="studio-btn shrink-0 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium tabular-nums text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50 pointer-coarse:h-10 pointer-coarse:min-w-10"
+          >
+            {speed}×
+          </button>
+
+          <div
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-zinc-800/80 px-2 py-1 text-[11px] font-medium text-zinc-200 tabular-nums"
+            title="Current camera zoom"
+          >
+            <ZoomIn className="h-3.5 w-3.5 text-zinc-400" />
+            {zoomScale.toFixed(2)}×
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setClickToZoom((prev) => !prev)}
+            aria-pressed={clickToZoom}
+            title="Click-to-Zoom: click the preview to add a zoom keyframe"
+            className={`studio-btn flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:min-w-10 ${
+              clickToZoom
+                ? "bg-zinc-800 text-zinc-100"
+                : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-50"
+            }`}
+          >
+            <MousePointerClick className="h-3.5 w-3.5" />
+            {/* The label shows once the bar has room for it on one row. */}
+            <span className="hidden min-[1340px]:inline">Click-to-Zoom</span>
+          </button>
+        </div>
       </div>
     </section>
   );

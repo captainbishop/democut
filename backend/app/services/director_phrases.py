@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from ..models import ProjectEDL
 from .backdrops import BACKDROP_PRESETS
+from .color_names import COLOR_WORD
 from .director_tools import (
     NARRATION_WORDS_PER_SEC,
     _covering,
@@ -492,6 +493,12 @@ _CAPTIONS = _rules(
     (r"\b(?:the\s+)?(?:words|text|writing|lettering)\s+"
      r"(?:on\s+(?:the\s+)?screen|(?:at|along|across)\s+the\s+bottom|under\s+the\s+video)", "the captions"),
     (r"\bthe\s+text\b", "the captions"),
+    # "Make the words yellow" restyles the captions. It does not name a word.
+    (rf"\b(make|turn|colou?r|paint|set|change|show|put)\s+the\s+words\s+"
+     rf"(?=(?:(?:to|in|a\s+(?:bit|little|lot))\s+)?(?:{COLOR_WORD}|#[0-9a-f]{{3}}|bigger|larger|smaller"
+     r"|uppercase|all\s+caps|capitals)\b)", r"\1 the captions "),
+    (r"\bthe\s+word\s+(?:that(?:'s|\s+is)\s+)?being\s+(?:spoken|said|read(?:\s+out)?)\b"
+     r"|\bthe\s+word\s+(?:i'?m|i\s+am)\s+saying\b", "the spoken word"),
     (r"^highlight\s+(?:the\s+|each\s+|every\s+)?words?\b.*$", "turn on the caption highlight"),
 )
 
@@ -1080,10 +1087,20 @@ _COLOR_PRESETS: tuple[tuple[re.Pattern[str], Call], ...] = tuple(
 )
 
 
+CAPTION_BACKGROUND = re.compile(
+    r"\bcaptions?(?:'s)?\s+(?:background|backdrop)\b"
+    r"|\b(?:background|backdrop)\s+(?:of|behind|for|on|to|under)\s+(?:the\s+)?captions?\b",
+    re.I,
+)
+
+
 def _backdrop_call(edl: ProjectEDL, clause: str) -> Call | None:
     """Backdrops named by shade or by a colour with no preset of that name."""
     text = scrub_quotes(clause)
     if not re.search(r"\b(?:backdrop|background|bg)\b", text, re.I) or "#" in text:
+        return None
+    if CAPTION_BACKGROUND.search(text):
+        # "The caption background" is the box behind the caption text.
         return None
     style = edl.style
     brightness = _BRIGHTNESS.get(style.backdrop)

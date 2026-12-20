@@ -1,8 +1,10 @@
 import type { CaptionPreset } from "../types/edl";
 import {
   CAPTION_BAND_PAD_Y,
+  CAPTION_PILL_ACCENT,
   CAPTION_PRESETS,
-  captionBandColor,
+  captionBoxColor,
+  captionLook,
   captionTextShadow,
   captionWordColor,
   captionWordStates,
@@ -46,7 +48,16 @@ function Miniature({ spec }: { spec: CaptionPresetSpec }) {
         className="mb-1.5 inline-flex items-center rounded-[5px] border border-white/12 bg-black/80 font-semibold leading-none tracking-tight"
         style={{ fontSize, padding: "0.34em 0.7em", gap: "0.35em" }}
       >
-        <span className="text-indigo-300">Say</span>
+        <span
+          className="rounded-[3px] text-white"
+          style={{
+            background: CAPTION_PILL_ACCENT,
+            margin: "-0.12em -0.14em",
+            padding: "0.12em 0.14em",
+          }}
+        >
+          Say
+        </span>
         <span className="text-white">it</span>
       </span>
     );
@@ -60,7 +71,9 @@ function Miniature({ spec }: { spec: CaptionPresetSpec }) {
       }`}
       style={{
         fontSize,
-        background: isBand ? captionBandColor() : undefined,
+        background: isBand
+          ? captionBoxColor(captionLook({ preset: spec.id }))
+          : undefined,
         padding: isBand ? `${CAPTION_BAND_PAD_Y}em 0` : undefined,
       }}
     >

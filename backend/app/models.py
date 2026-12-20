@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from typing import Literal, Optional
-from pydantic import BaseModel, Field
+import math
+import re
+from typing import Any, Literal, Optional, get_args
+
+from pydantic import BaseModel, Field, field_validator
 
 BackdropPreset = Literal[
     "midnight-indigo",
@@ -31,6 +34,26 @@ Backdrop = Literal[
 ]
 HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
 CaptionPreset = Literal["pill", "minimal", "outline", "band", "karaoke", "pop"]
+CaptionFont = Literal[
+    "default",
+    "inter",
+    "montserrat",
+    "roboto-slab",
+    "jetbrains-mono",
+    "bebas-neue",
+    "comfortaa",
+]
+CAPTION_SCALE_MIN = 0.5
+CAPTION_SCALE_MAX = 2.5
+_HEX_COLOR = re.compile(HEX_COLOR_PATTERN)
+
+
+def _is_number(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 class SourceMedia(BaseModel):
@@ -91,6 +114,43 @@ class CaptionStyle(BaseModel):
     highlightActiveWord: bool = True
     size: Literal["small", "medium", "large"] = "medium"
     preset: CaptionPreset = "pill"
+    font: CaptionFont = "default"
+    # Multiplies the small, medium or large size.
+    scale: float = Field(default=1.0, ge=CAPTION_SCALE_MIN, le=CAPTION_SCALE_MAX)
+    # None keeps the preset's own color.
+    textColor: Optional[str] = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    accentColor: Optional[str] = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    boxColor: Optional[str] = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    boxOpacity: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    uppercase: bool = False
+
+    # A saved project must still open when one of these values is one this
+    # version does not know, so each falls back instead of failing the load.
+    @field_validator("font", mode="before")
+    @classmethod
+    def _known_font(cls, value: Any) -> Any:
+        return value if value in get_args(CaptionFont) else "default"
+
+    @field_validator("scale", mode="before")
+    @classmethod
+    def _scale_in_range(cls, value: Any) -> Any:
+        if not _is_number(value):
+            return 1.0
+        return min(CAPTION_SCALE_MAX, max(CAPTION_SCALE_MIN, float(value)))
+
+    @field_validator("textColor", "accentColor", "boxColor", mode="before")
+    @classmethod
+    def _hex_or_unset(cls, value: Any) -> Any:
+        if isinstance(value, str) and _HEX_COLOR.match(value):
+            return value.lower()
+        return None
+
+    @field_validator("boxOpacity", mode="before")
+    @classmethod
+    def _opacity_in_range(cls, value: Any) -> Any:
+        if not _is_number(value):
+            return None
+        return min(1.0, max(0.0, float(value)))
 
 
 class VideoStyle(BaseModel):

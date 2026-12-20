@@ -9,7 +9,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-727%20passing-246047?style=flat-square" alt="727 passing tests (616 pytest + 111 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-1091%20passing-246047?style=flat-square" alt="1091 passing tests (957 pytest + 134 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -115,7 +115,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS v4, Lucide Icons, 
 | Editable timeline | Select a cut and drag its edges to trim or extend it, or press `Delete` to restore it. Mark a range with `Shift`+drag, the Select range button, or `I` / `O` at the playhead, then cut it, add a zoom over it, or play it once. Drag chapter markers to retime them and double-click to rename. Edges snap to word boundaries, cut edges, chapters and the playhead (hold `Alt` to turn snapping off). Zoom the timeline with the buttons or `Ctrl`/`⌘` + scroll; a label under the pointer shows the timecode and the word spoken there. |
 | OpenCV auto-zoom & Click-to-Zoom | Detect active typing and terminal regions automatically, prioritize recorded click markers, drag or resize zoom pills on the timeline, or click the preview stage to add manual focus points. |
 | Studio framing, chapters & captions | Light and dark studio themes, aspect ratios (`16:9`, `16:10`, `4:3`, square `1:1`, and vertical `9:16` for Reels, Shorts and TikTok), 18 gradient and solid backdrops plus custom colors, two-color blends and uploaded images with blur, padding, corner radius, drop shadow, caption position, size (S/M/L) and spoken-word highlight, lower-third chapter cards (`C`), and 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`). |
-| Caption styles | Captions come in six styles: Pill, Minimal, Outline, Band, Karaoke and Pop. Pick one in the Captions section or ask in Edit with Text (`use karaoke captions`, `back to the default captions`). The preview and the export draw each style the same way. |
+| Caption styles | Captions come in six styles: Pill, Minimal, Outline, Band, Karaoke and Pop. Pick one in the Captions section or ask in Edit with Text (`use karaoke captions`, `back to the default captions`). The preview and the export draw each style the same way. On top of a style you can pick a font, set the size (50% to 250%), choose text, spoken-word and box colors, use capitals, and reset it all. The CC button under the preview, or `S`, turns captions on and off. Edit with Text takes the same changes (`make the captions yellow`). |
 | Multi-platform export & subtitles | Render deterministic Studio 1080p MP4, compact Social 720p MP4, or 12fps two-pass palette Animated GIF with live progress, exact file size, inline playback preview, time-remapped `.SRT`/`.VTT` subtitle downloads, and one-click clean transcript copy. |
 
 ## Architecture
@@ -219,11 +219,11 @@ Run the verification script to execute backend `pytest`, frontend `Vitest`, cros
 Or run each stage on its own:
 
 ```powershell
-# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (616 tests)
+# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (957 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend engine & parity tests (111 tests) + TypeScript/Vite build
+# Frontend engine & parity tests (134 tests) + TypeScript/Vite build
 cd frontend
 npm test
 npm run build
@@ -240,8 +240,8 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 616 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 111 `Vitest` tests |
+| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 957 `pytest` tests |
+| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 134 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |

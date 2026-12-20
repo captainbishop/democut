@@ -617,7 +617,21 @@ export default function App() {
     setDirectorTab("chapters");
   }, []);
 
-  // Studio shortcuts: B / Z / E / ? / ← / → (ignored while typing or in modals).
+  // The player bar's CC button and the S key flip the same switch as the panel.
+  const handleToggleCaptions = useCallback(() => {
+    updateProject((edl) => ({
+      ...edl,
+      style: {
+        ...edl.style,
+        captions: {
+          ...edl.style.captions,
+          enabled: !edl.style.captions.enabled,
+        },
+      },
+    }));
+  }, [updateProject]);
+
+  // Studio shortcuts: B / Z / S / E / ? / ← / → (ignored while typing or in modals).
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -667,6 +681,9 @@ export default function App() {
       } else if (key === "v") {
         event.preventDefault();
         setVoiceoverOpen(true);
+      } else if (key === "s") {
+        event.preventDefault();
+        handleToggleCaptions();
       } else if (key === "e") {
         event.preventDefault();
         setExportOpen(true);
@@ -681,6 +698,7 @@ export default function App() {
     seekTo,
     handleAddZoomAtPlayhead,
     handleAddChapterAtPlayhead,
+    handleToggleCaptions,
     exportOpen,
     shortcutsOpen,
     voiceoverOpen,
@@ -1204,6 +1222,7 @@ export default function App() {
           onSeek={seekTo}
           onTogglePlay={togglePlay}
           onToggleBypass={() => setBypassEdits((prev) => !prev)}
+          onToggleCaptions={handleToggleCaptions}
           onAddManualZoom={handleAddManualZoom}
         />
         <DirectorPanel

@@ -5,15 +5,21 @@ from pathlib import Path
 
 import pytest
 
-from app.models import CutSegment, TranscriptWord, ZoomKeyframe
+from app.models import CaptionStyle, CutSegment, TranscriptWord, ZoomKeyframe
 from app.services.analyzer import compute_playback_spans
 from app.services.autozoom import evaluate_camera
-from app.services.caption_styles import caption_preset
+from app.services.caption_styles import (
+    caption_look,
+    caption_preset,
+    halo_is_light,
+    needs_guard,
+)
 from app.services.renderer import (
     CAPTION_SIZE_FACTORS,
     _caption_chunk,
     _caption_font_size,
     _caption_word_states,
+    _pill_metrics,
     _pop_caption_chunk,
 )
 
@@ -115,3 +121,54 @@ def test_caption_font_size_parity_with_frontend() -> None:
                     vector["minSize"],
                 )
                 assert actual == expected_px, f"{vector['preset']} {size} at {short_side}px"
+
+
+def test_scaled_caption_font_size_parity_with_frontend() -> None:
+    for vector in PARITY_VECTORS["captionScaledFontSizes"]:
+        for size, expected in vector["expected"].items():
+            for short_side, expected_px in zip(vector["shortSides"], expected):
+                actual = _caption_font_size(
+                    vector["preset"],
+                    CAPTION_SIZE_FACTORS[size],
+                    short_side,
+                    vector["minSize"],
+                    vector["scale"],
+                )
+                assert actual == expected_px, (
+                    f"{vector['preset']} {size} x{vector['scale']} at {short_side}px"
+                )
+
+
+@pytest.mark.parametrize(
+    "vector",
+    PARITY_VECTORS["captionLooks"],
+    ids=[json.dumps(vector["captions"]) for vector in PARITY_VECTORS["captionLooks"]],
+)
+def test_caption_look_parity_with_frontend(vector: dict) -> None:
+    look = caption_look(CaptionStyle(**vector["captions"]))
+    expected = vector["expected"]
+    assert {
+        "font": look.font,
+        "text": look.text,
+        "accent": look.accent,
+        "box": look.box,
+        "uppercase": look.uppercase,
+        "recolored": look.recolored,
+    } == {key: expected[key] for key in ("font", "text", "accent", "box", "uppercase", "recolored")}
+    assert abs(look.scale - expected["scale"]) <= EPS
+    assert abs(look.box_alpha - expected["boxAlpha"]) <= EPS
+
+
+def test_caption_halo_parity_with_frontend() -> None:
+    for vector in PARITY_VECTORS["captionHalos"]:
+        fill, box, alpha = vector["fill"], vector["box"], vector["boxAlpha"]
+        assert halo_is_light(fill) is vector["light"], f"halo of {fill}"
+        assert needs_guard(fill, box, alpha) is vector["guard"], (
+            f"{fill} on {box} at {alpha}"
+        )
+
+
+def test_pill_metrics_parity_with_frontend() -> None:
+    for vector in PARITY_VECTORS["captionPillMetrics"]:
+        actual = list(_pill_metrics(vector["fontSize"], vector["shrunk"]))
+        assert actual == vector["expected"], f"{vector['fontSize']}px shrunk={vector['shrunk']}"

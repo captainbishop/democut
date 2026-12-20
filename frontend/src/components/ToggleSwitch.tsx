@@ -23,7 +23,9 @@ export default function ToggleSwitch({
       title={title}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`studio-btn relative h-5 w-9 shrink-0 rounded-full disabled:cursor-not-allowed disabled:opacity-50 ${
+      // The ::after box widens the tap area to 40px on a touch screen
+      // without changing how the switch looks.
+      className={`studio-btn relative h-5 w-9 shrink-0 rounded-full after:absolute after:content-[''] disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:after:-inset-x-0.5 pointer-coarse:after:-inset-y-2.5 ${
         checked ? "bg-zinc-100" : "bg-zinc-800"
       }`}
     >
