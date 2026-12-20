@@ -9,7 +9,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-221%20passing-246047?style=flat-square" alt="221 passing tests (201 pytest + 20 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-243%20passing-246047?style=flat-square" alt="243 passing tests (213 pytest + 30 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -90,7 +90,7 @@ For hosted deployments (`DEMOCUT_REQUIRE_AUTH=true`), `backend/app/services/auth
 
 To avoid integer-snapped FFmpeg `zoompan` jitter, `renderer.py` pre-renders the backdrop canvas, Gaussian-blurred drop shadow, and 2x-supersampled rounded-corner mask once per job, applies floating-point sub-pixel crops with `cv2.warpAffine`, draws chapter cards and word-highlighted caption pills with Pillow, and pipes raw BGR24 frames into FFmpeg.
 
-For MP4 presets (`studio-1080p` and `social-720p`), kept audio segments are spliced with 15ms `acrossfade` transitions and normalized with EBU R128 `loudnorm` to prevent clicks or pops at cut boundaries. For `preview-gif`, frames render at 12fps through a two-pass FFmpeg palette filter (`palettegen` and `paletteuse`). [renderer.py](backend/app/services/renderer.py)
+For MP4 presets (`studio-1080p` and `social-720p`), kept audio segments are spliced with 15ms `acrossfade` transitions and normalized with EBU R128 `loudnorm` to prevent clicks or pops at cut boundaries. For `preview-gif`, frames render at 12fps to a lossless intermediate file, then FFmpeg builds one palette from every frame (`palettegen`) and applies it in a second pass (`paletteuse`), so memory stays flat however long the edit is. GIF export stops at 3:00 of edited time. [renderer.py](backend/app/services/renderer.py)
 
 ### Buildathon setup and AI disclosure
 
@@ -217,11 +217,11 @@ Run the verification script to execute backend `pytest`, frontend `Vitest`, cros
 Or run each stage on its own:
 
 ```powershell
-# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (201 tests)
+# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (213 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend engine & parity tests (20 tests) + TypeScript/Vite build
+# Frontend engine & parity tests (30 tests) + TypeScript/Vite build
 cd frontend
 npm test
 npm run build
@@ -238,8 +238,8 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 201 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 20 `Vitest` tests |
+| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 213 `pytest` tests |
+| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 30 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |

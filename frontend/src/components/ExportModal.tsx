@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -18,6 +18,12 @@ import type {
 import { getExportStatus } from "../api/client";
 import { formatClock } from "../lib/format";
 import { errorText } from "../lib/errors";
+import {
+  exportFailureText,
+  gifLengthNote,
+  isGifPreset,
+  previewBoxStyle,
+} from "../lib/exportPresets";
 import ErrorText from "./ErrorText";
 
 interface ExportModalProps {
@@ -52,7 +58,7 @@ const PRESET_OPTIONS: PresetOption[] = [
   {
     id: "preview-gif",
     title: "Animated GIF",
-    description: "Looping preview for READMEs & PRs · 12fps · palette GIF",
+    description: "Looping preview for READMEs & PRs · 12fps · no sound",
     icon: ImageIcon,
   },
 ];
@@ -107,9 +113,15 @@ export default function ExportModal({
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
-  // Reset to the preset selector whenever the modal opens.
+  // Hide closes the dialog while a render is still running. Reopening it for
+  // the same project picks that render back up.
+  const resumable = useRef(false);
+  resumable.current =
+    phase === "rendering" && job !== null && job.projectId === projectId;
+
+  // Otherwise start from the preset selector whenever the modal opens.
   useEffect(() => {
-    if (!open) return;
+    if (!open || resumable.current) return;
     setPreset("studio-1080p");
     setPhase("select");
     setJob(null);
@@ -135,14 +147,14 @@ export default function ExportModal({
             return;
           }
           if (status.status === "failed") {
-            setError(status.error || status.message || "The export didn't finish.\nTry again, or pick a smaller preset like 720p.");
+            setError(status.error || status.message || exportFailureText(status.preset));
             setPhase("error");
             return;
           }
           poll();
         } catch (err) {
           if (!cancelled) {
-            setError(errorText(err, "The export didn't finish.\nTry again, or pick a smaller preset like 720p."));
+            setError(errorText(err, exportFailureText(preset)));
             setPhase("error");
           }
         }
@@ -154,7 +166,7 @@ export default function ExportModal({
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [open, phase, activeJobId]);
+  }, [open, phase, activeJobId, preset]);
 
   useEffect(() => {
     if (!open) return;
@@ -177,7 +189,7 @@ export default function ExportModal({
       setJob(started);
       setStarting(false);
       if (started.status === "failed") {
-        setError(started.error || started.message || "The export didn't finish.\nTry again, or pick a smaller preset like 720p.");
+        setError(started.error || started.message || exportFailureText(preset));
         setPhase("error");
         return;
       }
@@ -188,7 +200,7 @@ export default function ExportModal({
       // Polling effect picks up the job id once state commits.
     } catch (err) {
       setStarting(false);
-      setError(errorText(err, "The export didn't finish.\nTry again, or pick a smaller preset like 720p."));
+      setError(errorText(err, exportFailureText(preset)));
       setPhase("error");
     }
   };
@@ -201,12 +213,13 @@ export default function ExportModal({
   };
 
   const progress = Math.round((job?.progress ?? 0) * 100);
-  const isGif = (job?.preset ?? preset) === "preview-gif";
+  const isGif = isGifPreset(job?.preset ?? preset);
+  const gifNote = gifLengthNote(editedDuration);
   const isRendering = phase === "rendering";
   const message =
     job?.message || (starting ? "Saving project & queueing render…" : "Preparing export…");
   const fileSize = formatFileSize(job?.fileSizeBytes);
-  const previewAspectRatio = aspectRatio.replace(":", " / ");
+  const previewStyle = previewBoxStyle(aspectRatio);
 
   return (
     <div
@@ -219,9 +232,9 @@ export default function ExportModal({
         role="dialog"
         aria-modal="true"
         aria-label="Export"
-        className="studio-card w-full max-w-lg rounded-2xl overflow-hidden"
+        className="studio-card flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-3.5">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
               {phase === "select" ? "Choose export format" : "Export"}
@@ -252,23 +265,28 @@ export default function ExportModal({
           </div>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="min-h-0 overflow-y-auto p-5 space-y-4">
           {phase === "select" ? (
             <div className="space-y-4">
               <div className="space-y-2">
                 {PRESET_OPTIONS.map((option) => {
                   const Icon = option.icon;
                   const selected = preset === option.id;
+                  const note = isGifPreset(option.id) ? gifNote : null;
+                  const blocked = note?.blocked ?? false;
                   return (
                     <button
                       key={option.id}
                       type="button"
                       onClick={() => setPreset(option.id)}
                       aria-pressed={selected}
-                      className={`studio-btn w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left ${
+                      disabled={blocked}
+                      className={`studio-btn w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left disabled:cursor-not-allowed ${
                         selected
                           ? "border-zinc-600 bg-zinc-900/80 ring-1 ring-zinc-400/30"
-                          : "border-zinc-800 bg-zinc-900/30 hover:border-zinc-700 hover:bg-zinc-900/60"
+                          : blocked
+                            ? "border-zinc-800 bg-zinc-900/30"
+                            : "border-zinc-800 bg-zinc-900/30 hover:border-zinc-700 hover:bg-zinc-900/60"
                       }`}
                     >
                       <span
@@ -281,15 +299,28 @@ export default function ExportModal({
                         <Icon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                        <span
+                          className={`flex items-center gap-2 text-xs font-semibold ${
+                            blocked ? "text-zinc-500" : "text-zinc-100"
+                          }`}
+                        >
                           {option.title}
                           <span className="rounded-md border border-zinc-800 bg-zinc-950/60 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-400">
                             {RESOLUTIONS[option.id][aspectRatio]}
                           </span>
                         </span>
-                        <span className="block text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                        <span
+                          className={`block text-[11px] mt-0.5 leading-relaxed ${
+                            blocked ? "text-zinc-500" : "text-zinc-400"
+                          }`}
+                        >
                           {option.description}
                         </span>
+                        {note && (
+                          <span className="block text-[11px] text-amber-300 mt-1 leading-relaxed">
+                            {note.text}
+                          </span>
+                        )}
                       </span>
                       <span
                         className={`h-4 w-4 shrink-0 rounded-full border flex items-center justify-center ${
@@ -353,7 +384,7 @@ export default function ExportModal({
               <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3.5 py-2.5 text-xs text-emerald-200">
                 <span className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  Export complete — ready to download
+                  Export complete. Ready to download.
                 </span>
                 {fileSize && (
                   <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-100">
@@ -364,18 +395,19 @@ export default function ExportModal({
               {isGif ? (
                 <img
                   src={job.outputUrl}
-                  alt="Animated GIF preview"
-                  className="w-full rounded-xl border border-zinc-800 bg-black"
+                  alt="Preview of the exported GIF"
+                  className="mx-auto block rounded-xl border border-zinc-800 bg-black object-contain"
+                  style={previewStyle}
                 />
               ) : (
                 <video
                   src={job.outputUrl}
                   controls
-                  className="w-full rounded-xl border border-zinc-800 bg-black object-contain"
-                  style={{ aspectRatio: previewAspectRatio }}
+                  className="mx-auto block rounded-xl border border-zinc-800 bg-black object-contain"
+                  style={previewStyle}
                 />
               )}
-              <div className="flex items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={handleExportAnother}
@@ -423,7 +455,14 @@ export default function ExportModal({
                   </span>
                   <span className="tabular-nums text-zinc-400">{progress}%</span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900 border border-zinc-800">
+                <div
+                  role="progressbar"
+                  aria-label="Export progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progress}
+                  className="h-2 w-full overflow-hidden rounded-full bg-zinc-900 border border-zinc-800"
+                >
                   <div
                     className="h-full rounded-full bg-zinc-100 transition-[width] duration-500"
                     style={{ width: `${Math.max(progress, starting ? 4 : 0)}%` }}

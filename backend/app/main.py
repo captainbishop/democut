@@ -83,9 +83,15 @@ from .services.ffmpeg_utils import (
     resolve_ffmpeg,
     resolve_ffprobe,
 )
-from .errors import describe_error, describe_validation_error, friendly_job_error, logger as error_logger
+from .errors import (
+    FriendlyError,
+    describe_error,
+    describe_validation_error,
+    friendly_job_error,
+    logger as error_logger,
+)
 from .services.rate_limit import enforce_rate_limit, rate_limiter
-from .services.renderer import render_project
+from .services.renderer import ExportNotPossible, plan_export, render_project
 from .services.repo_demo import create_repo_demo_project
 from .services.sample_demo import create_sample_project
 from .services.subtitles import export_subtitles
@@ -1223,6 +1229,17 @@ def _update_export_job(job_id: str, **updates: object) -> None:
             EXPORT_JOBS[job_id] = job.model_copy(update=updates)
 
 
+# The shared export hint suggests 720p, which is larger than a GIF.
+_GIF_FAILURE_TEXT = (
+    "The GIF export didn't finish.\n"
+    "Try again. If it fails again, shorten the edit or export an MP4 instead."
+)
+
+
+def _export_refusal_text(exc: ExportNotPossible) -> str:
+    return f"{exc}\n{exc.hint}" if exc.hint else str(exc)
+
+
 def _export_worker(
     job_id: str,
     project_id: str,
@@ -1258,8 +1275,13 @@ def _export_worker(
             error=None,
             fileSizeBytes=file_size,
         )
+    except ExportNotPossible as exc:
+        reason = _export_refusal_text(exc)
+        _update_export_job(job_id, status="failed", message=reason, error=reason)
     except Exception as exc:
         friendly = friendly_job_error(str(exc), "export")
+        if preset == "preview-gif":
+            friendly = _GIF_FAILURE_TEXT
         _update_export_job(
             job_id,
             status="failed",
@@ -1273,11 +1295,20 @@ def start_export(
     project_id: str,
     request: ExportRequest | None = None,
     user: AuthUser | None = Depends(_require_user_if_hosted),
-) -> ExportJobStatus:
+) -> ExportJobStatus | JSONResponse:
     proj_dir = _project_dir(project_id, user)
     edl = _load_edl(proj_dir)
     options = request or ExportRequest()
     preset = options.preset
+    try:
+        plan_export(edl, preset)
+    except ExportNotPossible as exc:
+        return JSONResponse(
+            status_code=400,
+            content=FriendlyError(
+                code="export_not_possible", detail=str(exc), hint=exc.hint
+            ).as_dict(),
+        )
     job_id = uuid.uuid4().hex[:12]
     job = ExportJobStatus(
         jobId=job_id,

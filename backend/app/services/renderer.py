@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -48,11 +49,27 @@ PRESET_DIMENSIONS: dict[str, dict[str, tuple[int, int]]] = {
     },
 }
 
-_GIF_FILTER = (
-    "split[s0][s1];"
-    "[s0]palettegen=stats_mode=diff[p];"
-    "[s1][p]paletteuse=dither=bayer:bayer_scale=3"
+# The palette is built from every frame, then applied in a second pass.
+# A finer Bayer scale keeps the dither pattern out of flat dark areas.
+_GIF_PALETTE_FILTER = "palettegen=stats_mode=full"
+_GIF_ENCODE_FILTER = (
+    "[0:v][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
 )
+
+# Past this a GIF takes minutes to encode and can run to tens of megabytes.
+GIF_MAX_DURATION_SEC = 180.0
+
+# Share of the progress bar a GIF spends on each stage after "Preparing".
+_GIF_PALETTE_PROGRESS = 0.70
+_GIF_ENCODE_PROGRESS = 0.75
+
+
+class ExportNotPossible(ValueError):
+    """The edit can't be exported as asked. The message and hint are shown to users."""
+
+    def __init__(self, message: str, hint: str = "") -> None:
+        super().__init__(message)
+        self.hint = hint
 
 
 @dataclass(frozen=True)
@@ -629,6 +646,131 @@ def _splice_audio(
         raise RuntimeError(f"FFmpeg audio splice failed: {proc.stderr[-800:]}")
 
 
+def _format_clock(seconds: float) -> str:
+    whole = int(round(seconds))
+    return f"{whole // 60}:{whole % 60:02d}"
+
+
+def plan_export(edl: ProjectEDL, preset: ExportPreset) -> list[PlaybackSpan]:
+    """Return the spans to render, or raise ExportNotPossible with the reason."""
+    spans = compute_playback_spans(
+        edl.source.duration,
+        edl.cuts,
+        edl.style.silenceMode,
+        edl.style.silenceSpeed,
+    )
+    if not spans:
+        raise ExportNotPossible(
+            "All content is cut; restore at least one segment before exporting."
+        )
+    spec = _PRESET_SPECS.get(preset)
+    if spec is not None and spec.is_gif:
+        duration = sum(
+            (span.end - span.start) / max(1e-6, span.speed) for span in spans
+        )
+        # Half a second of slack so an edit shown as 3:00 is never refused.
+        if duration > GIF_MAX_DURATION_SEC + 0.5:
+            raise ExportNotPossible(
+                f"This edit runs {_format_clock(duration)}, and GIF export stops "
+                f"at {_format_clock(GIF_MAX_DURATION_SEC)}.",
+                hint="Cut it down, or export an MP4 instead.",
+            )
+    return spans
+
+
+def _allocate_frames(spans: list[PlaybackSpan], fps: int) -> list[int]:
+    """Frames per span, rounded on the running output timeline.
+
+    Rounding each span on its own lets the error add up across cuts, and at
+    12fps a heavily cut edit ends up visibly shorter or longer than it should.
+    """
+    counts: list[int] = []
+    elapsed = 0.0
+    placed = 0
+    for span in spans:
+        elapsed += (span.end - span.start) / max(1e-6, span.speed)
+        boundary = int(math.floor(elapsed * fps + 0.5))
+        counts.append(max(0, boundary - placed))
+        placed = max(placed, boundary)
+    if placed == 0 and counts:
+        counts[0] = 1
+    return counts
+
+
+def _encode_gif(
+    ffmpeg: str,
+    frames_path: Path,
+    output_path: Path,
+    frame_count: int,
+    report: Callable[[float, str], None],
+) -> None:
+    """Turn the lossless frames file into a looping GIF with one shared palette."""
+    palette_path = frames_path.with_name("palette.png")
+    report(_GIF_PALETTE_PROGRESS, "Building color palette")
+    palette = subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-i",
+            str(frames_path),
+            "-vf",
+            _GIF_PALETTE_FILTER,
+            "-frames:v",
+            "1",
+            "-update",
+            "1",
+            str(palette_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if palette.returncode != 0:
+        raise RuntimeError(f"FFmpeg GIF palette failed: {palette.stderr[-800:]}")
+
+    cmd = [
+        ffmpeg,
+        "-y",
+        "-i",
+        str(frames_path),
+        "-i",
+        str(palette_path),
+        "-lavfi",
+        _GIF_ENCODE_FILTER,
+        "-loop",
+        "0",
+        "-progress",
+        "pipe:1",
+        "-nostats",
+        str(output_path),
+    ]
+    with tempfile.TemporaryFile(mode="w+b") as stderr_file:
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=stderr_file, text=True
+        )
+        try:
+            assert proc.stdout is not None
+            total = max(1, frame_count)
+            for line in proc.stdout:
+                key, _, value = line.strip().partition("=")
+                if key != "frame" or not value.isdigit():
+                    continue
+                done = min(total, int(value))
+                report(
+                    _GIF_ENCODE_PROGRESS
+                    + (0.99 - _GIF_ENCODE_PROGRESS) * done / total,
+                    f"Encoding GIF frame {done}/{total}",
+                )
+            returncode = proc.wait()
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        if returncode != 0:
+            stderr_file.seek(0)
+            stderr_tail = stderr_file.read()[-1200:].decode("utf-8", errors="replace")
+            raise RuntimeError(f"FFmpeg GIF encode failed ({returncode}): {stderr_tail}")
+
+
 def render_project(
     project_dir: Path,
     edl: ProjectEDL,
@@ -642,16 +784,7 @@ def render_project(
     preset_key = preset if preset in _PRESET_SPECS else "studio-1080p"
     spec = _PRESET_SPECS[preset_key]
 
-    spans = compute_playback_spans(
-        edl.source.duration,
-        edl.cuts,
-        edl.style.silenceMode,
-        edl.style.silenceSpeed,
-    )
-    if not spans:
-        raise ValueError(
-            "All content is cut; restore at least one segment before exporting."
-        )
+    spans = plan_export(edl, preset_key)
 
     def report(progress: float, message: str) -> None:
         if progress_cb is not None:
@@ -715,6 +848,7 @@ def render_project(
     ffmpeg = resolve_ffmpeg()
     temp_audio = project_dir / "rendered_audio.m4a"
     audio_path: Path | None = None
+    gif_work_dir: Path | None = None
     cap = cv2.VideoCapture(str(source_video))
     if not cap.isOpened():
         raise RuntimeError(f"Unable to open source video: {source_video}")
@@ -722,6 +856,14 @@ def render_project(
     proc: subprocess.Popen[bytes] | None = None
     stderr_file = tempfile.TemporaryFile(mode="w+b")
     try:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if spec.is_gif:
+            # Building the palette in the same FFmpeg run as the encode makes
+            # it hold every frame in memory, about 2 MB each. The frames go to
+            # a lossless file first and the GIF is encoded from that.
+            gif_work_dir = Path(
+                tempfile.mkdtemp(prefix="gif-", dir=output_path.parent)
+            )
         if not spec.is_gif and edl.source.hasAudio:
             report(0.08, "Splicing audio")
             _splice_audio(
@@ -740,11 +882,9 @@ def render_project(
             src_fps = float(TARGET_FPS)
         total_src_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
 
-        segment_counts = [
-            max(1, int(round(((span.end - span.start) / span.speed) * fps)))
-            for span in spans
-        ]
+        segment_counts = _allocate_frames(spans, fps)
         total_output_frames = sum(segment_counts)
+        frame_progress_span = (_GIF_PALETTE_PROGRESS - 0.15) if spec.is_gif else 0.80
         written = 0
         last_reported = -1
 
@@ -762,14 +902,18 @@ def render_project(
             "-i",
             "pipe:0",
         ]
-        if spec.is_gif:
+        if gif_work_dir is not None:
+            frames_path = gif_work_dir / "frames.mp4"
             cmd.extend(
                 [
-                    "-vf",
-                    _GIF_FILTER,
-                    "-loop",
+                    "-an",
+                    "-c:v",
+                    "libx264rgb",
+                    "-preset",
+                    "ultrafast",
+                    "-qp",
                     "0",
-                    str(output_path),
+                    str(frames_path),
                 ]
             )
         else:
@@ -805,7 +949,6 @@ def render_project(
                 ]
             )
 
-        output_path.parent.mkdir(parents=True, exist_ok=True)
         proc = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE,
@@ -818,22 +961,32 @@ def render_project(
 
         last_src_index = -1
         last_frame: np.ndarray | None = None
+        next_src_index = 0
+        # A 12fps export and fast-forwarded pauses step over source frames.
+        # Decoding past a short gap is far cheaper than a seek, which restarts
+        # from the previous keyframe.
+        max_skip = int(round(src_fps * 2))
 
         def read_source_frame(index: int) -> np.ndarray:
-            nonlocal last_src_index, last_frame
+            nonlocal last_src_index, last_frame, next_src_index
             if total_src_frames > 0:
                 index = max(0, min(total_src_frames - 1, index))
             else:
                 index = max(0, index)
             if index == last_src_index and last_frame is not None:
                 return last_frame
-            if index != last_src_index + 1:
+            if next_src_index < index <= next_src_index + max_skip:
+                while next_src_index < index and cap.grab():
+                    next_src_index += 1
+            if next_src_index != index:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, float(index))
+                next_src_index = index
             ok, frame = cap.read()
             if not ok or frame is None:
                 if last_frame is not None:
                     return last_frame
                 raise RuntimeError(f"Failed to read source frame at index {index}")
+            next_src_index = index + 1
             last_src_index = index
             last_frame = frame
             return frame
@@ -905,7 +1058,7 @@ def render_project(
                 if percent_step != last_reported:
                     last_reported = percent_step
                     report(
-                        0.15 + 0.80 * fraction,
+                        0.15 + frame_progress_span * fraction,
                         f"Rendering frame {written}/{total_output_frames}",
                     )
 
@@ -919,6 +1072,9 @@ def render_project(
             stderr_file.seek(0)
             stderr_tail = stderr_file.read()[-1200:].decode("utf-8", errors="replace")
             raise RuntimeError(f"FFmpeg video encode failed ({returncode}): {stderr_tail}")
+
+        if gif_work_dir is not None:
+            _encode_gif(ffmpeg, frames_path, output_path, written, report)
 
         report(1.0, "Export complete")
         return output_path
@@ -938,6 +1094,8 @@ def render_project(
     finally:
         cap.release()
         stderr_file.close()
+        if gif_work_dir is not None:
+            shutil.rmtree(gif_work_dir, ignore_errors=True)
         if temp_audio.exists():
             try:
                 temp_audio.unlink()
