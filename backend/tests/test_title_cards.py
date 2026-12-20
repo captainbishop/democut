@@ -325,7 +325,7 @@ def test_auto_ground_follows_the_backdrop() -> None:
 def test_accent_and_font_fall_back_when_the_project_has_none() -> None:
     style = VideoStyle()
     card = TitleCard(id="c", start=0, lines=["A"])
-    assert tc.card_accent(card, style) == "#f97316"
+    assert tc.card_accent(card, style) == "#818cf8"
     assert tc.card_accent(card.model_copy(update={"accent": "#22c55e"}), style) == "#22c55e"
     assert tc.heading_font(style)["id"] == "inter"
 
@@ -399,7 +399,7 @@ def test_settled_card_fills_the_frame_and_draws_its_text_in_place() -> None:
 def test_words_show_the_accent_while_they_arrive() -> None:
     card = TitleCard(id="c", start=2.0, duration=3.0, lines=["Cloud agents."], ground="dark")
     renderer = _renderer([card])
-    accent = hex_to_rgb("#f97316")
+    accent = hex_to_rgb("#818cf8")
     x0, y0, x1, y1 = _text_box(renderer, card)
     arriving, settled = _frame(), _frame()
     renderer.apply(arriving, 2.55)

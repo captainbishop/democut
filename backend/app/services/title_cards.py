@@ -22,7 +22,7 @@ TITLE_CARDS: dict[str, Any] = {
     "maxLineChars": 80,
     "maxChipChars": 24,
     "maxWordmarkChars": 40,
-    "defaultAccent": "#f97316",
+    "defaultAccent": "#818cf8",
     "defaultFont": "inter",
     "fadeSec": 0.2,
     "minVisibleSec": 0.4,
