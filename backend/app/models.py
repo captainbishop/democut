@@ -424,6 +424,12 @@ class GenerationReceipt(BaseModel):
     targetDurationSec: int = 60
     plannedSteps: int = 0
     recordedSteps: int = 0
+    # Length of the finished take, next to the length that was asked for.
+    recordedDurationSec: Optional[float] = None
+    # Director calls the local director answered in place of Nexus, and why.
+    fallbacks: list[str] = Field(default_factory=list)
+    # Plain sentences about what the walkthrough could and could not show.
+    notes: list[str] = Field(default_factory=list)
 
 
 class PointerEvent(BaseModel):

@@ -115,6 +115,8 @@ class DemoPlan:
     engine: str = "local"
     model: str | None = None
     latency_ms: int | None = None
+    # Director calls the local director answered in place of Nexus, and why.
+    fallbacks: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -219,10 +221,19 @@ def list_targets(dom: dict[str, Any], viewport_h: int) -> list[dict[str, Any]]:
     return targets
 
 
+AUTH_PATH_RE = re.compile(r"(log-?in|sign-?in|sign-?up|register|auth|account|oauth|sso)", re.I)
+PAGE_LINK_RE = re.compile(r"^(?![a-z][a-z0-9+.-]*:|//)[^#]", re.I)
+
+
+def is_page_link(href: str) -> bool:
+    """A relative link to another page of the same site."""
+    return bool(href) and bool(PAGE_LINK_RE.match(href)) and not AUTH_PATH_RE.search(href)
+
+
 def click_is_safe(label: str, href: str) -> bool:
     if UNSAFE_ACTION_RE.search(label) or AUTH_ACTION_RE.search(label):
         return False
-    return not href or href.startswith("#")
+    return not href or href.startswith("#") or is_page_link(href)
 
 
 def field_is_typeable(input_type: str, label: str, name: str) -> bool:
@@ -356,10 +367,13 @@ class LocalDirector:
             # Something opened over the page. Look at it once, then close it.
             proposals.append({"action": "press", "text": "Escape"})
 
+        # Other pages of the site are visited after this page has been shown in full.
         clickable = [
             t
             for t in controls
-            if click_is_safe(str(t["label"]), str(t.get("href") or "")) and fresh("click", t)
+            if click_is_safe(str(t["label"]), str(t.get("href") or ""))
+            and not is_page_link(str(t.get("href") or ""))
+            and fresh("click", t)
         ]
         clickable.sort(key=self._appeal, reverse=True)
         for target in clickable[:2]:
@@ -406,32 +420,53 @@ class LocalDirector:
         actions: list[Action],
         target_sec: int,
     ) -> dict[str, Any]:
+        """Write a script that fills its word budget with what the page says.
+
+        Each line starts with what the step does, then takes whole sentences
+        from the page (section text, the description, headings and labels)
+        until it reaches its share of words. No sentence is said twice.
+        """
         opening_words, step_words, closing_words = word_budget(target_sec, len(actions), treatment)
         name = _squash(brief.get("display_name") or brief.get("product")) or "This product"
         hook = _squash(brief.get("problem_hook") or brief.get("page_description"))
         features = [
             _squash(item.get("title")) for item in brief.get("features") or [] if item.get("title")
         ]
+        used: set[str] = set()
+        sections = _page_sections(brief)
+        general = _page_sentences(brief, sections)
 
         opening = hook or f"{name} puts its whole workflow on one screen."
         if features and opening_words >= 22:
             opening += f" {name} answers that with {_join_names(features[:3])}."
-        opening += " Here it is, live."
+        used.update(sentence.casefold() for sentence in _split_sentences(opening))
+        opening = _fill(opening, general, opening_words - 4, used) + " Here it is, live."
 
         lines = []
         chapter = ""
+        visits: dict[str, int] = {}
         for index, action in enumerate(actions):
             # A new chapter starts when the screen changes.
             if not chapter or action.kind == "scroll" or action.note.startswith(("opens", "switches")):
                 chapter = clean_chapter(action.label, "Walkthrough")
-            lines.append(
-                {"step": index + 1, "chapter": chapter, "narration": self._line(action, index, step_words)}
-            )
+            seen = visits.get(action.label.casefold(), 0)
+            visits[action.label.casefold()] = seen + 1
+            line = self._line(action, index, step_words, revisit=seen)
+            for sentence in _split_sentences(line):
+                used.add(sentence.casefold())
+            if action.kind == "scroll":
+                own = _split_sentences(sections.get(action.label.casefold(), "")) + _split_sentences(action.note)
+                line = _fill(line, own, step_words, used, stretch=1.3)
+            line = _fill(line, general + _step_extras(action, name), step_words, used)
+            lines.append({"step": index + 1, "chapter": chapter, "narration": line})
 
         where = _squash(brief.get("live_url")) or (
             f"github.com/{brief['repo_slug']}" if brief.get("repo_slug") else _squash(brief.get("url"))
         )
         where = re.sub(r"^https?://", "", where).rstrip("/")
+        if re.match(r"^(localhost|\d{1,3}(\.\d{1,3}){3}|\[)", where):
+            # A local address means nothing to a viewer.
+            where = ""
         closing = f"That is {name}."
         if where:
             closing += f" Try it yourself at {where}."
@@ -442,7 +477,7 @@ class LocalDirector:
         }
 
     @staticmethod
-    def _line(action: Action, index: int, words: int) -> str:
+    def _line(action: Action, index: int, words: int, revisit: int = 0) -> str:
         # Long labels (a project card, say) are cut to their first few words.
         label = action.label if len(action.label) <= 32 else " ".join(action.label.split()[:4])
         note = action.note
@@ -451,17 +486,94 @@ class LocalDirector:
             line = f"{lead}{label} {note}." if note else f"{lead}{label} is one click away."
         elif action.kind == "type":
             line = f"{lead}typing {action.text} into {label} {note or 'fills in the field'}."
+        elif action.kind == "scroll" and revisit:
+            line = ("Back at {0}.", "{0}, once more.", "One last look at {0}.", "Again, {0}.")[(revisit - 1) % 4].format(label)
         elif action.kind == "scroll":
+            # The section's own text is added by the script writer, once.
             line = f"Further down, {label}."
-            # Read the section's first sentence if it is short enough to say whole.
-            sentence = re.split(r"(?<=[.!?])\s+", note)[0] if note != "comes into view" else ""
-            if sentence and len(sentence.split()) <= max(14, int(words * 1.6)):
-                line += f" {sentence}"
         elif action.kind == "press":
             line = "Closing that returns to the main view."
+        elif revisit:
+            line = ("Once more, {0}.", "Back to {0}.", "{0}, one more time.", "Again, {0}.")[(revisit - 1) % 4].format(label)
         else:
             line = ("This is {0}.", "Over here, {0}.", "{0} sits right here.")[index % 3].format(label)
         return line[:1].upper() + line[1:]
+
+
+def _split_sentences(text: Any) -> list[str]:
+    """Whole sentences of a useful length, each ending in punctuation."""
+    out = []
+    for part in re.split(r"(?<=[.!?])\s+", _squash(text)):
+        part = part.strip()
+        if not part or not 3 <= len(part.split()) <= 40:
+            continue
+        if part[-1] not in ".!?":
+            part += "."
+        out.append(part[:1].upper() + part[1:])
+    return out
+
+
+def _page_sections(brief: dict[str, Any]) -> dict[str, str]:
+    sections: dict[str, str] = {}
+    for item in brief.get("page_sections") or []:
+        if isinstance(item, dict) and item.get("heading"):
+            sections.setdefault(_squash(item["heading"]).casefold(), _squash(item.get("blurb")))
+    return sections
+
+
+def _page_sentences(brief: dict[str, Any], sections: dict[str, str]) -> list[str]:
+    pool: list[str] = []
+    pool += _split_sentences(brief.get("page_description"))
+    for item in brief.get("features") or []:
+        if isinstance(item, dict):
+            pool += _split_sentences(item.get("description") or item.get("detail"))
+    for blurb in sections.values():
+        pool += _split_sentences(blurb)
+    headings = [h for h in (_squash(i.get("heading")) for i in brief.get("page_sections") or [] if isinstance(i, dict)) if h]
+    if len(headings) >= 2:
+        pool.append(f"The page is organised into {_join_names(headings[:5])}.")
+    controls = [_squash(label) for label in brief.get("page_controls") or [] if _squash(label)]
+    if len(controls) >= 2:
+        pool.append(f"The main controls are {_join_names(controls[:4])}.")
+    return pool
+
+
+def _step_extras(action: Action, name: str) -> list[str]:
+    """Plain statements about the step itself, used once the page has nothing new to say."""
+    label = action.label if len(action.label) <= 40 else " ".join(action.label.split()[:5])
+    if action.kind == "scroll":
+        return [
+            f"The {label} section has a place of its own on the page.",
+            f"Take a moment to read what {label} covers.",
+            f"{label} is part of what {name} shows a first-time visitor.",
+        ]
+    if action.kind in ("click", "type"):
+        return [
+            f"{label} works without signing in.",
+            f"The {label} control answers straight away.",
+            f"This is the kind of step people repeat every day in {name}.",
+        ]
+    return [
+        f"{label} is one of the controls {name} puts up front.",
+        f"The pointer rests on {label} so you can see where it sits.",
+        f"{label} is within easy reach from this screen.",
+    ]
+
+
+def _fill(line: str, pool: list[str], words: int, used: set[str], stretch: float = 1.15) -> str:
+    """Add whole, unused sentences from ``pool`` until ``line`` is close to ``words`` long."""
+    count = len(line.split())
+    for sentence in pool:
+        if count >= words * 0.85:
+            break
+        key = sentence.casefold()
+        size = len(sentence.split())
+        if key in used or count + size > words * stretch + 2:
+            continue
+        used.add(key)
+        line = f"{line} {sentence}"
+        count += size
+    return line
 
 
 def _join_names(names: list[str]) -> str:
@@ -615,6 +727,13 @@ def _tool_arguments(data: dict[str, Any], tool_name: str) -> dict[str, Any] | No
     return None
 
 
+def _finish_reason(data: Any) -> str:
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        return str(choices[0].get("finish_reason") or "")
+    return ""
+
+
 class NexusDirector:
     """Directs through Fireworks Nexus Auto, on open-weight models."""
 
@@ -630,35 +749,63 @@ class NexusDirector:
         self.latency_ms: int | None = 0
 
     def _ask(self, tool: dict[str, Any], prompt: str, payload: dict[str, Any], max_tokens: int) -> dict[str, Any]:
-        started = time.perf_counter()
-        try:
-            response = httpx.post(
-                FIREWORKS_CHAT_URL,
-                headers=self._headers,
-                json={
-                    "model": self._requested_model,
-                    "temperature": 0.3,
-                    "max_tokens": max_tokens,
-                    "messages": [
-                        {"role": "system", "content": prompt},
-                        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-                    ],
-                    "tools": [tool],
-                    "tool_choice": "auto",
-                },
-                timeout=FIREWORKS_TIMEOUT_SEC,
+        """Call one tool. A cut-off or malformed answer is retried once with a higher token ceiling.
+
+        ``auto`` can route to models that reason before they answer, and those
+        spend part of the ceiling before the tool call starts.
+        """
+        name = tool["function"]["name"]
+        ceiling = max_tokens
+        problem = "no usable answer"
+        for attempt in (1, 2):
+            started = time.perf_counter()
+            try:
+                response = httpx.post(
+                    FIREWORKS_CHAT_URL,
+                    headers=self._headers,
+                    json={
+                        "model": self._requested_model,
+                        "temperature": 0.3,
+                        "max_tokens": ceiling,
+                        "messages": [
+                            {"role": "system", "content": prompt},
+                            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                        ],
+                        "tools": [tool],
+                        # The second try names the tool, so a model that answered in prose has to call it.
+                        "tool_choice": "auto"
+                        if attempt == 1
+                        else {"type": "function", "function": {"name": name}},
+                    },
+                    timeout=FIREWORKS_TIMEOUT_SEC,
+                )
+                response.raise_for_status()
+                data = response.json()
+            except Exception as exc:
+                logger.info("Director call %s attempt %d: failed, request error %s", name, attempt, type(exc).__name__)
+                raise DirectorError(f"{name}: {exc}") from exc
+            finally:
+                self.latency_ms = (self.latency_ms or 0) + int(round((time.perf_counter() - started) * 1000))
+            finish = _finish_reason(data)
+            try:
+                arguments = _tool_arguments(data, name)
+                if arguments is None:
+                    problem = "no usable answer"
+            except (ValueError, TypeError) as exc:
+                arguments = None
+                problem = str(exc)
+            logger.info(
+                "Director call %s attempt %d: %s, finish reason %s",
+                name,
+                attempt,
+                "ok" if arguments is not None else "unusable answer",
+                finish or "unknown",
             )
-            response.raise_for_status()
-            data = response.json()
-            arguments = _tool_arguments(data, tool["function"]["name"])
-        except Exception as exc:
-            raise DirectorError(f"{tool['function']['name']}: {exc}") from exc
-        finally:
-            self.latency_ms = (self.latency_ms or 0) + int(round((time.perf_counter() - started) * 1000))
-        if arguments is None:
-            raise DirectorError(f"{tool['function']['name']}: no usable answer")
-        self.model = str(data.get("model") or self._requested_model)
-        return arguments
+            if arguments is not None:
+                self.model = str(data.get("model") or self._requested_model)
+                return arguments
+            ceiling = min(16000, ceiling * 2)
+        raise DirectorError(f"{name}: {problem}")
 
     def choose_treatment(
         self, brief: dict[str, Any], screen: dict[str, Any], target_sec: int
@@ -667,7 +814,7 @@ class NexusDirector:
             _TREATMENT_TOOL,
             _TREATMENT_PROMPT,
             {"brief": brief, "screen": _screen_for_prompt(screen), "target_seconds": target_sec},
-            max_tokens=300,
+            max_tokens=1200,
         )
         style = clip_words(answer.get("style"), 30)
         if not style:
@@ -704,7 +851,7 @@ class NexusDirector:
                 ],
                 "screen": _screen_for_prompt(screen),
             },
-            max_tokens=400,
+            max_tokens=3000,
         )
         if answer.get("done") and not answer.get("actions"):
             return []
@@ -745,7 +892,7 @@ class NexusDirector:
                     for index, action in enumerate(actions)
                 ],
             },
-            max_tokens=min(2400, 500 + target_sec * 9),
+            max_tokens=min(12000, 3000 + target_sec * 50),
         )
 
 
@@ -762,29 +909,54 @@ def _screen_for_prompt(screen: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# A session falls back to the local director for the rest of a take
+# A session falls back to the local director call by call
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class DirectorSession:
-    """Runs one take. If Nexus fails once, the local director finishes the job."""
+    """Runs one take.
+
+    A failed Nexus call is answered by the local director for that call only.
+    The local director takes over the rest of the take when Nexus has not
+    answered once yet, or after several failures in a row.
+    """
 
     primary: NexusDirector | LocalDirector
     local: LocalDirector = field(default_factory=LocalDirector)
     degraded: bool = False
+    successes: int = 0
+    failures_in_row: int = 0
+    fallbacks: list[str] = field(default_factory=list)
+
+    MAX_FAILURES_IN_ROW = 3
 
     @property
     def active(self) -> NexusDirector | LocalDirector:
         return self.local if self.degraded else self.primary
 
+    @property
+    def engine(self) -> str:
+        if self.primary is self.local or self.successes == 0:
+            return "local"
+        return self.primary.engine
+
     def _run(self, method: str, *args: Any) -> Any:
         if not self.degraded and self.primary is not self.local:
             try:
-                return getattr(self.primary, method)(*args)
+                result = getattr(self.primary, method)(*args)
             except DirectorError as exc:
-                logger.warning("Nexus director handed over to the local director: %s", exc)
-                self.degraded = True
+                self.fallbacks.append(str(exc)[:200])
+                self.failures_in_row += 1
+                if self.successes == 0 or self.failures_in_row >= self.MAX_FAILURES_IN_ROW:
+                    logger.warning("Nexus director handed over to the local director: %s", exc)
+                    self.degraded = True
+                else:
+                    logger.warning("Local director answered this call instead of Nexus: %s", exc)
+            else:
+                self.successes += 1
+                self.failures_in_row = 0
+                return result
         return getattr(self.local, method)(*args)
 
     def choose_treatment(self, brief: dict[str, Any], screen: dict[str, Any], target_sec: int) -> Treatment:
@@ -810,7 +982,7 @@ class DirectorSession:
         raw = self._run("write_script", treatment, brief, actions, target_sec)
         filler = self.local.write_script(treatment, brief, actions, target_sec)
         opening, lines, closing = fit_script(raw, filler, actions, treatment, target_sec)
-        director = self.active
+        nexus = self.engine == "nexus"
         return DemoPlan(
             treatment=treatment,
             opening=opening,
@@ -818,9 +990,10 @@ class DirectorSession:
             lines=lines,
             closing=closing,
             target_sec=target_sec,
-            engine=director.engine,
-            model=director.model,
-            latency_ms=director.latency_ms if director.engine == "nexus" else None,
+            engine="nexus" if nexus else "local",
+            model=self.primary.model if nexus else None,
+            latency_ms=self.primary.latency_ms if nexus else None,
+            fallbacks=list(self.fallbacks),
         )
 
 
@@ -873,8 +1046,28 @@ def fit_script(
     if lines and spoken > budget * 1.12:
         keep = max(0.5, (budget * 1.08 - len(opening.split()) - len(closing.split())) / max(1, spoken - len(opening.split()) - len(closing.split())))
         for line in lines:
-            line.narration = clip_words(line.narration, max(5, int(len(line.narration.split()) * keep)))
+            line.narration = clip_sentences(line.narration, max(5, int(len(line.narration.split()) * keep)))
     return opening, lines, closing
+
+
+def clip_sentences(text: str, limit: int) -> str:
+    """Keep whole sentences up to ``limit`` words; cut inside a sentence only when the first is too long."""
+    if len(text.split()) <= limit:
+        return text
+    kept: list[str] = []
+    count = 0
+    for sentence in re.split(r"(?<=[.!?])\s+", _squash(text)):
+        size = len(sentence.split())
+        if count + size > limit:
+            break
+        kept.append(sentence)
+        count += size
+    if kept and count >= 3:
+        return " ".join(kept)
+    first = re.split(r"(?<=[.!?])\s+", _squash(text))[0]
+    if len(first.split()) <= limit * 1.5:
+        return first
+    return clip_words(text, limit)
 
 
 def open_session(api_key: str, model: str = "auto") -> DirectorSession:

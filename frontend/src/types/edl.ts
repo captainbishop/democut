@@ -386,6 +386,10 @@ export interface GenerationReceipt {
   targetDurationSec: number;
   plannedSteps: number;
   recordedSteps: number;
+  /** Plain sentences about the take, such as stopping at a sign-in wall. */
+  notes?: string[];
+  /** Why a planning step fell back to the offline planner, if any did. */
+  fallbacks?: string[];
 }
 
 export interface ProjectEDL {

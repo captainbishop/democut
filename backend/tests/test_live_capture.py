@@ -453,15 +453,22 @@ def test_nexus_director_stays_on_nexus_and_hands_over_cleanly(monkeypatch: pytes
     assert (treatment.pace, treatment.framing) == ("brisk", "close")
     assert session.active.engine == "nexus"
 
-    # One failed call hands the rest of the take to the local director.
+    # After Nexus has answered, one failed call is answered locally and Nexus keeps the take.
     def broken(url, headers=None, json=None, timeout=None):  # noqa: A002
         return _FakeNexus._Resp(500)
 
     monkeypatch.setattr(wd.httpx, "post", broken)
     proposals = session.next_actions(treatment, {}, screen, [], 3)
+    assert session.degraded is False
+    assert session.active.engine == "nexus"
+    assert len(session.fallbacks) == 1 and session.fallbacks[0].startswith("next_actions")
+    assert proposals and proposals[0]["action"] in ("click", "hover")
+
+    # Several failures in a row hand the rest of the take to the local director.
+    session.next_actions(treatment, {}, screen, [], 3)
+    session.next_actions(treatment, {}, screen, [], 3)
     assert session.degraded is True
     assert session.active.engine == "local"
-    assert proposals and proposals[0]["action"] in ("click", "hover")
 
 
 @pytest.fixture(scope="module")
@@ -772,3 +779,274 @@ def test_from_repo_job_reports_progress_and_finishes(tmp_path: Path) -> None:
             shutil.rmtree(DATA_DIR / pid, ignore_errors=True)
 
     assert client.get("/api/projects/from-repo/jobs/nope").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Cut-off director answers, length on thin pages, zoom framing, sound
+# ---------------------------------------------------------------------------
+
+
+def _tool_reply(tool: str, arguments: str, finish: str = "tool_calls") -> "_FakeNexus._Resp":
+    call = {"function": {"name": tool, "arguments": arguments}}
+    return _FakeNexus._Resp(
+        200,
+        {"model": "open-weight-test", "choices": [{"finish_reason": finish, "message": {"tool_calls": [call]}}]},
+    )
+
+
+def test_a_cut_off_nexus_answer_is_asked_again_with_more_room(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    from app.services import walkthrough_director as wd
+
+    ceilings: list[int] = []
+    replies = [
+        _tool_reply("next_actions", '{"actions": [{"action": "click", "target_id": "t0", "text": "Ru', "length"),
+        _tool_reply("next_actions", '{"actions": [{"action": "click", "target_id": "t0"}], "done": false}'),
+    ]
+
+    def post(url, headers=None, json=None, timeout=None):  # noqa: A002
+        ceilings.append(json["max_tokens"])
+        return replies.pop(0)
+
+    monkeypatch.setattr(wd.httpx, "post", post)
+    director = wd.NexusDirector("fw_test", "auto")
+    screen = {"targets": [{"id": "t0", "kind": "control", "label": "Run"}], "scroll_h": 720, "viewport_h": 720}
+    with caplog.at_level(logging.INFO, logger=wd.__name__):
+        proposals = director.next_actions(wd.Treatment(style="x"), {}, screen, [], 3)
+
+    assert proposals == [{"action": "click", "target_id": "t0"}]
+    assert ceilings[0] >= 3000 and ceilings[1] > ceilings[0]
+    calls = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Director call")]
+    assert calls == [
+        "Director call next_actions attempt 1: unusable answer, finish reason length",
+        "Director call next_actions attempt 2: ok, finish reason tool_calls",
+    ]
+    assert not any("fw_test" in r.getMessage() for r in caplog.records)
+
+
+def test_one_bad_nexus_call_falls_back_for_that_call_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import walkthrough_director as wd
+
+    treatment_args = '{"style": "Show the tool doing its job.", "tone": "plain", "pace": "steady", "framing": "medium"}'
+    replies = [
+        _tool_reply("set_treatment", treatment_args),
+        # Both tries at the next call come back unusable.
+        _tool_reply("next_actions", '{"actions": [{"action": "cli', "length"),
+        _FakeNexus._Resp(200, {"choices": [{"finish_reason": "length", "message": {"content": ""}}]}),
+        _tool_reply("next_actions", '{"actions": [{"action": "hover", "target_id": "t0"}], "done": false}'),
+        _tool_reply("write_script", '{"opening_line": "Run it.", "lines": [{"step": 1, "chapter": "Run", "narration": "This runs the job."}], "closing_line": "That is all."}'),
+    ]
+    monkeypatch.setattr(wd.httpx, "post", lambda url, headers=None, json=None, timeout=None: replies.pop(0))
+    session = wd.open_session("fw_test", "auto")
+    screen = {"targets": [{"id": "t0", "kind": "control", "label": "Run"}], "scroll_h": 720, "viewport_h": 720}
+
+    treatment = session.choose_treatment({}, screen, 60)
+    local_answer = session.next_actions(treatment, {}, screen, [], 3)
+    assert local_answer and session.degraded is False
+    assert session.fallbacks == ["next_actions: no usable answer"]
+
+    assert session.next_actions(treatment, {}, screen, [], 3) == [{"action": "hover", "target_id": "t0"}]
+    plan = session.write_plan(treatment, {}, [wd.Action("click", "Run", "control")], 30)
+    assert plan.engine == "nexus" and plan.model == "open-weight-test"
+    assert plan.fallbacks == ["next_actions: no usable answer"]
+    assert plan.lines[0].narration == "This runs the job."
+
+
+def test_local_script_fills_its_budget_in_whole_sentences_without_repeats() -> None:
+    import re
+
+    from app.services.walkthrough_director import Action, LocalDirector, Treatment, word_budget
+
+    brief = {
+        "display_name": "Ledgerly",
+        "page_description": "Ledgerly keeps shared expenses in one place.",
+        "page_sections": [
+            {"heading": "Groups", "blurb": "Every trip or household gets its own group. Members see the same balance."},
+            {"heading": "Settle up", "blurb": "One tap shows who owes whom."},
+        ],
+        "page_controls": ["See an example", "Monthly view"],
+    }
+    actions = [
+        Action("click", "See an example", "control", note="updates what the page shows"),
+        Action("scroll", "Groups", "heading", note="Every trip or household gets its own group."),
+        Action("scroll", "Settle up", "heading", note="One tap shows who owes whom."),
+        Action("hover", "Monthly view", "control"),
+        Action("scroll", "Groups", "heading", note="Every trip or household gets its own group."),
+    ]
+    treatment = Treatment(style="x")
+    script = LocalDirector().write_script(treatment, brief, actions, 60)
+    _, step_words, _ = word_budget(60, len(actions), treatment)
+
+    lines = [item["narration"] for item in script["lines"]]
+    for line in lines:
+        assert line.endswith((".", "!", "?"))
+        assert len(line.split()) >= step_words * 0.6, line
+    sentences = [
+        s for text in [script["opening_line"], *lines] for s in re.split(r"(?<=[.!?])\s+", text) if s
+    ]
+    assert len(sentences) == len(set(sentences)), sentences
+
+
+def test_zoom_frames_the_element_and_spots_blank_areas() -> None:
+    import numpy as np
+
+    from app.services.live_capture import _zoom_frame, zoom_region_is_blank
+
+    # A button in the top left corner: the frame is pushed inside the page.
+    x, y, scale = _zoom_frame({"cx": 60, "cy": 40, "w": 120, "h": 40}, "click", 1.7)
+    assert scale == 1.7
+    assert (x, y) == (round(0.5 / 1.7, 4), round(0.5 / 1.7, 4))
+    # A wide block gets a gentler zoom so all of it fits, or none at all.
+    _, _, gentle = _zoom_frame({"cx": 640, "cy": 360, "w": 800, "h": 60}, "click", 1.7)
+    assert 1.1 <= gentle < 1.3
+    assert _zoom_frame({"cx": 640, "cy": 360, "w": 1200, "h": 300}, "click", 1.7) is None
+
+    frame = np.full((180, 320), 12, dtype=np.uint8)
+    frame[20:30, 20:90] = 230  # a line of text near the top left
+    assert zoom_region_is_blank(frame, 0.8, 0.8, 2.0)
+    assert not zoom_region_is_blank(frame, 0.2, 0.15, 2.0)
+    gradient = np.tile(np.linspace(10, 40, 320, dtype=np.float32), (180, 1)).astype(np.uint8)
+    assert zoom_region_is_blank(gradient, 0.5, 0.5, 1.5)
+
+
+_TWO_BUTTON_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ledgerly</title>
+<meta name="description" content="Ledgerly keeps shared expenses in one place.">
+<style>
+  body { margin: 0; font-family: sans-serif; background: #0b0b0f; color: #eee; }
+  section { min-height: 700px; padding: 64px; }
+  button { padding: 12px 20px; border-radius: 8px; border: 0; background: #fafafa; color: #111; font-weight: 600; }
+</style></head><body>
+<section><h1>Ledgerly</h1><p>Split bills with friends without the spreadsheet.</p>
+<button onclick="document.getElementById('s').textContent='Example group loaded'">See an example</button>
+<button onclick="document.getElementById('s').textContent='Monthly view'">Monthly view</button>
+<p id="s">Ready</p></section>
+<section><h2>Groups</h2><p>Every trip or household gets its own group. Members see the same balance at the same time.</p></section>
+<section><h2>Settle up</h2><p>One tap shows who owes whom. The smallest number of payments clears every debt.</p></section>
+</body></html>
+"""
+
+
+@pytest.mark.skipif(
+    resolve_chromium_executable() is None,
+    reason="No Chromium/Chrome/Edge executable available for live walkthrough test",
+)
+def test_a_page_with_two_buttons_still_fills_the_length_asked_for(tmp_path: Path) -> None:
+    import re
+
+    from app.services.live_capture import _frame_gray, zoom_region_is_blank
+
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    (site_dir / "index.html").write_text(_TWO_BUTTON_HTML, encoding="utf-8")
+
+    with _LocalStaticServer(site_dir) as server:
+        for target in (60, 30):
+            proj = tmp_path / f"proj_{target}"
+            edl = build_live_walkthrough_project(
+                proj,
+                f"walk_thin_{target}",
+                server.url,
+                display_name="Ledgerly",
+                use_fireworks=False,
+                allow_local=True,
+                target_duration_sec=target,
+            )
+            duration = edl.source.duration
+            assert abs(duration - target) <= target * 0.15, (target, duration)
+            assert edl.generation is not None
+            assert edl.generation.targetDurationSec == target
+            assert edl.generation.recordedDurationSec == pytest.approx(duration, abs=0.05)
+            # The pauses are part of the timing, so nothing shortens the export by default.
+            assert not any(cut.enabled for cut in edl.cuts)
+
+            spoken = " ".join(word.text for word in edl.words)
+            sentences = [s for s in re.split(r"(?<=[.!?])\s+", spoken) if s]
+            assert len(sentences) == len(set(sentences)), sentences
+
+            assert edl.zoomKeyframes
+            for zoom in edl.zoomKeyframes:
+                gray = _frame_gray(proj / "normalized.mp4", zoom.start + 0.55)
+                assert gray is not None
+                assert not zoom_region_is_blank(gray, zoom.targetX, zoom.targetY, zoom.scale), zoom
+
+            assert edl.sound.effects.enabled is True
+            assert (edl.sound.effects.clicks, edl.sound.effects.typing, edl.sound.effects.whoosh) == (True, True, True)
+            assert edl.sound.music.track == "calm"
+            assert 0.0 < edl.sound.music.volume <= 0.2 and edl.sound.music.duck >= 0.6
+            assert edl.sound.voice.volume == 1.0 and edl.sound.voice.muted is False
+
+
+_SIGN_IN_SITE = {
+    "index.html": """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tally</title>
+<meta name="description" content="Tally tracks team goals without the spreadsheet.">
+<style>
+  body { margin: 0; font-family: sans-serif; background: #0b0b0f; color: #eee; }
+  nav { display: flex; gap: 24px; padding: 16px 64px; }
+  nav a { color: #eee; padding: 8px 12px; }
+  section { min-height: 700px; padding: 64px; }
+  button { padding: 12px 20px; border: 0; border-radius: 8px; background: #fafafa; color: #111; }
+</style></head><body>
+<nav><a href="pricing.html">Pricing</a><button onclick="location.href='signin.html'">Sign in</button></nav>
+<section><h1>Tally</h1><p>Goals your whole team can see.</p></section>
+<section><h2>Shared goals</h2><p>Every goal has one owner and a date. The whole team sees progress as it happens.</p></section>
+<section><h2>Weekly check-ins</h2><p>Each Friday Tally asks for a one-line update. Answers land in one digest.</p></section>
+<section><h2>Progress reports</h2><p>Reports group goals by team. Leaders see what is slipping before it is late.</p></section>
+</body></html>
+""",
+    "pricing.html": """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tally pricing</title>
+<style>body { margin: 0; font-family: sans-serif; background: #0b0b0f; color: #eee; } section { min-height: 700px; padding: 64px; }</style>
+</head><body>
+<section><h1>Plans for every team</h1><p>Start free with up to five people. Paid plans add reports and single sign-on.</p></section>
+<section><h2>Questions about billing</h2><p>Plans are billed monthly. You can change plans at any time.</p></section>
+</body></html>
+""",
+    "signin.html": """<!doctype html>
+<html><head><title>Welcome back</title></head><body><h1>Welcome back</h1>
+<input type="password" placeholder="Password"></body></html>
+""",
+}
+
+
+@pytest.mark.skipif(
+    resolve_chromium_executable() is None,
+    reason="No Chromium/Chrome/Edge executable available for live walkthrough test",
+)
+def test_a_site_behind_sign_in_gets_a_full_tour_of_its_public_pages(tmp_path: Path) -> None:
+    from app.services.live_capture import SIGN_IN_NOTE
+
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    for name, html in _SIGN_IN_SITE.items():
+        (site_dir / name).write_text(html, encoding="utf-8")
+
+    target = 60
+    with _LocalStaticServer(site_dir) as server:
+        edl = build_live_walkthrough_project(
+            tmp_path / "proj",
+            "walk_public",
+            server.url,
+            display_name="Tally",
+            use_fireworks=False,
+            allow_local=True,
+            target_duration_sec=target,
+        )
+
+    assert abs(edl.source.duration - target) <= target * 0.15, edl.source.duration
+    assert edl.generation is not None
+    assert edl.generation.notes == [SIGN_IN_NOTE]
+
+    spoken = " ".join(word.text for word in edl.words)
+    titles = " ".join(chapter.title for chapter in edl.chapters)
+    for heading in ("Shared goals", "Weekly check-ins", "Progress reports", "Plans for every team"):
+        assert heading in spoken or heading in titles, heading
+    assert "Pricing" in spoken
+    assert "Welcome back" not in spoken and "Sign in" not in spoken
+    # The sign-in button is never clicked: every click lands on the pricing link.
+    clicks = [event for event in edl.pointer.events if event.kind == "click"]
+    assert clicks and all(event.x < 0.2 and event.y < 0.12 for event in clicks), clicks

@@ -34,15 +34,16 @@ from ..models import (
     VideoStyle,
     WaveformData,
 )
+from ..sound_models import EffectsSound, MusicSound, SoundDesign
 from .analyzer import analyze_transcript
-from .autozoom import merge_click_markers
+from .autozoom import CLICK_MARKER_LEAD_IN_SEC, merge_click_markers
 from .ffmpeg_utils import (
     compute_waveform_peaks,
     normalize_to_cfr,
     probe_video,
     resolve_ffmpeg,
 )
-from .pointer import PointerRecorder
+from .pointer import PointerRecorder, pointer_position
 from .product_demo import (
     ProductBrief,
     _brief_for_prompt,
@@ -59,6 +60,8 @@ from .repo_demo import (
 )
 
 from .walkthrough_director import (
+    AUTH_ACTION_RE,
+    AUTH_PATH_RE,
     DEFAULT_TARGET_SEC,
     Action,
     DemoPlan,
@@ -68,6 +71,7 @@ from .walkthrough_director import (
     clamp_target,
     click_is_safe,
     field_is_typeable,
+    is_page_link,
     list_targets,
     open_session,
     speech_seconds,
@@ -116,6 +120,15 @@ class LiveCaptureResult:
     plan: DemoPlan | None = None
     recorded_steps: int = 0
     pointer: PointerTrack | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+SIGN_IN_NOTE = "The app asks for sign-in, so this walkthrough covers the public pages."
+_PUBLIC_PAGE_RE = re.compile(
+    r"\b(docs?|documentation|features?|pricing|plans?|about|how\s+it\s+works|product|guides?|examples?|"
+    r"showcase|blog|faq|changelog|tour|demo)\b",
+    re.I,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -442,19 +455,26 @@ def _inspect_dom_targets(page: Any) -> dict[str, Any]:
         let blurb = "";
         for (let node = el.nextElementSibling; node && blurb.length < 240; node = node.nextElementSibling) {
           if (/^H[1-6]$/.test(node.tagName)) break;
-          blurb += " " + clean(node.innerText);
+          // Button and link labels are not sentences a narrator can read out.
+          if (node.matches("button, a, input, select, textarea, [role='button'], [role='tab']")) continue;
+          const said = clean(node.innerText);
+          if (said) blurb += " " + (/[.!?:]$/.test(said) ? said : said + ".");
         }
+        // Block headings span the page; the camera wants where the words are.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const inked = range.getBoundingClientRect();
         headings.push({
           tag: el.tagName.toLowerCase(),
           text,
           blurb: clean(blurb).slice(0, 240),
           absY: Math.round(rect.top + window.scrollY),
-          ...box(rect),
+          ...box(inked.width > 0 && inked.height > 0 ? inked : rect),
         });
       }
 
       const controls = [];
-      const selector = "button, [role='tab'], [role='switch'], [role='button'], a[href]";
+      const selector = "button, summary, [role='tab'], [role='switch'], [role='button'], a[href]";
       for (const el of document.querySelectorAll(selector)) {
         const rect = el.getBoundingClientRect();
         if (rect.width < 32 || rect.height < 20) continue;
@@ -608,6 +628,9 @@ def _approach(
         return VIEWPORT_W * 0.5, VIEWPORT_H * 0.45, 0.5, 0.45
     if action.kind == "scroll":
         target_y = max(0, int(item.get("absY") or 0) - 110)
+        if target_y < VIEWPORT_H * 0.4:
+            # A heading near the top is shown with the top of the page, header and links included.
+            target_y = 0
         tx = float(min(max(int(item.get("cx") or VIEWPORT_W // 2), 80), VIEWPORT_W - 80))
         ty = 150.0
         if cursor is None:
@@ -615,6 +638,10 @@ def _approach(
         else:
             _smooth_scroll(page, target_y, duration_ms=1000, pointer=pointer)
             page.wait_for_timeout(300)
+            settled = _find_item(_inspect_dom_targets(page), action)
+            if settled is not None:
+                tx = float(min(max(int(settled.get("cx") or tx), 80), VIEWPORT_W - 80))
+                ty = float(min(max(int(settled.get("cy") or ty), 40), VIEWPORT_H - 40))
             _smooth_move(page, cursor, tx, ty, duration_ms=600, pointer=pointer)
         return tx, ty, 0.5, 0.42
 
@@ -717,6 +744,78 @@ def _describe_change(
     return ""
 
 
+def _zoom_frame(item: dict[str, Any], kind: str, scale: float) -> tuple[float, float, float] | None:
+    """Where to point the camera for a step, and how far in, so the element and some context fit.
+
+    Returns None when the element is too large for a zoom to help.
+    """
+    try:
+        cx, cy = float(item["cx"]), float(item["cy"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    w = max(40.0, float(item.get("w") or 0))
+    h = max(20.0, float(item.get("h") or 0))
+    if kind == "scroll":
+        # A heading is shown with the text under it.
+        cy += 70.0
+        h += 140.0
+    region_w, region_h = w + 220.0, h + 160.0
+    fit = min(VIEWPORT_W / region_w, VIEWPORT_H / region_h)
+    scale = round(min(scale, fit), 3)
+    if scale < 1.1:
+        return None
+    half_w, half_h = 0.5 / scale, 0.5 / scale
+    fx = min(max(cx / VIEWPORT_W, half_w), 1.0 - half_w)
+    fy = min(max(cy / VIEWPORT_H, half_h), 1.0 - half_h)
+    return round(fx, 4), round(fy, 4), scale
+
+
+_BLANK_SAMPLE_W, _BLANK_SAMPLE_H = 320, 180
+
+
+def _frame_gray(video_path: Path, t: float) -> np.ndarray | None:
+    """One frame of the video at ``t`` as a small grayscale array."""
+    cmd = [
+        resolve_ffmpeg(), "-v", "error", "-ss", f"{max(0.0, t):.3f}", "-i", str(video_path),
+        "-frames:v", "1", "-vf", f"scale={_BLANK_SAMPLE_W}:{_BLANK_SAMPLE_H}",
+        "-f", "rawvideo", "-pix_fmt", "gray", "-",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, timeout=30)
+    except Exception:
+        return None
+    size = _BLANK_SAMPLE_W * _BLANK_SAMPLE_H
+    if proc.returncode != 0 or len(proc.stdout) < size:
+        return None
+    return np.frombuffer(proc.stdout[:size], dtype=np.uint8).reshape(_BLANK_SAMPLE_H, _BLANK_SAMPLE_W)
+
+
+def zoom_region_is_blank(gray: np.ndarray, x: float, y: float, scale: float) -> bool:
+    """True when the area a zoom would fill has nothing on it: one flat colour or a soft gradient."""
+    rows, cols = gray.shape
+    half_w, half_h = cols / scale / 2, rows / scale / 2
+    left, right = int(max(0, x * cols - half_w)), int(min(cols, x * cols + half_w))
+    top, bottom = int(max(0, y * rows - half_h)), int(min(rows, y * rows + half_h))
+    region = gray[top:bottom, left:right].astype(np.float32)
+    if region.size < 16:
+        return True
+    marked = float(np.mean(np.abs(region - np.median(region)) > 24))
+    return float(region.std()) < 6.0 or marked < 0.005
+
+
+def _check_zooms(zooms: list[Any], video_path: Path) -> list[Any]:
+    """Drop each zoom whose framed area is blank in the recorded frame, so that step stays on the full frame."""
+    kept = []
+    for zoom in zooms:
+        acted_at = zoom.start + CLICK_MARKER_LEAD_IN_SEC
+        gray = _frame_gray(video_path, min(zoom.end, acted_at + 0.4))
+        if gray is not None and zoom_region_is_blank(gray, zoom.targetX, zoom.targetY, zoom.scale):
+            logger.info("Zoom at %.2fs framed a blank area and was left out", zoom.start)
+            continue
+        kept.append(zoom)
+    return [z.model_copy(update={"id": f"z_{i}"}) for i, z in enumerate(kept)]
+
+
 def _scout(
     page: Any,
     session: DirectorSession,
@@ -788,6 +887,141 @@ def _scout(
     return history
 
 
+def _page_content(dom: dict[str, Any]) -> dict[str, Any]:
+    """Headings with their text, button labels and visible copy, for the script writers."""
+    sections = [
+        {"heading": str(h.get("text") or ""), "blurb": str(h.get("blurb") or "")}
+        for h in dom.get("headings") or []
+        if h.get("text")
+    ]
+    controls = [
+        str(t["label"]) for t in list_targets(dom, VIEWPORT_H) if t["kind"] == "control"
+    ]
+    return {"page_sections": sections[:12], "page_controls": controls[:8], "page_excerpt": str(dom.get("excerpt") or "")}
+
+
+def _top_up(
+    actions: list[Action], dom: dict[str, Any], steps_wanted: int, more_passes: bool = True
+) -> list[Action]:
+    """Add steps that work on any page until the take has as many steps as its length needs.
+
+    First every section not yet shown, top to bottom, then a return to the top
+    with a hover on each main control, then a second pass over the sections.
+    ``dom`` is the page as the scout left it, scrolled back to the top.
+    """
+    if len(actions) >= steps_wanted:
+        return actions
+    out = list(actions)
+    shown = {a.label.casefold() for a in actions if a.kind == "scroll"}
+    touched = {a.label.casefold() for a in actions if a.kind in ("hover", "click", "type")}
+    headings = [
+        h for h in sorted(dom.get("headings") or [], key=lambda h: int(h.get("absY") or 0))
+        if str(h.get("text") or "").strip()
+    ]
+
+    def scroll_to(h: dict[str, Any]) -> Action:
+        label = re.sub(r"\s+", " ", str(h["text"])).strip()
+        return Action("scroll", label, "heading", note=str(h.get("blurb") or "").strip() or "comes into view")
+
+    for h in headings:
+        if len(out) >= steps_wanted:
+            return out
+        if str(h["text"]).strip().casefold() not in shown:
+            out.append(scroll_to(h))
+            shown.add(str(h["text"]).strip().casefold())
+    if not more_passes:
+        return out
+
+    primary = [
+        t for t in list_targets(dom, VIEWPORT_H) if t["kind"] in ("control", "input")
+    ][:4]
+    passes = 0
+    while len(out) < steps_wanted and passes < 4 and (headings or primary):
+        passes += 1
+        if headings and len(out) < steps_wanted:
+            # Back to the top of the page, where the main controls are.
+            out.append(scroll_to(headings[0]))
+        for target in primary:
+            if len(out) >= steps_wanted:
+                break
+            if passes == 1 and target["label"].casefold() in touched:
+                continue
+            out.append(Action("hover", str(target["label"]), str(target["kind"])))
+        for h in headings[1:]:
+            if len(out) >= steps_wanted:
+                break
+            out.append(scroll_to(h))
+    return out
+
+
+def _needs_sign_in(dom: dict[str, Any]) -> bool:
+    if dom.get("authWall"):
+        return True
+    return any(
+        AUTH_ACTION_RE.search(str(item.get("text") or "")) or AUTH_PATH_RE.search(str(item.get("href") or ""))
+        for item in dom.get("controls") or []
+    )
+
+
+def _visit_public_pages(
+    page: Any, actions: list[Action], steps_wanted: int, start_host: str, max_pages: int = 3
+) -> list[Action]:
+    """Off camera, open other public pages of the site and add a step for each and its sections.
+
+    Each visit is a click on a same-site link from the top of the current page,
+    followed by a scroll through the new page's sections.
+    """
+    out = list(actions)
+    visited = {a.label.casefold() for a in actions if a.kind == "click"}
+    for _ in range(max_pages):
+        if len(out) >= steps_wanted:
+            break
+        try:
+            page.evaluate("() => window.scrollTo(0, 0)")
+            page.wait_for_timeout(200)
+        except Exception:
+            break
+        dom = _inspect_dom_targets(page)
+        links = [
+            t for t in list_targets(dom, VIEWPORT_H)
+            if t["kind"] == "control"
+            and is_page_link(str(t.get("href") or ""))
+            and click_is_safe(str(t["label"]), str(t.get("href") or ""))
+            and str(t["label"]).casefold() not in visited
+        ]
+        links.sort(key=lambda t: 0 if _PUBLIC_PAGE_RE.search(str(t["label"])) else 1)
+        if not links:
+            break
+        target = links[0]
+        visited.add(str(target["label"]).casefold())
+        action = Action("click", str(target["label"]), "control")
+        item = _find_item(dom, action)
+        if item is None:
+            continue
+        before = _observe(page)
+        if out and out[-1].kind == "scroll":
+            # Back to the top first, where the site's links are.
+            headings = sorted(dom.get("headings") or [], key=lambda h: int(h.get("absY") or 0))
+            if headings and out[-1].label.casefold() != str(headings[0]["text"]).strip().casefold():
+                out.append(Action("scroll", re.sub(r"\s+", " ", str(headings[0]["text"])).strip(), "heading",
+                                  note=str(headings[0].get("blurb") or "").strip() or "comes into view"))
+        if not _act(page, action, item, float(item["cx"]), float(item["cy"]), on_camera=False):
+            continue
+        _settle(page, 600)
+        if urllib.parse.urlparse(page.url).netloc != start_host:
+            try:
+                page.go_back(wait_until="domcontentloaded", timeout=CAPTURE_TIMEOUT_MS)
+                _settle(page, 400)
+            except Exception:
+                break
+            continue
+        after = _observe(page)
+        action.note = _describe_change(before, after, action, item) or f"opens {after['title'] or after['path']}"
+        out.append(action)
+        out = _top_up(out, after["dom"], steps_wanted, more_passes=False)
+    return out
+
+
 def _open_page(context: Any, url: str, route_guard: Callable[[Any], None]) -> Any:
     page = context.new_page()
     page.route("**/*", route_guard)
@@ -837,6 +1071,7 @@ def record_live_walkthrough(
     plan: DemoPlan | None = None
     recorded_steps = 0
     pointer: PointerRecorder | None = None
+    notes: list[str] = []
 
     def _route_guard(route: Any) -> None:
         req_url = route.request.url
@@ -893,10 +1128,37 @@ def record_live_walkthrough(
                 brief_data.setdefault("url", validated_url)
 
                 _report(progress, "directing", 0.06, "Deciding how to show this product")
+                if _needs_sign_in(first["dom"]):
+                    notes.append(SIGN_IN_NOTE)
+                    brief_data.setdefault("note", SIGN_IN_NOTE)
                 treatment = session.choose_treatment(brief_data, first, target_sec)
                 steps_wanted = steps_for_target(target_sec, getattr(session.active, "seconds_per_step", 9.5))
                 source_parts = [json.dumps(brief_data, ensure_ascii=False), page_title, page_desc]
                 actions = _scout(page, session, treatment, brief_data, source_parts, steps_wanted, progress)
+                # Whatever the director found, the take gets enough steps to fill its length.
+                try:
+                    page.evaluate("() => window.scrollTo(0, 0)")
+                    page.wait_for_timeout(250)
+                except Exception:
+                    pass
+                settled_dom = _inspect_dom_targets(page)
+                content = _page_content(settled_dom if settled_dom.get("headings") else first["dom"])
+                for key, value in content.items():
+                    brief_data.setdefault(key, value)
+                scouted = len(actions)
+                # Every section of this page first, then the site's other public pages.
+                actions = _top_up(actions, settled_dom or first["dom"], steps_wanted, more_passes=False)
+                actions = _visit_public_pages(
+                    page, actions, steps_wanted, urllib.parse.urlparse(page.url).netloc
+                )
+                try:
+                    page.evaluate("() => window.scrollTo(0, 0)")
+                    page.wait_for_timeout(200)
+                except Exception:
+                    pass
+                actions = _top_up(actions, _inspect_dom_targets(page) or settled_dom or first["dom"], steps_wanted)
+                if len(actions) > scouted:
+                    logger.info("Walkthrough topped up from %d to %d steps", scouted, len(actions))
             finally:
                 scout_context.close()
 
@@ -962,6 +1224,7 @@ def record_live_walkthrough(
                 item = {} if action.kind == "press" else _find_item(_inspect_dom_targets(page), action)
                 if item is None:
                     # The page did not come back to the state the scout saw. Leave the step out.
+                    logger.info("Walkthrough step %s '%s' was not on screen and was left out", action.kind, action.label)
                     continue
                 started = elapsed()
                 tx, ty, fx, fy = _approach(page, action, item, cursor, pointer)
@@ -969,7 +1232,12 @@ def record_live_walkthrough(
                 scale = plan.treatment.zoom_scale
                 if action.kind == "scroll":
                     scale = max(1.2, scale - 0.2)
+                frame = None
                 if action.kind != "press":
+                    settled = _find_item(_inspect_dom_targets(page), action) or item
+                    frame = _zoom_frame(settled, action.kind, scale)
+                if frame is not None:
+                    fx, fy, scale = frame
                     markers.append(
                         ClickMarker(
                             t=elapsed(),
@@ -980,11 +1248,18 @@ def record_live_walkthrough(
                         )
                     )
                 acting = elapsed()
+                url_before = page.url
                 if not _act(page, action, item, tx, ty, on_camera=True, pointer=pointer):
-                    if action.kind != "press" and markers:
+                    if frame is not None and markers:
                         markers.pop()
                     pointer.forget_events(acting)
                     continue
+                if action.kind == "click" and is_page_link(str(item.get("href") or "")):
+                    try:
+                        page.wait_for_url(lambda u: u != url_before, timeout=8000)
+                        page.wait_for_load_state("domcontentloaded", timeout=8000)
+                    except Exception:
+                        pass
                 page.wait_for_timeout(450)
                 remaining = speak_sec - (elapsed() - started)
                 page.wait_for_timeout(int(max(0.6, remaining) * 1000))
@@ -1007,6 +1282,15 @@ def record_live_walkthrough(
                     0.4 + 0.42 * (index + 1) / max(1, len(plan.actions)),
                     f"Recording the take: step {index + 1} of {len(plan.actions)}",
                 )
+
+            # Last resort when the steps ran short: a slow return to the top of the page.
+            closing_sec = speech_seconds(plan.closing, plan.treatment) + 0.9
+            short_by = target_sec - (elapsed() + closing_sec + 0.5)
+            if short_by > 1.0:
+                logger.info("Walkthrough ran %.1fs short of its length, holding before the closing", short_by)
+                hold_start = elapsed()
+                _smooth_scroll(page, 0, duration_ms=int(min(short_by, 3.0) * 1000))
+                page.wait_for_timeout(int(max(0.0, short_by - (elapsed() - hold_start)) * 1000))
 
             # The closing line plays over wherever the demo ended up.
             closing_start = elapsed()
@@ -1059,6 +1343,7 @@ def record_live_walkthrough(
         plan=plan,
         recorded_steps=recorded_steps,
         pointer=pointer.track(duration=probe.duration) if pointer is not None else None,
+        notes=notes,
     )
 
 
@@ -1155,6 +1440,14 @@ def _mux_walkthrough_audio(video_path: Path, audio_wav: Path) -> float:
         raise RuntimeError(f"FFmpeg walkthrough mux failed: {proc.stderr[-300:]}")
     tmp_out.replace(video_path)
     return probe_video(video_path).duration
+
+
+def generated_sound() -> SoundDesign:
+    """Sound for a generated walkthrough: effects on, a quiet calm bed that ducks under the voice."""
+    return SoundDesign(
+        music=MusicSound(track="calm", volume=0.14, duck=0.7),
+        effects=EffectsSound(enabled=True, clicks=True, typing=True, whoosh=True),
+    )
 
 
 def build_live_walkthrough_project(
@@ -1277,6 +1570,12 @@ def build_live_walkthrough_project(
         analyzed_words, cuts = analyze_transcript(
             words, final_duration, silence_threshold=1.2, scripted=True
         )
+        # The pauses in a walkthrough are the screen being shown, and the take was
+        # timed to the length asked for. They stay listed, switched off, for the
+        # Studio to tighten if wanted.
+        for cut in cuts:
+            if cut.reason == "silence":
+                cut.enabled = False
 
         # Steps that share a chapter title get one chapter card, at the first of them.
         chapters: list[ChapterMarker] = []
@@ -1293,17 +1592,24 @@ def build_live_walkthrough_project(
                 )
             )
 
-        clamped_markers = [
-            ClickMarker(
-                t=min(m.t, max(0.5, final_duration - 0.5)),
-                x=m.x,
-                y=m.y,
-                scale=m.scale,
-                holdSec=m.holdSec,
+        samples = capture.pointer.samples if capture.pointer is not None else []
+        clamped_markers = []
+        for m in capture.click_markers:
+            x, y = m.x, m.y
+            # Where the pointer was when the step settled is where the action happened.
+            if samples and samples[0][0] <= m.t <= samples[-1][0]:
+                x, y = pointer_position(samples, m.t, 0.0)
+            clamped_markers.append(
+                ClickMarker(
+                    t=min(m.t, max(0.5, final_duration - 0.5)),
+                    x=min(1.0, max(0.0, x)),
+                    y=min(1.0, max(0.0, y)),
+                    scale=m.scale,
+                    holdSec=m.holdSec,
+                )
             )
-            for m in capture.click_markers
-        ]
         zooms = merge_click_markers([], clamped_markers, final_duration)
+        zooms = _check_zooms(zooms, normalized_path)
         peaks = compute_waveform_peaks(audio_path, samples_per_second=20)
         final_probe = probe_video(normalized_path)
 
@@ -1334,6 +1640,7 @@ def build_live_walkthrough_project(
         )
         if capture.pointer is not None:
             edl.pointer = capture.pointer.within(final_duration)
+        edl.sound = generated_sound()
         plan = capture.plan
         if plan is not None:
             edl.generation = GenerationReceipt(
@@ -1344,6 +1651,9 @@ def build_live_walkthrough_project(
                 targetDurationSec=plan.target_sec,
                 plannedSteps=len(plan.actions),
                 recordedSteps=capture.recorded_steps,
+                recordedDurationSec=round(final_duration, 2),
+                fallbacks=plan.fallbacks[:6],
+                notes=list(capture.notes),
             )
         (proj_dir / "edl.json").write_text(edl.model_dump_json(indent=2), encoding="utf-8")
         return edl

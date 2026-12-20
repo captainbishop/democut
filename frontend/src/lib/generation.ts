@@ -49,5 +49,9 @@ export function generationDetails(
       `Steps: ${generation.recordedSteps} of ${generation.plannedSteps} recorded`,
     );
   }
+  for (const note of [...(generation.notes ?? []), ...(generation.fallbacks ?? [])]) {
+    const text = note.trim();
+    if (text) lines.push(text);
+  }
   return lines;
 }
