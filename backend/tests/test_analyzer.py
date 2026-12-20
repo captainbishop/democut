@@ -493,3 +493,21 @@ def test_transcribe_audio_fireworks_failure_falls_back_to_local(
 
     result = transcribe_audio(wav, use_fireworks=True, fireworks_api_key="test-key")
     assert result == fallback_words
+
+
+def test_scripted_narration_is_not_searched_for_fillers_or_retakes() -> None:
+    # A written line may repeat a phrase on purpose, and may contain "um" as a word.
+    spoken = "Settings and Record Screen. Record Screen opens a dialog um with two options."
+    specs = []
+    clock = 0.2
+    for token in spoken.split():
+        specs.append((token, clock, clock + 0.3))
+        clock += 0.35
+    words = _words(specs)
+
+    _, loose_cuts = analyze_transcript(words, clock + 0.2)
+    assert {cut.reason for cut in loose_cuts} & {"retake", "filler"}
+
+    analyzed, cuts = analyze_transcript(words, clock + 0.2, scripted=True)
+    assert all(cut.reason == "silence" for cut in cuts)
+    assert not any(word.cut for word in analyzed)

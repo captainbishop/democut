@@ -264,17 +264,24 @@ def analyze_transcript(
     duration: float,
     silence_threshold: float = 0.6,
     pad_sec: float = 0.08,
+    scripted: bool = False,
 ) -> tuple[list[TranscriptWord], list[CutSegment]]:
     """Analyze a transcript for filler words, silences, and retakes.
 
     Returns cloned, annotated words plus de-duplicated ``CutSegment`` entries
     sorted by start time.
+
+    Pass ``scripted=True`` for narration that was written rather than spoken
+    off the cuff. A script has no fillers or false starts, and a phrase it
+    repeats on purpose must not be cut as a retake, so only silences are
+    flagged.
     """
     clamped_duration = max(0.0, float(duration))
     analyzed = [word.model_copy() for word in sorted(words, key=lambda w: w.start)]
     raw_segments: list[RawSegment] = []
 
-    _detect_fillers(analyzed, raw_segments)
+    if not scripted:
+        _detect_fillers(analyzed, raw_segments)
     _detect_silences(
         analyzed,
         clamped_duration,
@@ -283,9 +290,10 @@ def analyze_transcript(
         raw_segments,
     )
 
-    tokens = [_norm(word.text) for word in analyzed]
-    _detect_repeated_retakes(analyzed, tokens, raw_segments)
-    _detect_correction_retakes(analyzed, tokens, raw_segments)
+    if not scripted:
+        tokens = [_norm(word.text) for word in analyzed]
+        _detect_repeated_retakes(analyzed, tokens, raw_segments)
+        _detect_correction_retakes(analyzed, tokens, raw_segments)
 
     cuts: list[CutSegment] = []
     for start, end, reason in sorted(raw_segments, key=lambda seg: (seg[0], seg[1])):
