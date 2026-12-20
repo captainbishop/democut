@@ -230,3 +230,17 @@ def test_from_repo_use_fireworks_honored(
         assert len(edl["chapters"]) == 5
     finally:
         shutil.rmtree(DATA_DIR / project_id, ignore_errors=True)
+
+
+def test_problem_hook_skips_a_bare_link_line() -> None:
+    from types import SimpleNamespace
+
+    from app.services.product_demo import _extract_problem_hook
+
+    readme = (
+        "# Acme\n\n"
+        "**Live hosted app:** [https://acme.example.com](https://acme.example.com)\n\n"
+        "Recording a short product demo usually takes far longer than expected.\n"
+    )
+    hook = _extract_problem_hook(readme, SimpleNamespace(tagline=""), "Acme")
+    assert hook == "Recording a short product demo usually takes far longer than expected."
