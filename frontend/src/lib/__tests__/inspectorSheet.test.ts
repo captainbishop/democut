@@ -73,14 +73,14 @@ describe("inspector tabs", () => {
   it("lists the tabs in the order the strip shows them", () => {
     expect(INSPECTOR_TAB_IDS).toEqual([
       "theme",
+      "sound",
+      "captions",
+      "cards",
       "look",
       "frame",
-      "captions",
       "cursor",
-      "sound",
-      "pacing",
       "camera",
-      "cards",
+      "pacing",
       "chapters",
     ]);
     expect(new Set(INSPECTOR_TAB_IDS).size).toBe(INSPECTOR_TABS.length);
@@ -105,7 +105,7 @@ describe("inspector tabs", () => {
 
   it("moves between tabs with the arrow, Home and End keys", () => {
     const ids = INSPECTOR_TAB_IDS;
-    expect(tabForKey("ArrowRight", ids, "theme")).toBe("look");
+    expect(tabForKey("ArrowRight", ids, "theme")).toBe("sound");
     expect(tabForKey("ArrowLeft", ids, "theme")).toBe("chapters");
     expect(tabForKey("ArrowRight", ids, "chapters")).toBe("theme");
     expect(tabForKey("Home", ids, "pacing")).toBe("theme");

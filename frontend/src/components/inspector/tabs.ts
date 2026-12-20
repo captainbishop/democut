@@ -40,19 +40,8 @@ export interface InspectorTabSpec {
  */
 export const INSPECTOR_TABS = [
   { id: "theme", label: "Theme", icon: Palette, Body: ThemeTab },
-  { id: "look", label: "Look", icon: SunMedium, Body: LookTab },
-  { id: "frame", label: "Frame", icon: Frame, Body: FrameTab },
-  { id: "captions", label: "Captions", icon: Captions, Body: CaptionsTab },
-  { id: "cursor", label: "Cursor", icon: MousePointer2, Body: CursorSection },
   { id: "sound", label: "Sound", icon: Volume2, Body: SoundSection },
-  { id: "pacing", label: "Pacing", icon: Timer, Body: PacingTab },
-  {
-    id: "camera",
-    label: "Camera",
-    icon: ZoomIn,
-    Body: CameraTab,
-    count: (project: ProjectEDL) => project.zoomKeyframes.length,
-  },
+  { id: "captions", label: "Captions", icon: Captions, Body: CaptionsTab },
   {
     id: "cards",
     label: "Cards",
@@ -60,6 +49,17 @@ export const INSPECTOR_TABS = [
     Body: CardsSection,
     count: (project: ProjectEDL) => project.cards?.length ?? 0,
   },
+  { id: "look", label: "Look", icon: SunMedium, Body: LookTab },
+  { id: "frame", label: "Frame", icon: Frame, Body: FrameTab },
+  { id: "cursor", label: "Cursor", icon: MousePointer2, Body: CursorSection },
+  {
+    id: "camera",
+    label: "Camera",
+    icon: ZoomIn,
+    Body: CameraTab,
+    count: (project: ProjectEDL) => project.zoomKeyframes.length,
+  },
+  { id: "pacing", label: "Pacing", icon: Timer, Body: PacingTab },
   {
     id: "chapters",
     label: "Chapters",

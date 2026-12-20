@@ -39,6 +39,7 @@ import ToggleSwitch from "./ToggleSwitch";
 import ThemeToggle from "./ThemeToggle";
 import type { Theme } from "../lib/theme";
 import VoiceSelect from "./VoiceSelect";
+import ChipChoice from "./ChipChoice";
 import WalkthroughLengthPicker from "./WalkthroughLengthPicker";
 import { errorText } from "../lib/errors";
 import ErrorText from "./ErrorText";
@@ -346,7 +347,7 @@ export default function HomeView({
 
   return (
     <div className="studio-canvas flex h-full flex-col overflow-hidden text-foreground">
-      <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/60 px-4 backdrop-blur-md max-sm:h-[calc(3.25rem+env(safe-area-inset-top))] max-sm:px-3 max-sm:pt-[env(safe-area-inset-top)] sm:px-6">
+      <header className="relative z-40 flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/60 px-4 backdrop-blur-md max-sm:h-[calc(3.25rem+env(safe-area-inset-top))] max-sm:px-3 max-sm:pt-[env(safe-area-inset-top)] sm:px-6">
         <div className="flex shrink-0 items-center gap-2.5">
           <DemoMark />
           <span className="text-sm font-semibold tracking-tight text-foreground">
@@ -453,7 +454,7 @@ export default function HomeView({
                 />
                 <OriginPop
                   anchor={settingsButtonRef}
-                  className="studio-card absolute right-0 top-[calc(100%+8px)] z-20 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl p-3.5"
+                  className="studio-card absolute right-0 top-[calc(100%+8px)] z-20 max-h-[calc(100dvh-5rem)] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl bg-card p-3.5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
@@ -713,7 +714,7 @@ export default function HomeView({
                 }}
                 // A row on a wide screen. On a phone it stacks, with the button
                 // last so it can stay at the bottom edge while the form is in view.
-                className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+                className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
               >
                   <div ref={repoFieldRef} className="min-w-0 rounded-xl">
                     <FloatingField
@@ -743,16 +744,6 @@ export default function HomeView({
                       }
                     />
                   </div>
-                  <PillTabs
-                    tone="solid"
-                    label="Demo mode"
-                    options={DEMO_MODES}
-                    value={repoMode}
-                    onChange={setRepoMode}
-                    disabled={busy}
-                    className="shrink-0"
-                    optionClassName="flex-1 rounded-lg px-2.5 py-1.5 text-[12px] whitespace-nowrap max-sm:min-h-11 max-sm:text-[14px] sm:flex-none"
-                  />
                   <ProgressButton
                     ref={generateRef}
                     type="submit"
@@ -765,9 +756,26 @@ export default function HomeView({
                     className="magnetic studio-btn h-12 shrink-0 rounded-xl bg-foreground px-4 text-[13px] font-semibold text-background hover:bg-foreground/85 disabled:cursor-not-allowed disabled:bg-muted-foreground max-sm:sticky max-sm:bottom-3 max-sm:z-10 max-sm:order-last max-sm:w-full max-sm:text-[15px] max-sm:shadow-[0_8px_24px_-8px_rgb(0_0_0_/_0.6)] sm:h-10"
                   />
 
+                <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                  <ChipChoice
+                    label="Type"
+                    options={DEMO_MODES}
+                    value={repoMode}
+                    onChange={setRepoMode}
+                    disabled={busy}
+                  />
+                  {repoMode === "walkthrough" && (
+                    <WalkthroughLengthPicker
+                      value={walkthroughLength}
+                      onChange={handleLengthChange}
+                      disabled={busy}
+                    />
+                  )}
+                </div>
+
                 {/* One row holds the options toggle and any message, so neither moves the form. */}
-                <div className="flex min-h-7 items-center justify-between gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1 sm:col-span-3">
-                  {repoMode === "walkthrough" ? (
+                <div className="flex min-h-7 items-center justify-between gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1 sm:col-span-2">
+                  {repoMode === "walkthrough" && showLiveUrlField ? (
                     <button
                       type="button"
                       aria-expanded={moreOpen}
@@ -785,11 +793,6 @@ export default function HomeView({
                       <span className="link-sweep">
                         {moreOpen ? "Fewer options" : "More options"}
                       </span>
-                      {!moreOpen && (
-                        <span className="text-muted-foreground/70">
-                          · {formatWalkthroughLength(walkthroughLength)}
-                        </span>
-                      )}
                     </button>
                   ) : (
                     <span />
@@ -804,9 +807,9 @@ export default function HomeView({
                 </div>
 
                 <Glide
-                  open={repoMode === "walkthrough" && moreOpen}
+                  open={repoMode === "walkthrough" && showLiveUrlField && moreOpen}
                   id="home-more-options"
-                  className="sm:col-span-3"
+                  className="sm:col-span-2"
                 >
                   <div className="flex flex-col gap-2 pb-0.5 sm:flex-row sm:items-center">
                     {showLiveUrlField && (
@@ -828,12 +831,6 @@ export default function HomeView({
                         />
                       </div>
                     )}
-                    <WalkthroughLengthPicker
-                      value={walkthroughLength}
-                      onChange={handleLengthChange}
-                      disabled={busy}
-                      className="sm:ml-auto sm:shrink-0"
-                    />
                   </div>
                 </Glide>
               </form>

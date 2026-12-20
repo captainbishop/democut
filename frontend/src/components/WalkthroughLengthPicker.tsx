@@ -3,7 +3,7 @@ import {
   formatWalkthroughLength,
   type WalkthroughLength,
 } from "../lib/format";
-import PillTabs from "./motion/PillTabs";
+import ChipChoice from "./ChipChoice";
 
 interface WalkthroughLengthPickerProps {
   value: WalkthroughLength;
@@ -20,30 +20,17 @@ export default function WalkthroughLengthPicker({
   className = "",
 }: WalkthroughLengthPickerProps) {
   return (
-    <div
-      title="About how long the finished walkthrough should run"
-      className={`flex min-w-0 items-center gap-2 ${className}`}
-    >
-      <span
-        aria-hidden="true"
-        className="shrink-0 text-[12px] text-muted-foreground"
-      >
-        Length
-      </span>
-      <PillTabs
-        kind="radio"
-        tone="solid"
-        label="Walkthrough length"
-        options={WALKTHROUGH_LENGTHS.map((option) => ({
-          value: option,
-          label: formatWalkthroughLength(option),
-        }))}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        className="min-w-0 flex-1 sm:flex-none"
-        optionClassName="flex-1 rounded-lg px-1.5 py-1 text-[12px] whitespace-nowrap tabular-nums sm:flex-none sm:px-2.5"
-      />
-    </div>
+    <ChipChoice
+      label="Length"
+      options={WALKTHROUGH_LENGTHS.map((option) => ({
+        value: option,
+        label: formatWalkthroughLength(option),
+        hint: "About how long the finished walkthrough should run",
+      }))}
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      className={className}
+    />
   );
 }
