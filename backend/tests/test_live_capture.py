@@ -582,6 +582,46 @@ def test_edit_with_text_changes_exactly_what_it_names(directed_walkthrough) -> N
         assert edited.generation == edl.generation
 
 
+def test_edit_with_text_restyles_captions_and_nothing_else(directed_walkthrough) -> None:
+    from app.services.director_agent import run_director_command
+
+    edl, _ = directed_walkthrough
+    assert edl.style.captions.preset == "pill"
+
+    phrases = {
+        "use karaoke captions": "karaoke",
+        "make the captions minimal": "minimal",
+        "outline captions": "outline",
+        "caption style band": "band",
+        "switch captions to pop": "pop",
+        "bold captions that pop": "pop",
+    }
+    for phrase, preset in phrases.items():
+        styled = run_director_command(edl, phrase, use_fireworks=False).edl
+        expected = edl.model_copy(deep=True)
+        expected.style.captions.preset = preset
+        assert styled == expected, phrase
+
+        # Both ways of asking for the default look undo it.
+        for undo in ("back to the default captions", "normal captions"):
+            assert run_director_command(styled, undo, use_fireworks=False).edl == edl
+
+    combined = run_director_command(
+        edl, "karaoke captions at the top, large", use_fireworks=False
+    ).edl
+    expected = edl.model_copy(deep=True)
+    expected.style.captions.preset = "karaoke"
+    expected.style.captions.position = "top"
+    expected.style.captions.size = "large"
+    assert combined == expected
+
+    # A style word in an edit that is not about captions leaves them alone.
+    for phrase in ("add a chapter titled Outline at 3s", "set padding to 40, minimal"):
+        edited = run_director_command(combined, phrase, use_fireworks=False).edl
+        assert edited != combined
+        assert edited.style.captions == combined.style.captions
+
+
 # ---------------------------------------------------------------------------
 # Length control and the background job API
 # ---------------------------------------------------------------------------

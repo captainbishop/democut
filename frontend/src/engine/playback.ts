@@ -283,6 +283,68 @@ export function getCaptionChunk(
   };
 }
 
+const SENTENCE_END = /[.!?]["')\]”’]*$/;
+
+/**
+ * Split caption words into groups of one or two for the pop style. A word
+ * stands alone when it ends a sentence or a pause follows it.
+ * Mirrors backend/app/services/renderer.py::_pop_groups.
+ */
+export function popCaptionGroups(
+  visible: TranscriptWord[],
+  maxGapSec: number,
+): Array<[number, number]> {
+  const groups: Array<[number, number]> = [];
+  let index = 0;
+  while (index < visible.length) {
+    const first = visible[index];
+    const next = visible[index + 1];
+    const paired =
+      next !== undefined &&
+      !SENTENCE_END.test(first.text.trim()) &&
+      next.start - first.end <= maxGapSec;
+    const size = paired ? 2 : 1;
+    groups.push([index, index + size]);
+    index += size;
+  }
+  return groups;
+}
+
+/**
+ * Return the one or two words the pop style shows at `t`, plus the id of the
+ * word being spoken. The group on screen is picked the same way
+ * `getCaptionChunk` picks its window.
+ */
+export function getPopCaptionChunk(
+  t: number,
+  words: TranscriptWord[],
+  maxGapSec: number,
+): CaptionChunk {
+  const visible = words
+    .filter((word) => !word.cut && word.end > word.start)
+    .slice()
+    .sort((a, b) => a.start - b.start);
+  if (visible.length === 0) return { words: [], activeWordId: null };
+
+  const activeIndex = visible.findIndex(
+    (word) => t >= word.start && t <= word.end,
+  );
+  let anchor = activeIndex;
+  if (anchor === -1) {
+    const upcoming = visible.findIndex((word) => word.start > t);
+    anchor = upcoming === -1 ? visible.length - 1 : upcoming;
+  }
+
+  const groups = popCaptionGroups(visible, maxGapSec);
+  const [start, end] = groups.find(
+    ([from, to]) => from <= anchor && anchor < to,
+  ) ?? [anchor, anchor + 1];
+  return {
+    words: visible.slice(start, end),
+    activeWordId: activeIndex >= 0 ? visible[activeIndex].id : null,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* EDL editing helpers                                                 */
 /* ------------------------------------------------------------------ */

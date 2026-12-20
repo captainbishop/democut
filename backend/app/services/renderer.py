@@ -16,6 +16,16 @@ from ..models import ChapterMarker, ExportPreset, ProjectEDL, TranscriptWord
 from .analyzer import PlaybackSpan, compute_playback_spans
 from .autozoom import evaluate_camera
 from .backdrops import build_backdrop
+from .caption_styles import (
+    BAND_ALPHA,
+    BAND_PAD_Y,
+    CAPTION_ACCENT,
+    CAPTION_INK,
+    CAPTION_TEXT,
+    POP_PAIR_MAX_GAP_SEC,
+    caption_preset,
+    hex_to_rgb,
+)
 from .ffmpeg_utils import resolve_ffmpeg
 
 TARGET_FPS = 30
@@ -99,6 +109,13 @@ _FONT_CANDIDATES = (
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
 )
 
+# The preview sets captions in Inter. The styled presets use it when it is
+# installed so their letters come out the same width as in the preview.
+_STYLED_FONT_CANDIDATES = (
+    "/usr/share/fonts/opentype/inter/Inter-Bold.otf",
+    "/usr/share/fonts/truetype/inter/Inter-Bold.ttf",
+)
+
 _MONO_FONT_CANDIDATES = (
     "C:/Windows/Fonts/consolab.ttf",
     "C:/Windows/Fonts/consola.ttf",
@@ -112,8 +129,13 @@ _MONO_FONT_CANDIDATES = (
 
 _CHAPTER_FADE_SEC = 0.25
 
-# Mirrors frontend/src/components/PreviewStage.tsx::CAPTION_SIZE_FACTORS.
+# Mirrors frontend/src/engine/captionStyles.ts::CAPTION_SIZE_FACTORS.
 CAPTION_SIZE_FACTORS: dict[str, float] = {"small": 0.8, "medium": 1.0, "large": 1.3}
+
+_SENTENCE_END_PUNCT = ".!?"
+_CLOSING_PUNCT = "\"')]”’"
+# Styled overlays are only reused while the same words stay on screen.
+_STYLED_CACHE_SIZE = 16
 
 
 def _compute_inner_rect(
@@ -235,6 +257,16 @@ def _load_caption_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFon
         return ImageFont.load_default()
 
 
+def _load_styled_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for candidate in _STYLED_FONT_CANDIDATES:
+        if Path(candidate).is_file():
+            try:
+                return ImageFont.truetype(candidate, size)
+            except Exception:
+                continue
+    return _load_caption_font(size)
+
+
 def _load_mono_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     for candidate in _MONO_FONT_CANDIDATES:
         if Path(candidate).is_file():
@@ -275,8 +307,95 @@ def _caption_chunk(
     return chunk, (visible[active_index].id if active_index >= 0 else None)
 
 
+def _ends_sentence(text: str) -> bool:
+    stripped = text.strip().rstrip(_CLOSING_PUNCT)
+    return bool(stripped) and stripped[-1] in _SENTENCE_END_PUNCT
+
+
+def _pop_groups(visible: list[TranscriptWord]) -> list[tuple[int, int]]:
+    """Mirrors frontend/src/engine/playback.ts::popCaptionGroups."""
+    groups: list[tuple[int, int]] = []
+    index = 0
+    while index < len(visible):
+        first = visible[index]
+        paired = (
+            index + 1 < len(visible)
+            and not _ends_sentence(first.text)
+            and visible[index + 1].start - first.end <= POP_PAIR_MAX_GAP_SEC
+        )
+        size = 2 if paired else 1
+        groups.append((index, index + size))
+        index += size
+    return groups
+
+
+def _pop_caption_chunk(
+    t: float,
+    visible: list[TranscriptWord],
+    groups: list[tuple[int, int]] | None = None,
+) -> tuple[list[TranscriptWord], str | None]:
+    """Mirrors frontend/src/engine/playback.ts::getPopCaptionChunk."""
+    if not visible:
+        return [], None
+
+    active_index = -1
+    for index, word in enumerate(visible):
+        if word.start <= t <= word.end:
+            active_index = index
+            break
+
+    if active_index >= 0:
+        anchor = active_index
+    else:
+        anchor = next(
+            (index for index, word in enumerate(visible) if word.start > t),
+            len(visible) - 1,
+        )
+
+    if groups is None:
+        groups = _pop_groups(visible)
+    start, end = next(group for group in groups if group[0] <= anchor < group[1])
+    return visible[start:end], (
+        visible[active_index].id if active_index >= 0 else None
+    )
+
+
+def _caption_font_size(
+    preset: str, size_factor: float, short_side: int, min_size: int = 14
+) -> int:
+    """Mirrors frontend/src/engine/captionStyles.ts::captionFontSize."""
+    scale = caption_preset(preset)["scale"]
+    return max(min_size, int(round(short_side * 0.026 * size_factor * scale)))
+
+
+def _caption_word_states(
+    preset: str,
+    chunk: list[TranscriptWord],
+    active_id: str | None,
+    t: float,
+    highlight: bool,
+) -> list[str]:
+    """Mirrors frontend/src/engine/captionStyles.ts::captionWordStates."""
+    if not highlight:
+        return ["plain"] * len(chunk)
+    if caption_preset(preset)["fill"]:
+        return ["accent" if word.start <= t else "dim" for word in chunk]
+    return ["accent" if word.id == active_id else "plain" for word in chunk]
+
+
+@dataclass(frozen=True)
+class _StyledOverlay:
+    """A rendered caption line and where it sits on the frame."""
+
+    bgr: np.ndarray
+    alpha: np.ndarray
+    x: int
+    y: int
+    band: tuple[int, int] | None
+
+
 class _CaptionRenderer:
-    """Draws a translucent rounded caption pill with word highlighting."""
+    """Draws captions in the project's style preset with word highlighting."""
 
     def __init__(
         self,
@@ -286,6 +405,7 @@ class _CaptionRenderer:
         position: str,
         highlight_active: bool,
         size_factor: float = 1.0,
+        preset: str = "pill",
     ) -> None:
         self.visible = sorted(
             (word for word in words if not word.cut and word.end > word.start),
@@ -304,9 +424,19 @@ class _CaptionRenderer:
         self._cache: dict[
             tuple[tuple[str, ...], str | None], tuple[np.ndarray, np.ndarray]
         ] = {}
+        self.spec = caption_preset(preset)
+        self._pop_groups = (
+            _pop_groups(self.visible) if self.spec["chunk"] == "pairs" else None
+        )
+        self._styled_cache: dict[
+            tuple[tuple[str, ...], tuple[str, ...]], _StyledOverlay
+        ] = {}
 
     def apply(self, frame: np.ndarray, t: float) -> None:
         if not self.visible:
+            return
+        if self.spec["box"] != "pill":
+            self._apply_styled(frame, t)
             return
         chunk, active_id = _caption_chunk(t, self.visible)
         if not chunk:
@@ -405,6 +535,170 @@ class _CaptionRenderer:
             cursor_x += word_width + gap
 
         return overlay
+
+    def _apply_styled(self, frame: np.ndarray, t: float) -> None:
+        if self._pop_groups is not None:
+            chunk, active_id = _pop_caption_chunk(t, self.visible, self._pop_groups)
+        else:
+            chunk, active_id = _caption_chunk(t, self.visible)
+        if not chunk:
+            return
+
+        states = _caption_word_states(
+            self.spec["id"], chunk, active_id, t, self.highlight_active
+        )
+        key = (tuple(word.id for word in chunk), tuple(states))
+        overlay = self._styled_cache.get(key)
+        if overlay is None:
+            overlay = self._render_styled(chunk, states)
+            if len(self._styled_cache) >= _STYLED_CACHE_SIZE:
+                self._styled_cache.pop(next(iter(self._styled_cache)))
+            self._styled_cache[key] = overlay
+
+        if overlay.band is not None:
+            top, bottom = overlay.band
+            strip = frame[top:bottom]
+            alpha = int(round(BAND_ALPHA * 255))
+            ink = np.array(hex_to_rgb(CAPTION_INK)[::-1], dtype=np.uint8)
+            tint = _muldiv255(np.broadcast_to(ink, strip.shape), np.uint8(alpha))
+            strip[:] = np.clip(
+                tint + _muldiv255(strip, np.uint8(255 - alpha)), 0, 255
+            ).astype(np.uint8)
+
+        # The shadow and stroke reach past the text, so the overlay can hang
+        # over the frame edge and has to be clipped.
+        frame_h, frame_w = frame.shape[:2]
+        over_h, over_w = overlay.alpha.shape
+        x0, y0 = max(0, overlay.x), max(0, overlay.y)
+        x1 = min(frame_w, overlay.x + over_w)
+        y1 = min(frame_h, overlay.y + over_h)
+        if x1 <= x0 or y1 <= y0:
+            return
+        crop = (slice(y0 - overlay.y, y1 - overlay.y), slice(x0 - overlay.x, x1 - overlay.x))
+        region = frame[y0:y1, x0:x1]
+        alpha = overlay.alpha[crop][..., None]
+        blended = _muldiv255(overlay.bgr[crop], alpha) + _muldiv255(region, 255 - alpha)
+        region[:] = np.clip(blended, 0, 255).astype(np.uint8)
+
+    def _render_styled(
+        self, chunk: list[TranscriptWord], states: list[str]
+    ) -> _StyledOverlay:
+        spec = self.spec
+        measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        max_text_width = int(self.width * 0.88)
+        font_size = _caption_font_size(spec["id"], self.size_factor, self.base)
+
+        def measure(size: int):
+            font_obj = _load_styled_font(size)
+            gap_px = max(2, int(round(size * spec["gap"])))
+            widths = [
+                float(measure_draw.textlength(word.text, font=font_obj))
+                for word in chunk
+            ]
+            total = sum(widths) + gap_px * max(0, len(chunk) - 1)
+            return font_obj, gap_px, widths, total
+
+        font, gap, widths, total_width = measure(font_size)
+        while total_width > max_text_width and font_size > 12:
+            font_size -= 2
+            font, gap, widths, total_width = measure(font_size)
+
+        bbox = font.getbbox("Ag")
+        text_h = max(1, int(bbox[3] - bbox[1]))
+        text_w = int(math.ceil(total_width))
+        stroke = (
+            max(1, int(round(font_size * spec["stroke"]))) if spec["stroke"] > 0 else 0
+        )
+        shadows = [
+            (
+                int(round(font_size * offset)),
+                font_size * blur,
+                opacity,
+            )
+            for offset, blur, opacity in spec["shadows"]
+        ]
+        # A Gaussian blur fades out about three sigma from the edge.
+        reach = max((dy + blur * 1.5 for dy, blur, _ in shadows), default=0.0)
+        bleed = stroke + int(math.ceil(reach)) + 1
+
+        band: tuple[int, int] | None = None
+        if spec["box"] == "band":
+            band_h = text_h + 2 * int(round(font_size * BAND_PAD_Y))
+            band_top = 0 if self.position == "top" else self.height - band_h
+            band = (max(0, band_top), min(self.height, band_top + band_h))
+            text_y = band_top + (band_h - text_h) // 2
+        elif self.position == "top":
+            text_y = self._margin
+        else:
+            text_y = self.height - self._margin - text_h
+        text_x = (self.width - text_w) // 2
+
+        size = (text_w + 2 * bleed, text_h + 2 * bleed)
+        positions: list[float] = []
+        cursor_x = float(bleed)
+        for word_width in widths:
+            positions.append(cursor_x)
+            cursor_x += word_width + gap
+        baseline_y = bleed - bbox[1]
+
+        def mask_of(indices: list[int], stroke_width: int) -> Image.Image:
+            mask = Image.new("L", size, 0)
+            draw = ImageDraw.Draw(mask)
+            for index in indices:
+                draw.text(
+                    (positions[index], baseline_y),
+                    chunk[index].text,
+                    font=font,
+                    fill=255,
+                    stroke_width=stroke_width,
+                    stroke_fill=255,
+                )
+            return mask
+
+        # Drawing text straight onto a clear image darkens its edges, so every
+        # color goes on as a flat layer with the glyph shapes as its alpha.
+        def layer(color: tuple[int, int, int], mask: Image.Image) -> Image.Image:
+            flat = Image.new("RGBA", size, color + (0,))
+            flat.putalpha(mask)
+            return flat
+
+        overlay = Image.new("RGBA", size, (0, 0, 0, 0))
+        everything = list(range(len(chunk)))
+        # CSS casts a text shadow from the letters alone, without the stroke.
+        letters = mask_of(everything, 0) if shadows else None
+        for dy, blur, opacity in shadows:
+            shifted = Image.new("L", size, 0)
+            shifted.paste(letters, (0, dy))
+            shadow = shifted.filter(ImageFilter.GaussianBlur(blur / 2.0))
+            shadow = shadow.point(lambda value, k=opacity: int(round(value * k)))
+            overlay.alpha_composite(layer((0, 0, 0), shadow))
+        if stroke:
+            overlay.alpha_composite(
+                layer(hex_to_rgb(CAPTION_INK), mask_of(everything, stroke))
+            )
+
+        fills = {
+            "plain": (hex_to_rgb(CAPTION_TEXT), 1.0),
+            "accent": (hex_to_rgb(CAPTION_ACCENT), 1.0),
+            "dim": (hex_to_rgb(CAPTION_TEXT), float(spec["dim"])),
+        }
+        for state, (color, opacity) in fills.items():
+            indices = [index for index in everything if states[index] == state]
+            if not indices:
+                continue
+            mask = mask_of(indices, 0)
+            if opacity < 1.0:
+                mask = mask.point(lambda value, k=opacity: int(round(value * k)))
+            overlay.alpha_composite(layer(color, mask))
+
+        rgba = np.asarray(overlay)
+        return _StyledOverlay(
+            bgr=np.ascontiguousarray(rgba[..., 2::-1]),
+            alpha=np.ascontiguousarray(rgba[..., 3]),
+            x=text_x - bleed,
+            y=text_y - bleed,
+            band=band,
+        )
 
 
 class _ChapterRenderer:
@@ -828,6 +1122,7 @@ def render_project(
             edl.style.captions.position,
             edl.style.captions.highlightActiveWord,
             size_factor=CAPTION_SIZE_FACTORS.get(edl.style.captions.size, 1.0),
+            preset=edl.style.captions.preset,
         )
 
     chapter_renderer: _ChapterRenderer | None = None

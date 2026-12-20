@@ -58,11 +58,27 @@ export interface ChapterMarker {
   enabled: boolean;
 }
 
+export const CAPTION_PRESET_IDS = [
+  "pill",
+  "minimal",
+  "outline",
+  "band",
+  "karaoke",
+  "pop",
+] as const;
+
+export type CaptionPreset = (typeof CAPTION_PRESET_IDS)[number];
+
+function isCaptionPreset(value: unknown): value is CaptionPreset {
+  return CAPTION_PRESET_IDS.includes(value as CaptionPreset);
+}
+
 export interface CaptionStyle {
   enabled: boolean;
   position: "bottom" | "top";
   highlightActiveWord: boolean;
   size: "small" | "medium" | "large";
+  preset: CaptionPreset;
 }
 
 export interface VideoStyle {
@@ -113,6 +129,9 @@ export function normalizeProjectEdl(edl: ProjectEDL): ProjectEDL {
         position: style.captions?.position === "top" ? "top" : "bottom",
         highlightActiveWord: style.captions?.highlightActiveWord ?? true,
         size: style.captions?.size ?? "medium",
+        preset: isCaptionPreset(style.captions?.preset)
+          ? style.captions.preset
+          : "pill",
       },
       backdropColor: style.backdropColor ?? "#1f1f23",
       backdropColor2: style.backdropColor2 ?? "#0a0a0a",

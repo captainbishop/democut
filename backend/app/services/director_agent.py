@@ -233,6 +233,63 @@ _CAPTION_ENABLE = re.compile(
     re.I,
 )
 
+_CAPTION_PRESET_WORD = r"(?:karaoke|minimal(?:ist)?|outlined?|band(?:ed)?|pop(?:s|py)?|pill)"
+_CAPTION_DEFAULT_WORD = r"(?:default|normal|standard|original|regular)"
+_CAPTION_PRESET_WORDS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bkaraoke\b", re.I), "karaoke"),
+    (re.compile(r"\bminimal(?:ist)?\b", re.I), "minimal"),
+    (re.compile(r"\boutlined?\b", re.I), "outline"),
+    (re.compile(r"\bband(?:ed)?\b", re.I), "band"),
+    (re.compile(r"\bpop(?:s|py)?\b", re.I), "pop"),
+    (
+        re.compile(
+            r"\bpill\b"
+            rf"|\b{_CAPTION_DEFAULT_WORD}\s+(?:captions?|style|look)\b"
+            rf"|\bto\s+(?:the\s+)?{_CAPTION_DEFAULT_WORD}\b(?!\s+(?:siz|position))",
+            re.I,
+        ),
+        "pill",
+    ),
+)
+# "Back to normal" wins over any style word that comes before it.
+_CAPTION_PRESET_RESET = re.compile(
+    rf"\b(?:back|reset|revert|return)\s+to\s+(?:the\s+)?{_CAPTION_DEFAULT_WORD}\b(?!\s+siz)",
+    re.I,
+)
+# A style the clause moves away from is not the style to apply.
+_CAPTION_PRESET_REJECTED = re.compile(
+    r"\b(?:from|instead\s+of|rather\s+than|not|no|without|remove|disable|drop|"
+    r"turn\s+off|hide|delete|kill|lose)\s+(?:the\s+)?"
+    rf"{_CAPTION_PRESET_WORD}\b",
+    re.I,
+)
+# "Remove the outline from the captions" drops the style and keeps the captions,
+# while "remove the outline captions" turns the captions off.
+_CAPTION_PRESET_REMOVED = re.compile(
+    r"\b(?:no|without|remove|disable|drop|turn\s+off|hide|delete|kill|lose)\s+"
+    rf"(?:the\s+)?{_CAPTION_PRESET_WORD}\b(?!\s+captions?\b)",
+    re.I,
+)
+_CAPTION_MODIFIER = re.compile(
+    r"^(?:(?:make|set|keep|put|move)\s+them\s+)?(?:(?:at|on|to|in)\s+)?(?:the\s+)?"
+    r"(large|larger|big|bigger|small|smaller|tiny|medium|top|bottom|"
+    rf"{_CAPTION_PRESET_WORD})"
+    r"(?:\s+(?:size|sized|text|style))?$",
+    re.I,
+)
+_CAPTION_MODIFIER_ARGS: dict[str, tuple[str, str]] = {
+    "large": ("size", "large"),
+    "larger": ("size", "large"),
+    "big": ("size", "large"),
+    "bigger": ("size", "large"),
+    "small": ("size", "small"),
+    "smaller": ("size", "small"),
+    "tiny": ("size", "small"),
+    "medium": ("size", "medium"),
+    "top": ("position", "top"),
+    "bottom": ("position", "bottom"),
+}
+
 _PADDING = re.compile(
     r"\b(?:padding|pad)\s*(?:to|of|=)?\s*(\d+)\b|\b(\d+)\s*(?:px)?\s+padding\b",
     re.I,
@@ -382,10 +439,37 @@ def _chapter_count(clause: str) -> int | None:
     return int(_clamp(int(raw), 2, 8))
 
 
+def _caption_preset(text: str) -> str | None:
+    """Return the caption style a clause asks for, if it names one."""
+    if _CAPTION_PRESET_RESET.search(text):
+        return "pill"
+    remaining = _CAPTION_PRESET_REJECTED.sub(" ", text)
+    found = [
+        (match.start(), preset)
+        for pattern, preset in _CAPTION_PRESET_WORDS
+        if (match := pattern.search(remaining))
+    ]
+    return min(found)[1] if found else None
+
+
+def _caption_modifier(clause: str) -> dict[str, Any] | None:
+    """Read a bare follow-up such as "large" or "at the top" after a caption clause."""
+    match = _CAPTION_MODIFIER.match(_scrub_quotes(clause).strip().lower())
+    if not match:
+        return None
+    word = match.group(1)
+    if word in _CAPTION_MODIFIER_ARGS:
+        key, value = _CAPTION_MODIFIER_ARGS[word]
+        return {key: value}
+    return {"preset": _caption_preset(word)}
+
+
 def _parse_clause(clause: str) -> dict[str, Any] | None:
     lowered = clause.lower()
     scrubbed = _scrub_quotes(clause)
     scrubbed_lower = scrubbed.lower()
+    about_captions = bool(re.search(r"\bcaptions?\b", scrubbed_lower))
+    caption_preset = _caption_preset(scrubbed_lower) if about_captions else None
 
     # --- One-click demo polish -------------------------------------------
     if _POLISH_DEMO.search(scrubbed):
@@ -511,11 +595,12 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
     # --- Tighten / restore ------------------------------------------------
     if _TIGHTEN.search(scrubbed):
         return {"name": "tighten_pacing", "arguments": {}}
-    if _RESTORE.search(scrubbed):
+    # "Restore the default captions" is about the caption style, not the cuts.
+    if _RESTORE.search(scrubbed) and caption_preset is None:
         return {"name": "restore_all_cuts", "arguments": {}}
 
     # --- Captions ---------------------------------------------------------
-    if re.search(r"\bcaptions?\b", scrubbed_lower):
+    if about_captions:
         caption_args: dict[str, Any] = {}
         if _CAPTION_DISABLE.search(scrubbed):
             caption_args["enabled"] = False
@@ -529,7 +614,10 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
             caption_args["size"] = "large"
         elif re.search(r"\b(?:small|smaller|tiny)\b", scrubbed_lower):
             caption_args["size"] = "small"
-        elif re.search(r"\b(?:medium|normal|default)\s+(?:size|captions?)\b", scrubbed_lower):
+        elif re.search(
+            r"\bmedium\s+(?:size|captions?)\b|\b(?:normal|default)\s+siz(?:e|ed)\b",
+            scrubbed_lower,
+        ):
             caption_args["size"] = "medium"
         if re.search(r"\bhighlight", scrubbed_lower):
             caption_args["highlight"] = not re.search(
@@ -537,6 +625,12 @@ def _parse_clause(clause: str) -> dict[str, Any] | None:
                 scrubbed_lower,
             )
             # "Turn off the highlight" is about the highlight, not the captions.
+            if not re.search(r"\bcaptions?\s+(?:on|off)\b", scrubbed_lower):
+                caption_args.pop("enabled", None)
+        if caption_preset is not None:
+            caption_args["preset"] = caption_preset
+        elif _CAPTION_PRESET_REMOVED.search(scrubbed_lower):
+            caption_args["preset"] = "pill"
             if not re.search(r"\bcaptions?\s+(?:on|off)\b", scrubbed_lower):
                 caption_args.pop("enabled", None)
         if caption_args:
@@ -594,10 +688,21 @@ def parse_local_commands(
     if not instruction or not instruction.strip():
         return []
     calls: list[dict[str, Any]] = []
+    after_captions = False
     for clause in _split_clauses(instruction):
         call = _parse_clause(clause)
         if call is not None:
             calls.append(call)
+            after_captions = call["name"] == "set_captions"
+            continue
+        # "Karaoke captions at the top, large" splits at the comma, so a bare
+        # size, position or style joins the caption clause right before it.
+        modifier = _caption_modifier(clause) if after_captions else None
+        if modifier is None:
+            after_captions = False
+            continue
+        for key, value in modifier.items():
+            calls[-1]["arguments"].setdefault(key, value)
     return calls
 
 
@@ -646,6 +751,7 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"padding={style.padding}, cornerRadius={style.cornerRadius}, "
         f"shadow={style.shadow}, captions.enabled={style.captions.enabled}, "
         f"captions.position={style.captions.position}, "
+        f"captions.preset={style.captions.preset}, "
         f"silenceMode={style.silenceMode}, silenceSpeed={style.silenceSpeed}, "
         f"silenceThreshold={style.silenceThreshold}, "
         f"targetDurationSec={style.targetDurationSec}.\n"

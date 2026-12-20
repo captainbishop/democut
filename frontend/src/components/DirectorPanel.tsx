@@ -6,6 +6,7 @@ import type {
   VideoStyle,
 } from "../types/edl";
 import BackdropPicker from "./BackdropPicker";
+import CaptionPresetPicker from "./CaptionPresetPicker";
 import { clamp, formatPrecise } from "../lib/format";
 import ToggleSwitch from "./ToggleSwitch";
 
@@ -277,6 +278,17 @@ export default function DirectorPanel({
                   checked={captions.enabled}
                   onChange={(value) => updateCaptions({ enabled: value })}
                   label="Captions"
+                />
+              </div>
+              <div
+                className={`transition-opacity ${
+                  captions.enabled ? "opacity-100" : "opacity-40"
+                }`}
+              >
+                <CaptionPresetPicker
+                  value={captions.preset ?? "pill"}
+                  disabled={!captions.enabled}
+                  onChange={(preset) => updateCaptions({ preset })}
                 />
               </div>
               <div

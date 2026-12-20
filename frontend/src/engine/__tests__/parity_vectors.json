@@ -439,5 +439,107 @@
         }
       ]
     }
+  ],
+  "captions": {
+    "words": [
+      {"id": "w0", "text": "Open", "start": 0.5, "end": 0.8, "cut": false},
+      {"id": "w1", "text": "the", "start": 0.85, "end": 1.0, "cut": false},
+      {"id": "w2", "text": "editor.", "start": 1.05, "end": 1.5, "cut": false},
+      {"id": "w3", "text": "Then", "start": 1.6, "end": 1.85, "cut": false},
+      {"id": "w4", "text": "press", "start": 2.5, "end": 2.8, "cut": false},
+      {"id": "w5", "text": "um", "start": 2.85, "end": 3.0, "cut": true},
+      {"id": "w6", "text": "run", "start": 3.05, "end": 3.4, "cut": false},
+      {"id": "w7", "text": "and", "start": 3.45, "end": 3.6, "cut": false},
+      {"id": "w8", "text": "“ship.”", "start": 3.65, "end": 4.1, "cut": false},
+      {"id": "w9", "text": "Done", "start": 4.5, "end": 4.9, "cut": false},
+      {"id": "w10", "text": "now", "start": 5.5, "end": 5.5, "cut": false}
+    ],
+    "timestamps": [0.0, 0.6, 0.82, 1.3, 1.7, 2.2, 2.9, 3.2, 3.5, 4.0, 4.7, 6.0],
+    "cases": [
+      {
+        "name": "pop pairs split at sentence ends, pauses and cut words",
+        "preset": "pop",
+        "highlight": true,
+        "expected": [
+          {"wordIds": ["w0", "w1"], "activeWordId": null, "states": ["plain", "plain"]},
+          {"wordIds": ["w0", "w1"], "activeWordId": "w0", "states": ["accent", "plain"]},
+          {"wordIds": ["w0", "w1"], "activeWordId": null, "states": ["plain", "plain"]},
+          {"wordIds": ["w2"], "activeWordId": "w2", "states": ["accent"]},
+          {"wordIds": ["w3"], "activeWordId": "w3", "states": ["accent"]},
+          {"wordIds": ["w4", "w6"], "activeWordId": null, "states": ["plain", "plain"]},
+          {"wordIds": ["w4", "w6"], "activeWordId": null, "states": ["plain", "plain"]},
+          {"wordIds": ["w4", "w6"], "activeWordId": "w6", "states": ["plain", "accent"]},
+          {"wordIds": ["w7", "w8"], "activeWordId": "w7", "states": ["accent", "plain"]},
+          {"wordIds": ["w7", "w8"], "activeWordId": "w8", "states": ["plain", "accent"]},
+          {"wordIds": ["w9"], "activeWordId": "w9", "states": ["accent"]},
+          {"wordIds": ["w9"], "activeWordId": null, "states": ["plain"]}
+        ]
+      },
+      {
+        "name": "karaoke fills spoken words",
+        "preset": "karaoke",
+        "highlight": true,
+        "expected": [
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": null, "states": ["dim", "dim", "dim", "dim", "dim", "dim"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": "w0", "states": ["accent", "dim", "dim", "dim", "dim", "dim"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": null, "states": ["accent", "dim", "dim", "dim", "dim", "dim"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": "w2", "states": ["accent", "accent", "accent", "dim", "dim", "dim"]},
+          {"wordIds": ["w1", "w2", "w3", "w4", "w6", "w7"], "activeWordId": "w3", "states": ["accent", "accent", "accent", "dim", "dim", "dim"]},
+          {"wordIds": ["w2", "w3", "w4", "w6", "w7", "w8"], "activeWordId": null, "states": ["accent", "accent", "dim", "dim", "dim", "dim"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": null, "states": ["accent", "accent", "dim", "dim", "dim", "dim"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w6", "states": ["accent", "accent", "accent", "dim", "dim", "dim"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w7", "states": ["accent", "accent", "accent", "accent", "dim", "dim"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w8", "states": ["accent", "accent", "accent", "accent", "accent", "dim"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w9", "states": ["accent", "accent", "accent", "accent", "accent", "accent"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": null, "states": ["accent", "accent", "accent", "accent", "accent", "accent"]}
+        ]
+      },
+      {
+        "name": "outline highlights the spoken word",
+        "preset": "outline",
+        "highlight": true,
+        "expected": [
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": "w0", "states": ["accent", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": "w2", "states": ["plain", "plain", "accent", "plain", "plain", "plain"]},
+          {"wordIds": ["w1", "w2", "w3", "w4", "w6", "w7"], "activeWordId": "w3", "states": ["plain", "plain", "accent", "plain", "plain", "plain"]},
+          {"wordIds": ["w2", "w3", "w4", "w6", "w7", "w8"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w6", "states": ["plain", "plain", "accent", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w7", "states": ["plain", "plain", "plain", "accent", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w8", "states": ["plain", "plain", "plain", "plain", "accent", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w9", "states": ["plain", "plain", "plain", "plain", "plain", "accent"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]}
+        ]
+      },
+      {
+        "name": "highlight off leaves every word plain",
+        "preset": "karaoke",
+        "highlight": false,
+        "expected": [
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": "w0", "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w0", "w1", "w2", "w3", "w4", "w6"], "activeWordId": "w2", "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w1", "w2", "w3", "w4", "w6", "w7"], "activeWordId": "w3", "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w2", "w3", "w4", "w6", "w7", "w8"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w6", "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w7", "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w8", "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": "w9", "states": ["plain", "plain", "plain", "plain", "plain", "plain"]},
+          {"wordIds": ["w3", "w4", "w6", "w7", "w8", "w9"], "activeWordId": null, "states": ["plain", "plain", "plain", "plain", "plain", "plain"]}
+        ]
+      }
+    ]
+  },
+  "captionFontSizes": [
+    {"preset": "pill", "minSize": 14, "shortSides": [1080, 720, 540], "expected": {"small": [22, 15, 14], "medium": [28, 19, 14], "large": [37, 24, 18]}},
+    {"preset": "pill", "minSize": 9, "shortSides": [397, 251, 140], "expected": {"small": [9, 9, 9], "medium": [10, 9, 9], "large": [13, 9, 9]}},
+    {"preset": "outline", "minSize": 14, "shortSides": [1080, 720, 540], "expected": {"small": [22, 15, 14], "medium": [28, 19, 14], "large": [37, 24, 18]}},
+    {"preset": "outline", "minSize": 9, "shortSides": [397, 251, 140], "expected": {"small": [9, 9, 9], "medium": [10, 9, 9], "large": [13, 9, 9]}},
+    {"preset": "pop", "minSize": 14, "shortSides": [1080, 720, 540], "expected": {"small": [43, 28, 21], "medium": [53, 36, 27], "large": [69, 46, 35]}},
+    {"preset": "pop", "minSize": 9, "shortSides": [397, 251, 140], "expected": {"small": [16, 10, 9], "medium": [20, 12, 9], "large": [25, 16, 9]}}
   ]
 }

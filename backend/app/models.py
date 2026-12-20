@@ -30,6 +30,7 @@ Backdrop = Literal[
     "custom-image",
 ]
 HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+CaptionPreset = Literal["pill", "minimal", "outline", "band", "karaoke", "pop"]
 
 
 class SourceMedia(BaseModel):
@@ -89,6 +90,7 @@ class CaptionStyle(BaseModel):
     position: Literal["bottom", "top"] = "bottom"
     highlightActiveWord: bool = True
     size: Literal["small", "medium", "large"] = "medium"
+    preset: CaptionPreset = "pill"
 
 
 class VideoStyle(BaseModel):

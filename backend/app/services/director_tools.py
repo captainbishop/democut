@@ -7,12 +7,14 @@ from typing import Any, Callable, Literal
 
 from ..models import ChapterMarker, CutSegment, ProjectEDL, TranscriptWord, ZoomKeyframe
 from .backdrops import PRESET_IDS
+from .caption_styles import CAPTION_PRESET_IDS
 from .analyzer import compute_playback_spans, rebuild_silence_cuts
 
 BACKDROPS = PRESET_IDS
 ASPECT_RATIOS = ("16:9", "16:10", "4:3", "1:1", "9:16")
 CAPTION_POSITIONS = ("bottom", "top")
 CAPTION_SIZES = ("small", "medium", "large")
+CAPTION_PRESETS = CAPTION_PRESET_IDS
 PAUSE_MODES = ("cut", "speedup")
 
 _NON_WORD_RE = re.compile(r"[^\w']+")
@@ -371,11 +373,14 @@ def set_captions(
     position: Literal["bottom", "top"] | None = None,
     size: Literal["small", "medium", "large"] | None = None,
     highlight: bool | None = None,
+    preset: str | None = None,
 ) -> tuple[ProjectEDL, ToolActionResult]:
     if position is not None and position not in CAPTION_POSITIONS:
         raise ValueError(f"Unsupported caption position '{position}'")
     if size is not None and size not in CAPTION_SIZES:
         raise ValueError(f"Unsupported caption size '{size}'")
+    if preset is not None and preset not in CAPTION_PRESETS:
+        raise ValueError(f"Unsupported caption style '{preset}'")
     new_edl = edl.model_copy(deep=True)
     applied: dict[str, Any] = {}
     if enabled is not None:
@@ -390,6 +395,9 @@ def set_captions(
     if highlight is not None:
         new_edl.style.captions.highlightActiveWord = bool(highlight)
         applied["highlight"] = bool(highlight)
+    if preset is not None:
+        new_edl.style.captions.preset = preset
+        applied["preset"] = preset
     if not applied:
         return edl, ToolActionResult(
             tool="set_captions",
@@ -399,6 +407,8 @@ def set_captions(
     parts: list[str] = []
     if "enabled" in applied:
         parts.append("on" if applied["enabled"] else "off")
+    if "preset" in applied:
+        parts.append(f"{applied['preset']} style")
     if "position" in applied:
         parts.append(f"at the {applied['position']}")
     if "size" in applied:
@@ -945,12 +955,25 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     ),
     _schema(
         "set_captions",
-        "Turn captions on/off, move them between bottom and top, resize them, or toggle the active-word highlight.",
+        "Turn captions on/off, move them between bottom and top, resize them, change their style, or toggle the active-word highlight.",
         {
             "enabled": {"type": "boolean"},
             "position": {"type": "string", "enum": list(CAPTION_POSITIONS)},
             "size": {"type": "string", "enum": list(CAPTION_SIZES)},
             "highlight": {"type": "boolean", "description": "Highlight the word being spoken."},
+            "preset": {
+                "type": "string",
+                "enum": list(CAPTION_PRESETS),
+                "description": (
+                    "Caption style. "
+                    "pill: text in a dark rounded box (the default look). "
+                    "minimal: plain white text with a soft shadow, no box. "
+                    "outline: bold text with a dark stroke, no box. "
+                    "band: a translucent bar across the full width behind the text. "
+                    "karaoke: words fill with the accent color as they are spoken, the rest dimmed. "
+                    "pop: large bold text, one or two words at a time, the spoken word emphasized."
+                ),
+            },
         },
         [],
     ),

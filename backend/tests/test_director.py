@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.main import DATA_DIR, app
 from app.models import (
+    CaptionStyle,
     ChapterMarker,
     CutSegment,
     ProjectEDL,
@@ -655,3 +656,160 @@ def test_set_captions_size_and_highlight() -> None:
     assert "large" in action.summary
     with pytest.raises(ValueError):
         set_captions(_sample_edl(), size="huge")  # type: ignore[arg-type]
+
+
+def _restyled_edl(preset: str = "band") -> ProjectEDL:
+    """A project whose caption settings are all away from their defaults."""
+    edl = _sample_edl()
+    edl.style.captions = CaptionStyle(
+        enabled=False,
+        position="top",
+        highlightActiveWord=False,
+        size="large",
+        preset=preset,
+    )
+    return edl
+
+
+@pytest.mark.parametrize(
+    ("instruction", "preset"),
+    [
+        ("use karaoke captions", "karaoke"),
+        ("make the captions minimal", "minimal"),
+        ("outline captions", "outline"),
+        ("caption style band", "band"),
+        ("switch captions to pop", "pop"),
+        ("bold captions that pop", "pop"),
+        ("back to the default captions", "pill"),
+        ("normal captions", "pill"),
+        ("switch captions from minimal to pop", "pop"),
+        ("pop captions instead of karaoke", "pop"),
+        ("restore the default captions", "pill"),
+        ("remove the outline from the captions", "pill"),
+    ],
+)
+def test_caption_style_command_changes_only_the_preset(
+    instruction: str, preset: str
+) -> None:
+    edl = _restyled_edl("outline" if preset == "band" else "band")
+    calls = parse_local_commands(edl, instruction)
+    assert calls == [{"name": "set_captions", "arguments": {"preset": preset}}]
+
+    new_edl, actions = execute_tool_calls(edl, calls)
+    assert [action.tool for action in actions] == ["set_captions"]
+    assert f"{preset} style" in actions[0].summary
+    # Position, size, on/off, highlight, cuts, zooms, chapters and backdrop
+    # all stay as they were.
+    expected = edl.model_copy(deep=True)
+    expected.style.captions.preset = preset
+    assert new_edl == expected
+
+
+def test_caption_style_combines_with_position_and_size() -> None:
+    edl = _sample_edl()
+    calls = parse_local_commands(edl, "karaoke captions at the top, large")
+    assert calls == [
+        {
+            "name": "set_captions",
+            "arguments": {"preset": "karaoke", "position": "top", "size": "large"},
+        }
+    ]
+    new_edl, _ = execute_tool_calls(edl, calls)
+    expected = edl.model_copy(deep=True)
+    expected.style.captions.preset = "karaoke"
+    expected.style.captions.position = "top"
+    expected.style.captions.size = "large"
+    assert new_edl == expected
+
+    # A style can share a command with other edits.
+    calls = parse_local_commands(edl, "switch to emerald, pop captions, zoom 2x")
+    assert [call["name"] for call in calls] == [
+        "set_backdrop",
+        "set_captions",
+        "set_zoom_scale",
+    ]
+    assert calls[1]["arguments"] == {"preset": "pop"}
+
+
+@pytest.mark.parametrize(
+    "instruction",
+    [
+        "minimal padding 20",
+        "set padding to 40, minimal",
+        "make the backdrop minimal",
+        "make it pop",
+        "zoom 2x and pop",
+        "tighten, outline",
+        "add chapter at 5s titled Outline",
+        "add a chapter titled Karaoke Night at 3s",
+        "cut the word pop",
+        "cut the phrase 'outline captions'",
+        "remove chapter Band",
+        "karaoke night",
+        "small captions at the top",
+        "turn off word highlight on captions",
+        "remove the karaoke captions",
+        "normal size captions",
+    ],
+)
+def test_style_words_elsewhere_leave_the_caption_preset_alone(
+    instruction: str,
+) -> None:
+    edl = _restyled_edl("band")
+    calls = parse_local_commands(edl, instruction)
+    assert all("preset" not in call["arguments"] for call in calls), calls
+    new_edl, _ = execute_tool_calls(edl, calls)
+    assert new_edl.style.captions.preset == "band"
+
+
+def test_caption_tool_schema_describes_every_preset() -> None:
+    from app.services.director_tools import TOOL_SCHEMAS, set_captions
+
+    schema = next(
+        item["function"]
+        for item in TOOL_SCHEMAS
+        if item["function"]["name"] == "set_captions"
+    )
+    preset = schema["parameters"]["properties"]["preset"]
+    assert preset["enum"] == ["pill", "minimal", "outline", "band", "karaoke", "pop"]
+    for name in preset["enum"]:
+        assert f"{name}:" in preset["description"]
+
+    new_edl, action = set_captions(_sample_edl(), preset="karaoke")
+    assert new_edl.style.captions.preset == "karaoke"
+    assert action.args == {"preset": "karaoke"}
+    with pytest.raises(ValueError):
+        set_captions(_sample_edl(), preset="neon")
+    assert "captions.preset=pill" in director_agent._system_prompt(_sample_edl())
+
+
+def test_command_endpoint_saves_caption_preset() -> None:
+    project_id = f"cmd{uuid.uuid4().hex[:8]}"
+    proj_dir = DATA_DIR / project_id
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    edl = _sample_edl(project_id)
+    # A project saved before presets existed has no preset on disk.
+    on_disk = json.loads(edl.model_dump_json())
+    del on_disk["style"]["captions"]["preset"]
+    (proj_dir / "edl.json").write_text(json.dumps(on_disk), encoding="utf-8")
+
+    client = TestClient(app)
+    try:
+        loaded = client.get(f"/api/projects/{project_id}/edl")
+        assert loaded.status_code == 200
+        assert loaded.json()["style"]["captions"]["preset"] == "pill"
+
+        resp = client.post(
+            f"/api/projects/{project_id}/command",
+            json={"instruction": "use karaoke captions", "useFireworks": False},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert [a["tool"] for a in body["actions"]] == ["set_captions"]
+        expected = json.loads(edl.model_dump_json())
+        expected["style"]["captions"]["preset"] = "karaoke"
+        assert body["edl"] == expected
+        saved = json.loads((proj_dir / "edl.json").read_text(encoding="utf-8"))
+        assert saved == expected
+    finally:
+        shutil.rmtree(proj_dir, ignore_errors=True)

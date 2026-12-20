@@ -25,10 +25,10 @@ import {
   computePlaybackSpans,
   findActiveSpan,
   findNextKeptTime,
-  getCaptionChunk,
   sourceToEditedTime,
 } from "../engine/playback";
 import { clamp, formatPrecise } from "../lib/format";
+import CaptionOverlay from "./CaptionOverlay";
 
 const ASPECT_VALUES: Record<VideoStyle["aspectRatio"], number> = {
   "16:9": 16 / 9,
@@ -36,13 +36,6 @@ const ASPECT_VALUES: Record<VideoStyle["aspectRatio"], number> = {
   "4:3": 4 / 3,
   "1:1": 1,
   "9:16": 9 / 16,
-};
-
-/** Mirrors backend/app/services/renderer.py::CAPTION_SIZE_FACTORS. */
-const CAPTION_SIZE_FACTORS: Record<VideoStyle["captions"]["size"], number> = {
-  small: 0.8,
-  medium: 1,
-  large: 1.3,
 };
 
 interface PreviewStageProps {
@@ -91,7 +84,6 @@ export default function PreviewStage({
   const lastScaleRef = useRef(1);
 
   const style = project.style;
-  const captionSize = style.captions.size ?? "medium";
   const silenceMode = style.silenceMode ?? "cut";
   const silenceSpeed = style.silenceSpeed ?? 2.5;
   const spans = useMemo(
@@ -116,11 +108,6 @@ export default function PreviewStage({
         0,
       ),
     [spans],
-  );
-
-  const captionChunk = useMemo(
-    () => getCaptionChunk(currentTime, project.words),
-    [currentTime, project.words],
   );
 
   const activeSpan = useMemo(
@@ -338,18 +325,6 @@ export default function PreviewStage({
   const chapterTitleSize = Math.max(13, Math.round(28 * chapterUnit));
   const chapterNumberSize = Math.max(11, Math.round(21 * chapterUnit));
 
-  // Caption pill metrics scaled proportionally to frame height (renderer.py parity)
-  // so subtitles stay compact and never obscure the screen recording.
-  const captionFontSize = Math.max(
-    9,
-    Math.round(shortSide * 0.026 * (CAPTION_SIZE_FACTORS[captionSize] ?? 1)),
-  );
-  const captionPadX = Math.max(8, Math.round(captionFontSize * 0.7));
-  const captionPadY = Math.max(3, Math.round(captionFontSize * 0.34));
-  const captionGapX = Math.max(4, Math.round(captionFontSize * 0.35));
-  const captionRadius = Math.max(6, Math.round(captionFontSize * 0.55));
-  const captionMargin = Math.max(6, Math.round(shortSide / 44));
-
   function handlePreviewClick(event: ReactMouseEvent<HTMLDivElement>) {
     if (!clickToZoom) return;
     const video = videoRef.current;
@@ -389,7 +364,6 @@ export default function PreviewStage({
     if (video) video.muted = next;
   }
 
-  const captionAtTop = style.captions.position === "top";
   const chapterAtBottom =
     style.captions.enabled && style.captions.position === "top";
   const displayTime = bypassEdits
@@ -512,41 +486,18 @@ export default function PreviewStage({
 
           {!bypassEdits &&
             style.captions.enabled &&
-            !(activeSpan !== null && activeSpan.speed > 1 && activeSpan.muted) &&
-            captionChunk.words.length > 0 && (
-              <div
-                className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-3"
-                style={{
-                  top: captionAtTop ? captionMargin : undefined,
-                  bottom: captionAtTop ? undefined : captionMargin,
-                }}
-              >
-                <div
-                  className="inline-flex max-w-[90%] items-center justify-center overflow-hidden whitespace-nowrap border border-white/12 bg-black/80 shadow-lg backdrop-blur-sm"
-                  style={{
-                    padding: `${captionPadY}px ${captionPadX}px`,
-                    gap: `${captionGapX}px`,
-                    borderRadius: captionRadius,
-                  }}
-                >
-                  {captionChunk.words.map((word) => {
-                    const isActive =
-                      style.captions.highlightActiveWord &&
-                      word.id === captionChunk.activeWordId;
-                    return (
-                      <span
-                        key={word.id}
-                        className={`font-semibold tracking-tight leading-none ${
-                          isActive ? "text-indigo-300" : "text-white"
-                        }`}
-                        style={{ fontSize: captionFontSize }}
-                      >
-                        {word.text}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
+            !(
+              activeSpan !== null &&
+              activeSpan.speed > 1 &&
+              activeSpan.muted
+            ) && (
+              <CaptionOverlay
+                captions={style.captions}
+                words={project.words}
+                time={currentTime}
+                frameWidth={frameW}
+                shortSide={shortSide}
+              />
             )}
         </div>
       </div>
