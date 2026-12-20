@@ -15,6 +15,13 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["C"], label: "Add chapter at playhead" },
   { keys: ["V"], label: "Voiceover studio" },
   { keys: ["Backspace", "Delete"], label: "Cut selected words" },
+  { keys: ["Shift+Drag"], label: "Select a range on the timeline" },
+  { keys: ["I", "O"], label: "Set range start / end at playhead" },
+  { keys: ["Esc"], label: "Clear range or timeline selection" },
+  { keys: ["Delete"], label: "Restore focused cut / remove chapter" },
+  { keys: ["←", "→"], label: "Nudge focused edge or chapter (Shift: 1s)" },
+  { keys: ["F2"], label: "Rename focused chapter" },
+  { keys: ["Ctrl+Scroll", "⌘Scroll"], label: "Zoom timeline" },
   { keys: ["Ctrl+Z", "Ctrl+Shift+Z"], label: "Undo / Redo" },
   { keys: ["E"], label: "Export" },
   { keys: ["?"], label: "Shortcuts" },
@@ -65,7 +72,7 @@ export default function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
           </button>
         </div>
 
-        <div className="divide-y divide-zinc-900 px-4 py-1">
+        <div className="scrollbar-thin max-h-[70vh] divide-y divide-zinc-900 overflow-y-auto px-4 py-1">
           {SHORTCUTS.map((item) => (
             <div
               key={item.label}

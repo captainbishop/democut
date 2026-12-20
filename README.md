@@ -9,7 +9,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-243%20passing-246047?style=flat-square" alt="243 passing tests (213 pytest + 30 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-284%20passing-246047?style=flat-square" alt="284 passing tests (213 pytest + 71 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -52,7 +52,7 @@ The Landing screen brings together private account sign-in, file upload, browser
 
 ![DemoCut landing screen with file dropzone, Record Screen, Load Sample Demo, live URL and GitHub walkthrough generator, and Recent Projects](docs/landing.png)
 
-The Studio puts the transcript editor, 60fps virtual-camera preview stage, Director inspector (`Frame`, `Camera`, `Chapters`), and bottom waveform timeline in one workspace. Active words stay synced across the transcript and proportional captions while cut blocks, amber fast-forward spans, and draggable zoom pills update immediately. The bottom command bar shows inline receipt pills with the engine, served model, and latency (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`), quick-command presets, and a `Nexus Auto` / `Local` toggle.
+The Studio puts the transcript editor, 60fps virtual-camera preview stage, Director inspector (`Frame`, `Camera`, `Chapters`), and bottom waveform timeline in one workspace. Active words stay synced across the transcript and proportional captions while cut blocks, amber fast-forward spans, and draggable zoom pills update immediately. You can also edit on the timeline itself: click a cut to select it, drag its edges to trim it, hold `Shift` and drag to mark a range and then cut, zoom or play it, and drag chapter markers to retime them. The bottom command bar shows inline receipt pills with the engine, served model, and latency (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`), quick-command presets, and a `Nexus Auto` / `Local` toggle.
 
 ![DemoCut studio workspace showing transcript cuts, preview stage with proportional captions, Chapters inspector, command bar, and waveform timeline](docs/studio.png)
 
@@ -112,6 +112,7 @@ Third-party software used: FastAPI, React, Vite, Tailwind CSS v4, Lucide Icons, 
 | Voiceover Studio & Instant Voice Cloning (`V`) | Record your own human voiceover with a chapter-synced script teleprompter, audition playback, and three placement modes (`Auto-Place`, `Replace Full`, or `At Chapter / Playhead` with 20ms crossfades). Use ElevenLabs AI for narration and **Instant Voice Cloning**: record a short sample, upload an audio file, or clone directly from a recorded take, pick your cloned voice (`★ [Cloned]`) for studio voiceovers or Repo Demos, or delete clones inline. |
 | Built-in screen and mic recorder | Record screen video and mixed Web Audio microphone input in the browser, watch live mic levels, and click the live preview to pin exact zoom markers. |
 | Transcript-as-editor & automatic cleanup | Transcribe word by word, click words to seek, select and delete spans like text, flag silences (with 80ms breath padding), single/multi-word fillers, and false-start retakes, hard-cut or fast-forward pauses (`2x`–`3x`), and adjust silence threshold live. |
+| Editable timeline | Select a cut and drag its edges to trim or extend it, or press `Delete` to restore it. Mark a range with `Shift`+drag, the Select range button, or `I` / `O` at the playhead, then cut it, add a zoom over it, or play it once. Drag chapter markers to retime them and double-click to rename. Edges snap to word boundaries, cut edges, chapters and the playhead (hold `Alt` to turn snapping off). Zoom the timeline with the buttons or `Ctrl`/`⌘` + scroll; a label under the pointer shows the timecode and the word spoken there. |
 | OpenCV auto-zoom & Click-to-Zoom | Detect active typing and terminal regions automatically, prioritize recorded click markers, drag or resize zoom pills on the timeline, or click the preview stage to add manual focus points. |
 | Studio framing, chapters & captions | Light and dark studio themes, aspect ratios (`16:9`, `16:10`, `4:3`, square `1:1`, and vertical `9:16` for Reels, Shorts and TikTok), 18 gradient and solid backdrops plus custom colors, two-color blends and uploaded images with blur, padding, corner radius, drop shadow, caption position, size (S/M/L) and spoken-word highlight, lower-third chapter cards (`C`), and 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`). |
 | Multi-platform export & subtitles | Render deterministic Studio 1080p MP4, compact Social 720p MP4, or 12fps two-pass palette Animated GIF with live progress, exact file size, inline playback preview, time-remapped `.SRT`/`.VTT` subtitle downloads, and one-click clean transcript copy. |
@@ -221,7 +222,7 @@ Or run each stage on its own:
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend engine & parity tests (30 tests) + TypeScript/Vite build
+# Frontend engine & parity tests (71 tests) + TypeScript/Vite build
 cd frontend
 npm test
 npm run build
@@ -239,7 +240,7 @@ npm run build
 | Path | Contents |
 | --- | --- |
 | [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 213 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 30 `Vitest` tests |
+| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 71 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
 | [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |

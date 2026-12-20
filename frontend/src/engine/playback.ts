@@ -355,6 +355,90 @@ function carveCuts(
   return result;
 }
 
+/** Shortest cut the timeline lets you trim down to, in seconds. */
+export const MIN_CUT_LENGTH = 0.1;
+
+/**
+ * Add a manual cut over a time range. Leaves the project alone when an
+ * enabled cut already covers the whole range.
+ */
+export function cutTimeRange(
+  edl: ProjectEDL,
+  rangeStart: number,
+  rangeEnd: number,
+): ProjectEDL {
+  const duration = edl.source.duration;
+  const start = round3(Math.max(0, Math.min(rangeStart, rangeEnd)));
+  const end = round3(Math.min(duration, Math.max(rangeStart, rangeEnd)));
+  if (end <= start) return edl;
+
+  const alreadyCovered = edl.cuts.some(
+    (segment) =>
+      segment.enabled &&
+      segment.start <= start + 0.001 &&
+      segment.end >= end - 0.001,
+  );
+  if (alreadyCovered) return edl;
+
+  const used = new Set(edl.cuts.map((segment) => segment.id));
+  const cuts = [
+    ...edl.cuts,
+    {
+      id: nextId("cut_m", used),
+      start,
+      end,
+      reason: "manual" as const,
+      enabled: true,
+    },
+  ].sort((a, b) => a.start - b.start);
+  return { ...edl, cuts, words: syncWordsWithCuts(edl.words, cuts) };
+}
+
+/**
+ * Move the edges of one cut. The cut stays inside the video and at least
+ * `MIN_CUT_LENGTH` long. Pass `sort = false` while a drag is in progress so
+ * the list keeps its order until the drag ends.
+ */
+export function resizeCut(
+  edl: ProjectEDL,
+  cutId: string,
+  nextStart: number,
+  nextEnd: number,
+  sort = true,
+): ProjectEDL {
+  const target = edl.cuts.find((cut) => cut.id === cutId);
+  if (!target) return edl;
+  const duration = edl.source.duration;
+  const start = round3(
+    Math.max(0, Math.min(nextStart, duration - MIN_CUT_LENGTH)),
+  );
+  const end = round3(
+    Math.min(duration, Math.max(nextEnd, start + MIN_CUT_LENGTH)),
+  );
+  if (start === target.start && end === target.end) return edl;
+  const cuts = edl.cuts.map((cut) =>
+    cut.id === cutId ? { ...cut, start, end } : cut,
+  );
+  if (sort) cuts.sort((a, b) => a.start - b.start);
+  return { ...edl, cuts, words: syncWordsWithCuts(edl.words, cuts) };
+}
+
+/**
+ * Put a cut back in the video. A manual cut is removed. A detected cut is
+ * switched off and kept, the same as restoring a pause from the transcript.
+ */
+export function restoreCut(edl: ProjectEDL, cutId: string): ProjectEDL {
+  const target = edl.cuts.find((cut) => cut.id === cutId);
+  if (!target) return edl;
+  const cuts =
+    target.reason === "manual"
+      ? edl.cuts.filter((cut) => cut.id !== cutId)
+      : edl.cuts.map((cut) =>
+          cut.id === cutId ? { ...cut, enabled: false } : cut,
+        );
+  return { ...edl, cuts, words: syncWordsWithCuts(edl.words, cuts) };
+}
+
 /**
  * Toggle manual cuts for a set of words. Cutting adds a manual segment
  * spanning the words; restoring carves that span out of any existing cuts.
@@ -376,33 +460,9 @@ export function toggleWordRangeCut(
   const end = round3(Math.max(...selected.map((word) => word.end)));
   if (end <= start) return edl;
 
-  let cuts: CutSegment[];
-  if (cut) {
-    const alreadyCovered = edl.cuts.some(
-      (segment) =>
-        segment.enabled &&
-        segment.start <= start + 0.001 &&
-        segment.end >= end - 0.001,
-    );
-    if (alreadyCovered) {
-      cuts = edl.cuts;
-    } else {
-      const used = new Set(edl.cuts.map((segment) => segment.id));
-      cuts = [
-        ...edl.cuts,
-        {
-          id: nextId("cut_m", used),
-          start,
-          end,
-          reason: "manual" as const,
-          enabled: true,
-        },
-      ].sort((a, b) => a.start - b.start);
-    }
-  } else {
-    cuts = carveCuts(edl.cuts, start, end);
-  }
+  if (cut) return cutTimeRange(edl, start, end);
 
+  const cuts = carveCuts(edl.cuts, start, end);
   return { ...edl, cuts, words: syncWordsWithCuts(edl.words, cuts) };
 }
 

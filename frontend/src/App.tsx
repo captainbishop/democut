@@ -114,6 +114,8 @@ export default function App() {
   const reanalyzeTimerRef = useRef<number | null>(null);
   const reanalyzeSeqRef = useRef(0);
   const silenceBeforeRef = useRef<ProjectEDL | null>(null);
+  const playRangeEndRef = useRef<number | null>(null);
+  const playRangeFrameRef = useRef<number | null>(null);
   projectRef.current = project;
   bypassRef.current = bypassEdits;
 
@@ -121,6 +123,9 @@ export default function App() {
     return () => {
       if (reanalyzeTimerRef.current !== null) {
         window.clearTimeout(reanalyzeTimerRef.current);
+      }
+      if (playRangeFrameRef.current !== null) {
+        window.cancelAnimationFrame(playRangeFrameRef.current);
       }
     };
   }, []);
@@ -293,6 +298,7 @@ export default function App() {
     const video = videoRef.current;
     const proj = projectRef.current;
     if (!video || !proj) return;
+    playRangeEndRef.current = null;
     const duration = proj.source.duration;
     let target = Math.max(0, Math.min(duration, t));
     if (!bypassRef.current) {
@@ -457,24 +463,82 @@ export default function App() {
     [commitSnapshot, markDirty],
   );
 
+  const handlePreviewEdit = useCallback(
+    (updater: (edl: ProjectEDL) => ProjectEDL) => {
+      markDirty();
+      previewEdl(updater);
+    },
+    [markDirty, previewEdl],
+  );
+
+  const handleCommitEdit = useCallback(
+    (beforeDrag: ProjectEDL, afterDrag: ProjectEDL) => {
+      markDirty();
+      commitSnapshot(beforeDrag, afterDrag);
+    },
+    [commitSnapshot, markDirty],
+  );
+
   const handleTimeUpdate = useCallback((t: number) => {
     setCurrentTime(t);
   }, []);
 
   const handlePlayingChange = useCallback((playing: boolean) => {
+    if (!playing) playRangeEndRef.current = null;
     setIsPlaying(playing);
   }, []);
 
+  /** Play from `start` and pause at `end`. Seeking or pausing calls it off. */
+  const handlePlayRange = useCallback(
+    (start: number, end: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      seekTo(start);
+      playRangeEndRef.current = end;
+      if (playRangeFrameRef.current !== null) {
+        window.cancelAnimationFrame(playRangeFrameRef.current);
+      }
+      const watch = () => {
+        playRangeFrameRef.current = null;
+        const stopAt = playRangeEndRef.current;
+        if (stopAt === null) return;
+        if (video.currentTime >= stopAt) {
+          playRangeEndRef.current = null;
+          video.pause();
+          // Playback runs a frame or two past the mark before the pause lands.
+          video.currentTime = stopAt;
+          return;
+        }
+        playRangeFrameRef.current = window.requestAnimationFrame(watch);
+      };
+      playRangeFrameRef.current = window.requestAnimationFrame(watch);
+      void video.play().catch(() => {
+        playRangeEndRef.current = null;
+      });
+    },
+    [seekTo],
+  );
+
   const handleAddManualZoom = useCallback(
-    (targetX: number, targetY: number) => {
+    (
+      targetX: number,
+      targetY: number,
+      span?: { start: number; end: number },
+    ) => {
       const proj = projectRef.current;
       if (!proj) return;
       const videoTime = videoRef.current?.currentTime ?? 0;
       const duration = proj.source.duration;
       const start =
-        Math.round(Math.min(videoTime, Math.max(0, duration - 0.5)) * 1000) /
-        1000;
-      const end = Math.round(Math.min(duration, start + 3) * 1000) / 1000;
+        Math.round(
+          Math.min(span ? span.start : videoTime, Math.max(0, duration - 0.5)) *
+            1000,
+        ) / 1000;
+      const end =
+        Math.round(
+          Math.min(duration, span ? Math.max(span.end, start + 0.4) : start + 3) *
+            1000,
+        ) / 1000;
       const used = new Set(proj.zoomKeyframes.map((kf) => kf.id));
       let index = 0;
       let id = `z_m_${index}`;
@@ -509,6 +573,13 @@ export default function App() {
   const handleAddZoomAtPlayhead = useCallback(() => {
     handleAddManualZoom(0.5, 0.5);
   }, [handleAddManualZoom]);
+
+  const handleAddZoomOverRange = useCallback(
+    (start: number, end: number) => {
+      handleAddManualZoom(0.5, 0.5, { start, end });
+    },
+    [handleAddManualZoom],
+  );
 
   const handleAddChapterAtPlayhead = useCallback(() => {
     const proj = projectRef.current;
@@ -1161,12 +1232,18 @@ export default function App() {
         project={project}
         currentTime={currentTime}
         selectedZoomId={selectedZoomId}
+        shortcutsDisabled={anyModalOpen}
         onSeek={seekTo}
         onSelectZoom={handleSelectZoom}
         onSelectChapter={handleSelectChapter}
+        onUpdate={updateProject}
+        onPreviewEdit={handlePreviewEdit}
+        onCommitEdit={handleCommitEdit}
         onPreviewZoom={handlePreviewZoom}
         onCommitZoom={handleCommitZoom}
         onAddZoomAtPlayhead={handleAddZoomAtPlayhead}
+        onZoomRange={handleAddZoomOverRange}
+        onPlayRange={handlePlayRange}
       />
 
       <ExportModal
