@@ -63,6 +63,37 @@ describe("receiptChips", () => {
   });
 });
 
+describe("a part that was read but could not be carried out", () => {
+  const needsModel: CommandUnapplied = {
+    text: "rewrite the script",
+    reason: "needs_model",
+    detail: "Rewriting the narration needs the AI model, and it is switched off.",
+  };
+  const failed: CommandUnapplied = {
+    text: "rewrite the narration",
+    reason: "failed",
+    detail: "ElevenLabs couldn't voice the new narration, so nothing was changed.",
+  };
+
+  it("shows the reason from the server and never calls it not understood", () => {
+    expect(receiptChips([], [needsModel])).toEqual([
+      { kind: "blocked", text: needsModel.detail },
+    ]);
+    expect(receiptChips([cut], [failed])).toEqual([
+      { kind: "applied", text: "Cut 0:02 to 0:04." },
+      { kind: "blocked", text: failed.detail },
+    ]);
+    expect(nothingUnderstood([], [needsModel])).toBe(false);
+    expect(nothingUnderstood([], [failed])).toBe(false);
+  });
+
+  it("still says something when the server sent no reason", () => {
+    expect(receiptChips([], [{ ...failed, detail: "" }])[0].text).toBe(
+      "Couldn't do this part: rewrite the narration",
+    );
+  });
+});
+
 describe("hasAppliedEdit", () => {
   it("is false when every tool left the project as it was", () => {
     expect(hasAppliedEdit([noZoom])).toBe(false);

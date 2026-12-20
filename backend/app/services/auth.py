@@ -319,6 +319,14 @@ class AuthStore:
             ).fetchone()
             return str(row["user_id"]) if row else None
 
+    def get_cloned_voice_name(self, voice_id: str) -> Optional[str]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT name FROM user_cloned_voices WHERE voice_id = ?",
+                (voice_id,),
+            ).fetchone()
+            return str(row["name"]) if row and row["name"] else None
+
     def list_user_cloned_voice_ids(self, user_id: str) -> set[str]:
         with self._lock, self._connect() as conn:
             rows = conn.execute(

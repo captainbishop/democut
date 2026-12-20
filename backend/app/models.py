@@ -219,7 +219,7 @@ class CommandUnapplied(BaseModel):
     """A part of an instruction that changed nothing, and why."""
 
     text: str
-    reason: Literal["not_understood", "negated"]
+    reason: Literal["not_understood", "negated", "needs_model", "failed"]
     detail: str = ""
     suggestion: str = ""
 

@@ -17,6 +17,7 @@ from .ffmpeg_utils import (
     compute_waveform_peaks,
     extract_mono_wav,
     probe_video,
+    project_media_paths,
     resolve_ffmpeg,
 )
 from .transcribe import transcribe_audio
@@ -595,10 +596,10 @@ def _compose_auto_mode(
 
 
 def _load_project_audio(
-    proj_dir: Path, video_path: Path, video_duration: float
+    proj_dir: Path, video_path: Path, video_duration: float, wav_path: Path | None = None
 ) -> np.ndarray:
     """Load the project's current audio track, padded/truncated to the video duration."""
-    wav_path = proj_dir / "audio.wav"
+    wav_path = wav_path or proj_dir / "audio.wav"
     samples = np.zeros(0, dtype=np.float32)
     if wav_path.is_file():
         samples = _load_wav_samples(wav_path)
@@ -705,10 +706,10 @@ def place_voiceover_on_project(
     """
     proj_dir = Path(proj_dir)
     voiceover_wav = Path(voiceover_wav)
-    video_path = proj_dir / "normalized.mp4"
-    audio_path = proj_dir / "audio.wav"
+    # After a narration rewrite the project's media is the rewritten pair.
+    video_path, audio_path = project_media_paths(proj_dir, edl.source.mediaUrl)
     if not video_path.is_file():
-        raise ValueError(f"Project video 'normalized.mp4' is missing for '{edl.projectId}'")
+        raise ValueError(f"Project video '{video_path.name}' is missing for '{edl.projectId}'")
 
     vo_samples = _load_wav_samples(voiceover_wav)
     if vo_samples.size == 0:
@@ -719,7 +720,7 @@ def place_voiceover_on_project(
     if video_duration <= 0:
         raise ValueError("Project video duration is unknown")
 
-    original = _load_project_audio(proj_dir, video_path, video_duration)
+    original = _load_project_audio(proj_dir, video_path, video_duration, audio_path)
 
     if mode == "at":
         final = _compose_at_mode(original, vo_samples, start_time, end_time)

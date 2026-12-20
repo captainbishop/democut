@@ -4,7 +4,9 @@
 "get rid of the awkward silences" is read as "remove the pauses".
 ``specific_call`` then tries the handlers that address one thing (a single
 cut, zoom or chapter, or a stretch of time). The caller falls back to its
-broader patterns only when none of them claims the clause.
+broader patterns only when none of them claims the clause. Chapter titles and
+new narration are the user's own words, so ``chapter_call`` and
+``narration_call`` read the clause before ``everyday`` rewrites it.
 """
 
 from __future__ import annotations
@@ -14,7 +16,13 @@ from typing import Any, Callable
 
 from ..models import ProjectEDL
 from .backdrops import BACKDROP_PRESETS
-from .director_tools import _match_runs, _pick_zoom
+from .director_tools import (
+    NARRATION_WORDS_PER_SEC,
+    _covering,
+    _match_runs,
+    _pick_zoom,
+    narration_lines,
+)
 
 QUOTED_SPANS = (
     re.compile(r'"[^"]*"'),
@@ -1091,6 +1099,197 @@ def _backdrop_call(edl: ProjectEDL, clause: str) -> Call | None:
         if pattern.search(text):
             return {"name": call["name"], "arguments": dict(call["arguments"])}
     return None
+
+
+# --- Narration -----------------------------------------------------------------
+
+_NARRATION = (
+    r"(?:script|narration|narrator|voice[\s-]?over|commentary|wording"
+    r"|what\s+(?:i|we|it|the\s+narrator)\s+(?:say|says|said|am\s+saying|is\s+saying)"
+    r"|what(?:'s|\s+is)\s+(?:said|being\s+said))"
+)
+_SPOKEN_LINE = r"(?:line|sentence)"
+# Text on screen has its own tools, and loudness is not wording.
+_NOT_NARRATION = re.compile(
+    r"\b(?:chapters?|titles?|headings?|captions?|subtitles?|zooms?|backdrop|background"
+    r"|loud|louder|quiet|quieter|volume|mute|muted)\b",
+    re.I,
+)
+_MASKED = "\x00(?:\\d+)\x00"
+_SAYS = r"(?:(?:i|we|it|the\s+narrator)\s+(?:say|says|said))"
+_INTO = r"(?:to\s+say|so\s+it\s+says|to|with|for|into|by|say|read)"
+_REPLACE = r"(?:change|replace|swap|switch|turn|correct|fix|make|update|edit|set|rewrite|reword)"
+_LINE_AT = (
+    rf"(?:what\s+{_SAYS}|what(?:'s|\s+is)\s+said"
+    rf"|the\s+(?:{_SPOKEN_LINE}|words?|narration|script|voice[\s-]?over|wording|commentary))"
+)
+_WHICH_LINE = (
+    r"(?:(?P<ordinal>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth"
+    r"|last|final|opening|intro|closing|outro|ending|\d+(?:st|nd|rd|th))"
+    rf"\s+(?:narration\s+|script\s+)?{_SPOKEN_LINE}|{_SPOKEN_LINE}\s+(?:#\s*|number\s+)?(?P<number>\d+))"
+)
+_LINE_ORDINALS = {"opening": 1, "intro": 1, "closing": -1, "outro": -1, "ending": -1}
+
+# "change "a" to "b"" could be about anything, so both sides must be quoted.
+_QUOTED_SWAPS = tuple(
+    re.compile(pattern, re.I)
+    for pattern in (
+        rf"^{_REPLACE}\s+(?:(?:the\s+)?(?:words?|phrase|part|bit|{_SPOKEN_LINE})\s+)?"
+        rf"(?:(?:where|when|every\s*time|each\s+time|everywhere|wherever)\s+{_SAYS}\s+)?"
+        rf"(?P<old>{_MASKED})\s+{_INTO}\s+(?P<new>{_MASKED})"
+        rf"(?:\s+(?:in|throughout)\s+the\s+{_NARRATION})?$",
+        rf"^(?P<old>{_MASKED})\s+should\s+(?:be|say|read|become)\s+(?P<new>{_MASKED})$",
+    )
+)
+_SPOKEN_SWAPS = tuple(
+    re.compile(pattern, re.I)
+    for pattern in (
+        r"^(?:say|have\s+(?:it|me|the\s+narrator)\s+say)\s+(?P<new>.+?)\s+"
+        r"(?:instead\s+of|rather\s+than|in\s+place\s+of)\s+(?P<old>.+)$",
+        r"^instead\s+of\s+(?:saying\s+)?(?P<old>.+?)\s+say\s+(?P<new>.+)$",
+        rf"^{_REPLACE}\s+(?:where|when|every\s*time|each\s+time|everywhere|wherever)\s+{_SAYS}\s+"
+        rf"(?P<old>.+?)\s+{_INTO}\s+(?P<new>.+)$",
+    )
+)
+_LINE_AT_TIME = tuple(
+    re.compile(pattern, re.I)
+    for pattern in (
+        rf"^(?:at|around|from)\s+(?P<time>{TIME})\s+"
+        rf"(?:(?:i|we|it|the\s+narrator)\s+should\s+)?says?\s+(?P<new>.+)$",
+        rf"^say\s+(?P<new>{_MASKED})\s+(?:at|around|from)\s+(?P<time>{TIME})$",
+        rf"^{_REPLACE}\s+{_LINE_AT}\s+(?:at|around|near)\s+(?P<time>{TIME})\s+{_INTO}\s+(?P<new>.+)$",
+    )
+)
+_LINE_BY_NUMBER = tuple(
+    re.compile(pattern, re.I)
+    for pattern in (
+        rf"^{_REPLACE}\s+(?:the\s+)?{_WHICH_LINE}(?:\s+(?:of|in)\s+the\s+{_NARRATION})?"
+        rf"\s+{_INTO}\s+(?P<new>.+)$",
+        rf"^(?:the\s+)?{_WHICH_LINE}\s+should\s+(?:be|say|read)\s+(?P<new>.+)$",
+    )
+)
+
+_REWORD = r"(?:re-?write|re-?word|re-?phrase|paraphrase|translate|proof-?read)"
+_IMPROVE = (
+    r"(?:improve|polish|fix|clean\s+up|tidy(?:\s+up)?|tighten(?:\s+up)?|simplify|shorten|refine"
+    r"|rework|redo|update|edit|change|correct|freshen(?:\s+up)?|smooth(?:\s+out)?|sharpen)"
+)
+_NEW_WORDING = tuple(
+    re.compile(pattern, re.I)
+    for pattern in (
+        rf"^{_REWORD}\b",
+        rf"^{_IMPROVE}\b.*\b(?:{_NARRATION}|{_SPOKEN_LINE})\b",
+        r"^(?:fix|correct|check|clean\s+up|sort\s+out)\b.*"
+        r"\b(?:typos?|grammar|spelling|misspell\w*|mispronounc\w*)\b",
+        rf"^(?:make|have|get)\s+(?:the\s+|my\s+)?(?:\w+\s+)?(?:{_NARRATION}|{_SPOKEN_LINE})\b",
+        r"^(?:make|have)\s+(?:it|this|that|everything|the\s+(?:video|demo))\s+(?:sound|read)\b",
+        rf"\b{_NARRATION}\s+(?:is|are|was|were|sounds?|feels?|reads?|seems?)\b",
+    )
+)
+_SAME_REQUEST = re.compile(
+    r"^(?:(?:fix|improve|rewrite|redo|change|sort|clean|tidy|polish)\s+(?:it|that|this|them)"
+    r"(?:\s+(?:up|out))?|make\s+(?:it|that|them)\s+(?:better|good|nicer|right)"
+    r"|do\s+(?:it|that)\s+(?:again|over|better))$",
+    re.I,
+)
+
+
+def _mask_quotes(text: str) -> tuple[str, list[str]]:
+    """Swap each quoted span for a marker and return the spans as typed."""
+    found = sorted(
+        (match for pattern in QUOTED_SPANS for match in pattern.finditer(text)),
+        key=lambda match: match.start(),
+    )
+    spans: list[str] = []
+    masked = ""
+    position = 0
+    for match in found:
+        if match.start() < position:
+            continue
+        masked += f"{text[position:match.start()]}\x00{len(spans)}\x00"
+        spans.append(match.group(0)[1:-1].strip())
+        position = match.end()
+    return masked + text[position:], spans
+
+
+def _wording(raw: str, spans: list[str]) -> str:
+    """The user's own words for a line, without the quote marks around them."""
+    text = raw.strip()
+    whole = re.fullmatch("\x00(\\d+)\x00", text)
+    if whole:
+        return spans[int(whole.group(1))]
+    for idx, span in enumerate(spans):
+        text = text.replace(f"\x00{idx}\x00", f'"{span}"')
+    return text
+
+
+def _line_at(edl: ProjectEDL, time: float, text: str) -> dict[str, Any]:
+    """The line heard at a time, or a new stretch there when nothing is said."""
+    lines = narration_lines(edl)
+    position = _covering([(line.start, line.end) for line in lines], time)
+    if position is not None:
+        return {"line": position + 1, "text": text}
+    duration = edl.source.duration
+    end = min(duration, time + len(text.split()) / NARRATION_WORDS_PER_SEC + 0.35)
+    later = [line.start for line in lines if line.start > time]
+    if later:
+        end = min(end, max(time + 0.3, min(later) - 0.12))
+    return {"start": round(time, 3), "end": round(end, 3), "text": text}
+
+
+def narration_call(edl: ProjectEDL, clause: str) -> Call | None:
+    """Read a change to the narration that comes with its new wording.
+
+    Covers a spoken phrase swapped for another and a line picked by its time
+    or its number. The new words go to the tool as the user typed them.
+    """
+    masked, spans = _mask_quotes(strip_lead_in(clause))
+    if _NOT_NARRATION.search(masked):
+        return None
+    for pattern in (*_QUOTED_SWAPS, *_SPOKEN_SWAPS):
+        match = pattern.match(masked)
+        if match:
+            old = clean_phrase(_wording(match.group("old"), spans))
+            new = _wording(match.group("new"), spans)
+            if old and new:
+                return _call("rewrite_narration", find=old, replace=new)
+    for pattern in _LINE_AT_TIME:
+        match = pattern.match(masked)
+        if match:
+            new = _wording(match.group("new"), spans)
+            if new:
+                line = _line_at(edl, parse_time(match.group("time")), new)
+                return _call("rewrite_narration", lines=[line])
+    for pattern in _LINE_BY_NUMBER:
+        match = pattern.match(masked)
+        if match:
+            new = _wording(match.group("new"), spans)
+            ordinal = (match.group("ordinal") or "").lower()
+            number = (
+                int(match.group("number"))
+                if match.group("number")
+                else _LINE_ORDINALS.get(ordinal) or _index(ordinal)
+            )
+            if new:
+                return _call("rewrite_narration", lines=[{"line": number, "text": new}])
+    return None
+
+
+def wants_new_wording(edl: ProjectEDL, clause: str) -> bool:
+    """True when a clause asks for new narration without giving the words.
+
+    "Rewrite the script" and "make it sound friendlier" need someone to write
+    the new lines, which the local reader cannot do.
+    """
+    masked, _spans = _mask_quotes(strip_lead_in(clause))
+    if _NOT_NARRATION.search(masked) or narration_call(edl, clause) is not None:
+        return False
+    return any(pattern.search(masked) for pattern in _NEW_WORDING)
+
+
+def repeats_request(clause: str) -> bool:
+    """True for a tail like "fix it" that restates the clause before it."""
+    return bool(_SAME_REQUEST.match(strip_lead_in(clause)))
 
 
 def specific_call(edl: ProjectEDL, clause: str) -> Call | None:

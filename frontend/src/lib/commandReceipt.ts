@@ -1,6 +1,11 @@
 import type { CommandAction, CommandUnapplied } from "../types/edl";
 
-export type ReceiptChipKind = "applied" | "unchanged" | "not-understood" | "kept";
+export type ReceiptChipKind =
+  | "applied"
+  | "unchanged"
+  | "not-understood"
+  | "kept"
+  | "blocked";
 
 export interface ReceiptChip {
   kind: ReceiptChipKind;
@@ -39,6 +44,13 @@ export function receiptChips(
   for (const part of unapplied) {
     if (part.reason === "negated") {
       chips.push({ kind: "kept", text: `Left unchanged: ${part.text}` });
+      continue;
+    }
+    if (part.reason === "needs_model" || part.reason === "failed") {
+      chips.push({
+        kind: "blocked",
+        text: part.detail || `Couldn't do this part: ${part.text}`,
+      });
       continue;
     }
     const hint = part.suggestion ? ` Try "${part.suggestion}".` : "";

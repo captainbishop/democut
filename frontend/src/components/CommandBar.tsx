@@ -60,7 +60,14 @@ const CHIP_STYLES: Record<ReceiptChipKind, { chip: string; dot: string }> = {
     chip: "border-amber-400/20 bg-amber-500/10 text-amber-300/90",
     dot: "bg-amber-400",
   },
+  blocked: {
+    chip: "border-amber-400/20 bg-amber-500/10 text-amber-300/90",
+    dot: "bg-amber-400",
+  },
 };
+
+/** How long a command runs before the bar says it is still working. */
+const SLOW_COMMAND_MS = 2500;
 
 function formatEngineLabel(receipt: Receipt): string {
   if (receipt.engine === "fireworks") {
@@ -88,6 +95,7 @@ export default function CommandBar({
   const [instruction, setInstruction] = useState("");
   const [focused, setFocused] = useState(false);
   const [running, setRunning] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isMac =
@@ -110,6 +118,16 @@ export default function CommandBar({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [shortcutsDisabled]);
+
+  // Voicing new narration takes several seconds, so a long run says why.
+  useEffect(() => {
+    if (!running) {
+      setSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlow(true), SLOW_COMMAND_MS);
+    return () => window.clearTimeout(timer);
+  }, [running]);
 
   async function execute(text: string) {
     const trimmed = text.trim();
@@ -178,6 +196,19 @@ export default function CommandBar({
               {command}
             </button>
           ))}
+        </div>
+      )}
+
+      {running && (
+        <div
+          role="status"
+          data-receipt="working"
+          className="mb-1.5 flex items-center gap-1.5 text-[11px] text-zinc-400"
+        >
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+          {slow
+            ? "Still working. New narration takes a few seconds to voice."
+            : "Working on it…"}
         </div>
       )}
 

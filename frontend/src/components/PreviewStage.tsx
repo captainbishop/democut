@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -196,6 +197,35 @@ export default function PreviewStage({
     lastScaleRef.current = 1;
     setZoomScale(1);
   }, [project.projectId]);
+
+  // A narration rewrite, or undoing one, points the same project at another
+  // media file. The browser restarts a video whose source changes, so put
+  // the playhead back where it was. A layout effect reads the old time
+  // before the next frame reports the restarted one.
+  const mediaRef = useRef({ projectId: project.projectId, url: project.source.mediaUrl });
+  useLayoutEffect(() => {
+    const previous = mediaRef.current;
+    mediaRef.current = { projectId: project.projectId, url: project.source.mediaUrl };
+    const video = videoRef.current;
+    const resumeAt = lastReportedTimeRef.current;
+    if (
+      !video ||
+      previous.projectId !== project.projectId ||
+      previous.url === project.source.mediaUrl ||
+      resumeAt <= 0
+    ) {
+      return;
+    }
+    const restore = () => {
+      try {
+        video.currentTime = resumeAt;
+      } catch {
+        // The new file may be shorter than the old playhead position.
+      }
+    };
+    video.addEventListener("loadedmetadata", restore, { once: true });
+    return () => video.removeEventListener("loadedmetadata", restore);
+  }, [project.projectId, project.source.mediaUrl, videoRef]);
 
   // 60fps camera + cut-skipping loop.
   useEffect(() => {

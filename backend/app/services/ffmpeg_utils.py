@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import wave
@@ -18,6 +19,26 @@ class MediaProbe:
     fps: float
     duration: float
     has_audio: bool
+
+
+# A rewrite of the narration writes the new video and audio next to the
+# originals under this name, and the EDL's media URL names the video.
+NARRATION_MEDIA_RE = re.compile(r"^narration-[0-9a-f]{8}\.mp4$")
+
+
+def project_media_paths(project_dir: Path, media_url: str = "") -> tuple[Path, Path]:
+    """The video and the mono WAV a project's EDL is pointing at.
+
+    That is ``normalized.mp4`` and ``audio.wav`` until the narration is
+    rewritten. Undoing a rewrite restores the earlier EDL, and with it the
+    earlier files. A URL that names anything else, or a file that is gone,
+    falls back to the originals.
+    """
+    project_dir = Path(project_dir)
+    name = (media_url or "").split("?", 1)[0].rsplit("/", 1)[-1]
+    if NARRATION_MEDIA_RE.match(name) and (project_dir / name).is_file():
+        return project_dir / name, project_dir / f"{name[:-4]}.wav"
+    return project_dir / "normalized.mp4", project_dir / "audio.wav"
 
 
 def resolve_ffmpeg() -> str:

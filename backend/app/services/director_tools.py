@@ -43,6 +43,9 @@ class ToolActionResult:
     args: dict[str, Any]
     # False when the tool ran but the project is the same as before.
     changed: bool = True
+    # True when the request is valid but the caller still has to carry it out,
+    # because it rewrites project files and not only the EDL.
+    pending: bool = False
 
 
 def _norm(text: str) -> str:
@@ -1446,6 +1449,210 @@ def cut_fillers(edl: ProjectEDL) -> tuple[ProjectEDL, ToolActionResult]:
     )
 
 
+# Speaking rate the narration is planned at. Lines are sped up by at most
+# NARRATION_MAX_TEMPO to fit, so a little over this still fits.
+NARRATION_WORDS_PER_SEC = 2.5
+NARRATION_MAX_TEMPO = 1.25
+_LINE_PAUSE_SEC = 0.45
+_LINE_MIN_WORDS = 5
+_LINE_MAX_WORDS = 40
+_LINE_SNAP_SEC = 0.3
+
+
+@dataclass(frozen=True)
+class NarrationLine:
+    """One spoken line: the stretch it is heard in and the words still spoken."""
+
+    start: float
+    end: float
+    words: tuple[TranscriptWord, ...]
+
+    @property
+    def text(self) -> str:
+        return " ".join(" ".join(word.text.split()) for word in self.words)
+
+    @property
+    def word_budget(self) -> int:
+        """How many words a rewrite of this line can hold."""
+        return max(len(self.words), int((self.end - self.start) * NARRATION_WORDS_PER_SEC), 1)
+
+
+def narration_lines(edl: ProjectEDL) -> list[NarrationLine]:
+    """The transcript as spoken lines, split at pauses and sentence ends.
+
+    A line's stretch includes filler and retake words that are cut, because
+    their audio sits inside it, but its text leaves them out. Words under a
+    manual cut are not narration any more, so they end the line before them.
+    """
+    cuts = [cut for cut in edl.cuts if cut.enabled]
+    manual = [cut for cut in cuts if cut.reason == "manual"]
+    lines: list[NarrationLine] = []
+    current: list[TranscriptWord] = []
+
+    def _close() -> None:
+        spoken = tuple(word for word in current if not _word_is_cut(word, cuts))
+        if spoken:
+            lines.append(
+                NarrationLine(round(current[0].start, 3), round(current[-1].end, 3), spoken)
+            )
+        current.clear()
+
+    for word in sorted(edl.words, key=lambda w: w.start):
+        if not word.text.strip():
+            continue
+        midpoint = (word.start + word.end) / 2.0
+        if (word.cut and word.cutReason == "manual") or any(
+            cut.start <= midpoint <= cut.end for cut in manual
+        ):
+            _close()
+            continue
+        if current and word.start - current[-1].end >= _LINE_PAUSE_SEC:
+            _close()
+        current.append(word)
+        spoken_count = sum(1 for item in current if not _word_is_cut(item, cuts))
+        ends_sentence = bool(_SENTENCE_END_RE.search(word.text.strip()))
+        if (ends_sentence and spoken_count >= _LINE_MIN_WORDS) or spoken_count >= _LINE_MAX_WORDS:
+            _close()
+    _close()
+    return lines
+
+
+def _swap_phrase(line: NarrationLine, find: str, replace: str) -> str | None:
+    """A line's text with every place ``find`` is said replaced, or None if it is not said."""
+    words = list(line.words)
+    runs = _match_runs(words, find)
+    if not runs:
+        return None
+    pieces: list[str] = []
+    position = 0
+    for run in runs:
+        if run[0] < position:
+            continue
+        pieces.extend(" ".join(word.text.split()) for word in words[position : run[0]])
+        last = words[run[-1]].text.strip()
+        tail = re.search(r"[.,;:!?]+[\"')\]]*$", last)
+        keeps_tail = tail is not None and not re.search(r"[.,;:!?]$", replace)
+        pieces.append(replace + (tail.group(0) if keeps_tail else ""))
+        position = run[-1] + 1
+    pieces.extend(" ".join(word.text.split()) for word in words[position:])
+    return " ".join(piece for piece in pieces if piece)
+
+
+def _fit_stretch_to_words(
+    start: float, end: float, words: list[TranscriptWord]
+) -> tuple[float, float]:
+    """Move a stretch's edges off the middle of a word.
+
+    A word is replaced when its midpoint is inside the stretch, so an edge
+    that lands in a word moves out to take the whole word or in to leave it.
+    """
+    for word in words:
+        inside = start <= (word.start + word.end) / 2.0 <= end
+        if word.start < start < word.end:
+            start = word.start if inside else word.end
+        if word.start < end < word.end:
+            end = word.end if inside else word.start
+    return start, end
+
+
+def _snap_to_lines(start: float, end: float, lines: list[NarrationLine]) -> tuple[float, float]:
+    """Pull edges that are a little off a listed line onto that line."""
+    for line in lines:
+        if abs(start - line.start) <= _LINE_SNAP_SEC:
+            start = line.start
+        if abs(end - line.end) <= _LINE_SNAP_SEC:
+            end = line.end
+    return start, end
+
+
+def rewrite_narration(
+    edl: ProjectEDL,
+    lines: list[dict[str, Any]] | None = None,
+    find: str | None = None,
+    replace: str | None = None,
+) -> tuple[ProjectEDL, ToolActionResult]:
+    """Check a request to change what the narrator says and record it.
+
+    The new lines have to be voiced and mixed into the project's audio, which
+    this function cannot do, so a valid request comes back ``pending`` with
+    the lines in ``args`` for the caller to apply. A line is addressed by its
+    stretch (``start`` and ``end``) or by its number in ``narration_lines``
+    (``line``). ``find`` and ``replace`` swap a spoken phrase wherever it is
+    said and re-voice the lines it is in.
+    """
+    tool = "rewrite_narration"
+    duration = float(edl.source.duration)
+    listed = narration_lines(edl)
+    requested: list[dict[str, Any]] = []
+
+    if find is not None:
+        phrase = " ".join(str(find).split())
+        wording = " ".join(str(replace or "").split())
+        args: dict[str, Any] = {"find": phrase, "replace": wording}
+        if not wording:
+            return edl, _unchanged(tool, f"Say what to put in place of '{phrase}'.", args)
+        for line in listed:
+            swapped = _swap_phrase(line, phrase, wording)
+            if swapped is not None:
+                requested.append({"start": line.start, "end": line.end, "text": swapped})
+        if not requested:
+            return edl, _unchanged(tool, f"'{phrase}' is not in the transcript.", args)
+    else:
+        args = {}
+        if not isinstance(lines, list) or not lines:
+            return edl, _unchanged(tool, "There were no new narration lines to voice.", args)
+        requested = [dict(item) if isinstance(item, dict) else {} for item in lines]
+
+    words = sorted(edl.words, key=lambda w: w.start)
+    checked: list[dict[str, Any]] = []
+    for number, item in enumerate(requested, 1):
+        text = " ".join(str(item.get("text") or "").split())
+        if not text:
+            return edl, _unchanged(
+                tool, f"New line {number} has no words. Every line needs something to say.", args
+            )
+        try:
+            which = int(item["line"]) if item.get("line") is not None else None
+            start, end = (0.0, 0.0) if which is not None else (float(item["start"]), float(item["end"]))
+        except (KeyError, TypeError, ValueError):
+            return edl, _unchanged(tool, f"New line {number} does not say when it is heard.", args)
+        if which is not None:
+            position = _position(len(listed), which)
+            if position is None:
+                return edl, _unchanged(
+                    tool, f"There is no {_nth(which, 'narration line')}.", args
+                )
+            start, end = listed[position].start, listed[position].end
+        else:
+            start, end = _snap_to_lines(start, end, listed)
+            start, end = _fit_stretch_to_words(start, end, words)
+            start, end = _clamp(start, 0.0, duration), _clamp(end, 0.0, duration)
+        if end - start < 0.05:
+            return edl, _unchanged(
+                tool,
+                f"New line {number} is placed outside the video, which is {_clock(duration)} long.",
+                args,
+            )
+        checked.append({"start": round(start, 3), "end": round(end, 3), "text": text})
+
+    checked.sort(key=lambda item: (item["start"], item["end"]))
+    for before, after in zip(checked, checked[1:]):
+        if after["start"] < before["end"] - 0.001:
+            return edl, _unchanged(
+                tool,
+                f"The new lines at {_clock(before['start'])} and {_clock(after['start'])} "
+                "overlap. Each line needs its own stretch of the video.",
+                args,
+            )
+    return edl, ToolActionResult(
+        tool=tool,
+        summary=f"Rewrite {_count(len(checked), 'narration line')}.",
+        args={**args, "lines": checked},
+        changed=False,
+        pending=True,
+    )
+
+
 def cannot_apply(
     edl: ProjectEDL, part: str = "", reason: str = "", suggestion: str = ""
 ) -> tuple[ProjectEDL, ToolActionResult]:
@@ -1488,6 +1695,7 @@ TOOL_FUNCS: dict[str, Callable[..., tuple[ProjectEDL, ToolActionResult]]] = {
     "adjust_zoom_scales": adjust_zoom_scales,
     "update_chapter": update_chapter,
     "clear_chapters": clear_chapters,
+    "rewrite_narration": rewrite_narration,
     "cannot_apply": cannot_apply,
 }
 
@@ -1801,6 +2009,45 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         ["query_or_index"],
     ),
     _schema("clear_chapters", "Remove every chapter.", {}, []),
+    _schema(
+        "rewrite_narration",
+        "Change what the narrator says. Each new line replaces everything "
+        "said in its stretch of the video and is voiced again. For 'rewrite "
+        "the script' or 'the narration is clumsy, fix it', send a new line for "
+        "every line in the Narration lines list. For 'change what I say at "
+        "0:05 to ...', 'say X instead of Y', 'fix the typo in the second "
+        "line', 'make the intro line punchier', 'translate the narration to "
+        "French' or 'make it sound friendlier', send only the lines that "
+        "change. Keep each line in the start and end listed for it, and short "
+        f"enough to say there: about {NARRATION_WORDS_PER_SEC:g} words for each second, "
+        "and no more than the word count listed for the line. When the user "
+        "gives the new wording, use it exactly as typed.",
+        {
+            "lines": {
+                "type": "array",
+                "description": "The new lines. Their stretches must not overlap.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "start": {
+                            "type": "number",
+                            "description": "Where the line starts, in seconds.",
+                        },
+                        "end": {
+                            "type": "number",
+                            "description": "Where the line ends, in seconds.",
+                        },
+                        "text": {
+                            "type": "string",
+                            "description": "What the narrator says, as plain spoken words.",
+                        },
+                    },
+                    "required": ["start", "end", "text"],
+                },
+            }
+        },
+        ["lines"],
+    ),
     _schema(
         "cannot_apply",
         "Report a part of the instruction that asks for an edit you cannot "

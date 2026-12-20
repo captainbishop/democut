@@ -183,7 +183,12 @@ export interface CommandAction {
 /** A part of an instruction that changed nothing, and why. */
 export interface CommandUnapplied {
   text: string;
-  reason: "not_understood" | "negated";
+  /**
+   * "needs_model" is a request only the AI model can carry out, made while
+   * it was unavailable. "failed" is an edit that started and could not
+   * finish. Both come with a `detail` written for the user.
+   */
+  reason: "not_understood" | "negated" | "needs_model" | "failed";
   detail?: string;
   suggestion?: string;
 }

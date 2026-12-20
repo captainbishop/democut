@@ -26,7 +26,7 @@ from .caption_styles import (
     caption_preset,
     hex_to_rgb,
 )
-from .ffmpeg_utils import resolve_ffmpeg
+from .ffmpeg_utils import project_media_paths, resolve_ffmpeg
 
 TARGET_FPS = 30
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
@@ -1086,7 +1086,7 @@ def render_project(
 
     preset_dims = PRESET_DIMENSIONS[preset_key]
     width, height = preset_dims.get(edl.style.aspectRatio, preset_dims["16:9"])
-    source_video = project_dir / "normalized.mp4"
+    source_video, _audio = project_media_paths(project_dir, edl.source.mediaUrl)
     if not source_video.is_file():
         raise FileNotFoundError(f"Normalized source video not found: {source_video}")
 

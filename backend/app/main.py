@@ -76,11 +76,12 @@ from .services.auth import (
     is_multiuser_required,
 )
 from .services.autozoom import detect_auto_zoom, merge_click_markers
-from .services.director_agent import command_message, run_director_command
+from .services.director_agent import UnappliedPart, command_message, run_director_command
 from .services.ffmpeg_utils import (
     compute_waveform_peaks,
     extract_mono_wav,
     normalize_to_cfr,
+    project_media_paths,
     resolve_ffmpeg,
     resolve_ffprobe,
 )
@@ -91,6 +92,11 @@ from .errors import (
     friendly_job_error,
     logger as error_logger,
 )
+from .services.narration_rewrite import (
+    NarrationRewriteError,
+    NarrationVoice,
+    rewrite_project_narration,
+)
 from .services.rate_limit import enforce_rate_limit, rate_limiter
 from .services.renderer import ExportNotPossible, plan_export, render_project
 from .services.repo_demo import create_repo_demo_project
@@ -99,6 +105,7 @@ from .services.subtitles import export_subtitles
 from .services.transcribe import transcribe_audio
 from .services.voiceover import (
     ALLOWED_AUDIO_EXTENSIONS,
+    CURATED_ELEVENLABS_VOICES,
     ELEVENLABS_DEFAULT_VOICE_ID,
     clone_elevenlabs_voice,
     delete_elevenlabs_voice,
@@ -555,7 +562,7 @@ def analyze_project(
 
     try:
         words = list(edl.words)
-        wav_path = proj_dir / "audio.wav"
+        video_path, wav_path = project_media_paths(proj_dir, edl.source.mediaUrl)
         if not options.skipTranscription and wav_path.exists():
             words = transcribe_audio(
                 wav_path,
@@ -568,7 +575,7 @@ def analyze_project(
             edl.source.duration,
             silence_threshold=options.silenceThreshold,
         )
-        zoom_keyframes = detect_auto_zoom(proj_dir / "normalized.mp4")
+        zoom_keyframes = detect_auto_zoom(video_path)
         if options.clickMarkers:
             zoom_keyframes = merge_click_markers(
                 zoom_keyframes, options.clickMarkers, edl.source.duration
@@ -620,6 +627,60 @@ def reanalyze_silences(
         ) from exc
 
 
+_NARRATION_VOICE_FILE = "narration_voice.json"
+
+
+def _remember_narration_voice(
+    proj_dir: Path, use_elevenlabs: bool, voice_id: str | None
+) -> None:
+    """Note which voice narrated a generated demo, so a later rewrite matches it."""
+    try:
+        (proj_dir / _NARRATION_VOICE_FILE).write_text(
+            json.dumps({"elevenlabs": bool(use_elevenlabs), "voiceId": voice_id or ""}),
+            encoding="utf-8",
+        )
+    except OSError:
+        logger.warning("Could not note the narration voice for %s", proj_dir.name)
+
+
+def _generated_voice(proj_dir: Path) -> dict[str, Any] | None:
+    try:
+        noted = json.loads((proj_dir / _NARRATION_VOICE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return noted if isinstance(noted, dict) else None
+
+
+def _narration_voice(user: AuthUser | None, proj_dir: Path | None = None) -> NarrationVoice:
+    """The voice a rewritten narration is spoken in.
+
+    A generated demo is re-voiced in the voice it was narrated with, so a
+    changed line does not stand out from the rest. Otherwise it is the user's
+    default ElevenLabs voice (or the server's, from ``ELEVENLABS_VOICE_ID``)
+    when a key is set and the voice is not someone else's clone, and failing
+    that the local voice generated demos use.
+    """
+    api_key = (os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+    noted = _generated_voice(proj_dir) if proj_dir is not None else None
+    if noted is not None and not noted.get("elevenlabs"):
+        return NarrationVoice()
+    voice_id = (
+        (str(noted.get("voiceId") or "") if noted is not None else "")
+        or (user.defaultVoiceId if user is not None else None)
+        or (os.environ.get("ELEVENLABS_VOICE_ID") or "")
+    ).strip()
+    if not api_key or not voice_id:
+        return NarrationVoice()
+    owner = auth_store.get_cloned_voice_owner(voice_id)
+    if owner is not None and (user is None or owner != user.id):
+        return NarrationVoice()
+    name = auth_store.get_cloned_voice_name(voice_id) or next(
+        (voice["name"] for voice in CURATED_ELEVENLABS_VOICES if voice["id"] == voice_id),
+        "your ElevenLabs voice",
+    )
+    return NarrationVoice(name=name, elevenlabs_voice_id=voice_id, api_key=api_key)
+
+
 @app.post("/api/projects/{project_id}/command", response_model=CommandResponse)
 def run_command(
     project_id: str,
@@ -642,17 +703,53 @@ def run_command(
         request.instruction,
         use_fireworks=request.useFireworks,
     )
+    new_edl = result.edl
+    done = list(result.actions)
+    unapplied = list(result.unapplied)
+
+    # A narration rewrite comes back checked but not carried out, because it
+    # voices new audio and writes project files.
+    rewrites = [action for action in done if action.pending]
+    if rewrites:
+        enforce_rate_limit(
+            http_request,
+            "ai_voice",
+            limit=_env_int("DEMOCUT_RATE_LIMIT_VOICE", 12),
+            window_sec=60.0,
+            user=user,
+            detail=(
+                "You've re-voiced narration a lot in the last minute, so nothing was "
+                "changed. Wait a minute and try again."
+            ),
+        )
+        voice = _narration_voice(user, proj_dir)
+        for action in rewrites:
+            try:
+                outcome = rewrite_project_narration(
+                    proj_dir, new_edl, action.args["lines"], voice
+                )
+            except NarrationRewriteError as exc:
+                done.remove(action)
+                unapplied.append(
+                    UnappliedPart("rewrite the narration", "failed", detail=str(exc))
+                )
+                continue
+            new_edl = outcome.edl
+            action.summary = outcome.summary
+            action.changed = True
+            action.pending = False
+
     actions = [
         CommandAction(tool=action.tool, summary=action.summary, changed=action.changed)
-        for action in result.actions
+        for action in done
     ]
     if any(action.changed for action in actions):
-        _save_edl(proj_dir, result.edl)
+        _save_edl(proj_dir, new_edl)
     return CommandResponse(
-        edl=result.edl,
+        edl=new_edl,
         actions=actions,
         engine=result.engine,
-        message=command_message(result.actions, result.unapplied),
+        message=command_message(done, tuple(unapplied)),
         model=result.model,
         latencyMs=result.latency_ms,
         unapplied=[
@@ -662,7 +759,7 @@ def run_command(
                 detail=part.detail,
                 suggestion=part.suggestion,
             )
-            for part in result.unapplied
+            for part in unapplied
         ],
     )
 
@@ -850,6 +947,7 @@ def _build_repo_demo(
     )
     if user is not None:
         auth_store.assign_project_owner(edl.projectId, user.id)
+    _remember_narration_voice(DATA_DIR / edl.projectId, request.useElevenLabs, voice_id)
     return edl
 
 

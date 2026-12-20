@@ -21,10 +21,19 @@ from .director_phrases import (
     is_courtesy,
     is_question,
     is_told_not_to,
+    narration_call,
+    repeats_request,
     scrub_quotes as _scrub_quotes,
     specific_call,
+    wants_new_wording,
 )
-from .director_tools import TOOL_SCHEMAS, ToolActionResult, execute_tool_calls
+from .director_tools import (
+    NARRATION_WORDS_PER_SEC,
+    TOOL_SCHEMAS,
+    ToolActionResult,
+    execute_tool_calls,
+    narration_lines,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,16 +43,42 @@ FIREWORKS_DIRECTOR_MODEL = (
     os.environ.get("FIREWORKS_DIRECTOR_MODEL") or DEFAULT_FIREWORKS_MODEL
 )
 FIREWORKS_TIMEOUT_SEC = 60.0
+# Room for a rewrite of every narration line in one reply.
+FIREWORKS_MAX_TOKENS = 4096
 
 
 @dataclass
 class UnappliedPart:
-    """A part of an instruction that changed nothing, and why."""
+    """A part of an instruction that changed nothing, and why.
+
+    ``needs_model`` is a request only the AI model can carry out, read while
+    the model was not available. ``failed`` is an edit that was understood
+    and started but could not be finished. Both carry a ``detail`` written
+    for the user.
+    """
 
     text: str
-    reason: Literal["not_understood", "negated"]
+    reason: Literal["not_understood", "negated", "needs_model", "failed"]
     detail: str = ""
     suggestion: str = ""
+
+
+_SUPPLY_WORDING = 'or give the new words yourself, like: change "old words" to "new words".'
+# Why a rewrite that needs the model could not be written, by what stopped it.
+NEEDS_MODEL_DETAIL = {
+    "off": (
+        "Rewriting the narration needs the AI model, and it is switched off. "
+        f"Switch the command bar from Local to Nexus Auto and try again, {_SUPPLY_WORDING}"
+    ),
+    "no_key": (
+        "Rewriting the narration needs the AI model, and this server has no "
+        f"Fireworks API key. Add FIREWORKS_API_KEY and try again, {_SUPPLY_WORDING}"
+    ),
+    "no_answer": (
+        "Rewriting the narration needs the AI model, and it did not come back "
+        f"with new lines. Try again in a moment, {_SUPPLY_WORDING}"
+    ),
+}
 
 
 class DirectorResult(NamedTuple):
@@ -532,8 +567,8 @@ _BARE_OBJECT = re.compile(r"(?:the|all|every|any|my|those|these)\b", re.I)
 
 def _read_clause(edl: ProjectEDL, clause: str) -> dict[str, Any] | None:
     """Read one clause, trying the most specific reading first."""
-    # Chapter titles are free text, so chapter edits are read as typed.
-    call = chapter_call(edl, clause)
+    # Chapter titles and new narration are free text, so they are read as typed.
+    call = chapter_call(edl, clause) or narration_call(edl, clause)
     if call is not None:
         return call
     plain = everyday(clause, edl)
@@ -554,6 +589,7 @@ def _read_locally(
     actions: list[ToolActionResult] = []
     unapplied: list[UnappliedPart] = []
     removing = False
+    rewording: UnappliedPart | None = None
     for clause in _split_clauses(instruction):
         if is_courtesy(clause):
             continue
@@ -561,6 +597,19 @@ def _read_locally(
         if is_told_not_to(clause):
             unapplied.append(UnappliedPart(clause, "negated"))
             continue
+        if not is_question(clause):
+            # "The narration is clumsy, fix it" is one request in two clauses.
+            if rewording is not None and (
+                repeats_request(clause) or wants_new_wording(current, clause)
+            ):
+                rewording.text = f"{rewording.text}, {clause}"
+                continue
+            if wants_new_wording(current, clause):
+                rewording = UnappliedPart(clause, "needs_model")
+                unapplied.append(rewording)
+                removing = False
+                continue
+        rewording = None
         call = None if is_question(clause) else _read_clause(current, clause)
         if call is None and removing and _BARE_OBJECT.match(clause):
             # "remove the dead air and the ums": the second part borrows the verb.
@@ -673,6 +722,33 @@ def _numbered(lines: list[str]) -> str:
     return "\n".join(shown)
 
 
+_MAX_NARRATION_LINES = 80
+_NARRATION_CHARS = (1500, 6000)
+_PROMPT_CHARS = 19500
+
+
+def _narration_listing(edl: ProjectEDL, max_chars: int = _NARRATION_CHARS[1]) -> str:
+    """Narration lines with the stretch each is heard in and its word limit."""
+    lines = narration_lines(edl)
+    if not lines:
+        return "none"
+    shown: list[str] = []
+    used = 0
+    for number, line in enumerate(lines[:_MAX_NARRATION_LINES], 1):
+        limit = "1 word" if line.word_budget == 1 else f"{line.word_budget} words"
+        entry = f'{number}. {line.start:.2f}-{line.end:.2f}s, up to {limit}: "{line.text}"'
+        if shown and used + len(entry) > max_chars:
+            break
+        shown.append(entry)
+        used += len(entry) + 1
+    if len(shown) < len(lines):
+        shown.append(
+            f"and {len(lines) - len(shown)} more from {lines[len(shown)].start:.1f}s on, "
+            "not listed; a rewrite of the whole narration covers only the lines listed here"
+        )
+    return "\n".join(shown)
+
+
 def _project_listing(edl: ProjectEDL) -> str:
     """Cuts, zooms and chapters numbered the way the tools address them."""
     cuts = sorted(
@@ -746,6 +822,9 @@ it, the corner radius rounds its corners, the shadow sits under it. The
 backdrop is what shows behind it.
 - The aspect ratio is the shape of the final video: 16:9 is wide, 9:16 is
 tall for phones, 1:1 is square.
+- The narration is what the narrator says. It is listed below as lines, each
+with the stretch of the video it is heard in. Rewriting a line replaces what
+is said in that stretch and voices the new words.
 
 Reading everyday wording
 - "it drags", "too slow", "make it snappier", "less boring": tighten_pacing.
@@ -768,13 +847,30 @@ I click deploy" is a zoom over those words (zoom_on_words or add_zoom).
 - "split it into sections with titles", "headings": chapters (auto_chapters,
 add_chapter).
 - "make it 30 seconds", "get it under a minute": fit_to_duration.
+- "the script", "the narration", "the voiceover", "what I say", "the
+wording", "the commentary": the narration (rewrite_narration). "rewrite the
+script", "the narration is clumsy, fix it": write a new line for every
+narration line. "change what I say at 0:05 to ...", "say X instead of Y",
+"fix the typo in the second line", "make the intro line punchier": send only
+the lines that change.
+"""
+
+_NARRATION_RULES = f"""\
+Writing narration
+- Keep what each line means and the on-screen action it describes.
+- Keep product names and numbers exactly as they are.
+- Write plain sentences meant to be spoken. No markup, no stage directions.
+- Keep each line in its own start and end and within its word limit. The
+voice speaks about {NARRATION_WORDS_PER_SEC:g} words a second.
+- When the user gives the new words, use them exactly as typed.
 """
 
 
 def _system_prompt(edl: ProjectEDL) -> str:
     style = edl.style
-    return (
+    before = (
         f"{_DIRECTOR_RULES}\n"
+        f"{_NARRATION_RULES}\n"
         "Project\n"
         f"Source duration: {edl.source.duration:.2f}s. "
         f"Words: {len(edl.words)}, cuts: {len(edl.cuts)}, "
@@ -788,6 +884,9 @@ def _system_prompt(edl: ProjectEDL) -> str:
         f"silenceThreshold={style.silenceThreshold}, "
         f"targetDurationSec={style.targetDurationSec}.\n"
         f"{_project_listing(edl)}\n"
+        "Narration lines (number. start-end, word limit, what is said):\n"
+    )
+    after = (
         f"Transcript excerpt (source time:word): {_transcript_excerpt(edl)}\n"
         "For auto_chapters, prefer passing chapters=[{time, title}] with concise "
         "2-4 word Title-Case titles grounded in the transcript; otherwise pass "
@@ -795,6 +894,10 @@ def _system_prompt(edl: ProjectEDL) -> str:
         "anchors. Use polish_demo for one-click demo polish (tighten pacing, "
         "clean studio framing, captions, and auto chapters)."
     )
+    # The narration gets the room the rest of the prompt leaves, within limits.
+    least, most = _NARRATION_CHARS
+    room = max(least, min(most, _PROMPT_CHARS - len(before) - len(after)))
+    return f"{before}{_narration_listing(edl, room)}\n{after}"
 
 
 def _nexus_providers_header(model: str) -> str | None:
@@ -819,6 +922,7 @@ def _fireworks_tool_calls(
         "tools": TOOL_SCHEMAS,
         "tool_choice": "auto",
         "temperature": 0,
+        "max_tokens": FIREWORKS_MAX_TOKENS,
     }
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -878,7 +982,8 @@ def command_message(
     """One line for the command bar saying what was done and what was not."""
     missed = [part for part in unapplied if part.reason == "not_understood"]
     kept = [part for part in unapplied if part.reason == "negated"]
-    if not actions and not kept:
+    blocked = [part for part in unapplied if part.reason in ("needs_model", "failed")]
+    if not actions and not kept and not blocked:
         examples = [part.suggestion for part in missed if part.suggestion]
         examples += [text for text in EXAMPLE_PHRASINGS if text not in examples]
         hint = f'Try "{examples[0]}" or "{examples[1]}".'
@@ -887,6 +992,7 @@ def command_message(
         named = " and ".join(f'"{part.text}"' for part in missed)
         return f"Didn't understand {named}, so nothing changed. {hint}"
     lines = [action.summary for action in actions]
+    lines += [part.detail for part in blocked]
     lines += [f'Not understood: "{part.text}".' for part in missed]
     lines += [f'Left unchanged: "{part.text}".' for part in kept]
     return " ".join(lines)
@@ -904,10 +1010,12 @@ def run_director_command(
     if not text:
         return DirectorResult(edl, [], "local", None, None)
 
+    without_model = "off"
     if use_fireworks:
         api_key = (
             fireworks_api_key or os.environ.get("FIREWORKS_API_KEY") or ""
         ).strip()
+        without_model = "no_answer" if api_key else "no_key"
         if api_key:
             try:
                 calls, telemetry = _fireworks_tool_calls(edl, text, api_key)
@@ -934,6 +1042,9 @@ def run_director_command(
 
     started = time.perf_counter()
     new_edl, _calls, actions, unapplied = _read_locally(edl, text)
+    for part in unapplied:
+        if part.reason == "needs_model":
+            part.detail = NEEDS_MODEL_DETAIL[without_model]
     latency_ms = int(round((time.perf_counter() - started) * 1000))
     return DirectorResult(
         new_edl, actions, "local", None, latency_ms, tuple(unapplied)
