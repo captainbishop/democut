@@ -99,6 +99,7 @@ from .walkthrough_director import (
     speech_seconds,
     steps_for_target,
     vet_action,
+    walkthrough_model,
 )
 
 logger = logging.getLogger(__name__)
@@ -1671,12 +1672,7 @@ def build_live_walkthrough_project(
     proj_dir.mkdir(parents=True, exist_ok=True)
 
     api_key = (os.environ.get("FIREWORKS_API_KEY") or "").strip() if use_fireworks else ""
-    model = (
-        os.environ.get("FIREWORKS_PRODUCT_MODEL")
-        or os.environ.get("FIREWORKS_DIRECTOR_MODEL")
-        or "auto"
-    )
-    session = open_session(api_key, model)
+    session = open_session(api_key, walkthrough_model())
     brief_data: dict[str, Any] = {}
     if brief is not None:
         brief_data = _brief_for_prompt(brief)

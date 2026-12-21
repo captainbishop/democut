@@ -437,6 +437,68 @@ class _FakeNexus:
         return self._Resp(200, {"model": "open-weight-test", "choices": [{"message": {"tool_calls": [call]}}]})
 
 
+def test_walkthroughs_are_directed_by_the_named_open_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import walkthrough_director as wd
+
+    monkeypatch.delenv("FIREWORKS_NEXUS_PROVIDERS", raising=False)
+    monkeypatch.delenv("FIREWORKS_WALKTHROUGH_MODEL", raising=False)
+    assert wd.walkthrough_model() == "accounts/fireworks/models/kimi-k3p1-pro"
+    monkeypatch.setenv("FIREWORKS_WALKTHROUGH_MODEL", "auto")
+    assert wd.walkthrough_model() == "auto"
+    monkeypatch.delenv("FIREWORKS_WALKTHROUGH_MODEL")
+
+    asked: list[tuple[str, str | None, int]] = []
+    fake = _FakeNexus(rounds=[], script_lines=[])
+
+    def post(url, headers=None, json=None, timeout=None):  # noqa: A002
+        asked.append((json["model"], (headers or {}).get("x-nexus-providers"), json["max_tokens"]))
+        return fake.post(url, headers=headers, json=json, timeout=timeout)
+
+    monkeypatch.setattr(wd.httpx, "post", post)
+    session = wd.open_session("fw_test", wd.walkthrough_model())
+    screen = {"targets": [{"id": "t0", "kind": "control", "label": "Run"}], "scroll_h": 720, "viewport_h": 720}
+    session.choose_treatment({"display_name": "Acme"}, screen, 60)
+
+    # A named model is asked directly, with room to reason before it calls the tool.
+    assert asked == [("accounts/fireworks/models/kimi-k3p1-pro", None, asked[0][2])]
+    assert asked[0][2] >= wd.PINNED_MIN_TOKENS
+
+
+def test_a_named_model_that_does_not_answer_hands_the_take_to_nexus_auto(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    from app.services import walkthrough_director as wd
+
+    monkeypatch.delenv("FIREWORKS_NEXUS_PROVIDERS", raising=False)
+    asked: list[tuple[str, str | None]] = []
+    fake = _FakeNexus(rounds=[], script_lines=[])
+
+    def post(url, headers=None, json=None, timeout=None):  # noqa: A002
+        asked.append((json["model"], (headers or {}).get("x-nexus-providers")))
+        if json["model"] != "auto":
+            return _FakeNexus._Resp(404)
+        return fake.post(url, headers=headers, json=json, timeout=timeout)
+
+    monkeypatch.setattr(wd.httpx, "post", post)
+    session = wd.open_session("fw_test", "accounts/fireworks/models/kimi-k3p1-pro")
+    screen = {"targets": [{"id": "t0", "kind": "control", "label": "Run"}], "scroll_h": 720, "viewport_h": 720}
+    with caplog.at_level(logging.WARNING, logger=wd.__name__):
+        treatment = session.choose_treatment({"display_name": "Acme"}, screen, 60)
+        session.next_actions(treatment, {}, screen, [], 3)
+
+    # One failed try on the named model, then the router answers that call and every later one.
+    assert asked == [
+        ("accounts/fireworks/models/kimi-k3p1-pro", None),
+        ("auto", "fireworks"),
+        ("auto", "fireworks"),
+    ]
+    assert session.active.engine == "nexus" and not session.fallbacks
+    assert sum("Nexus Auto directs the rest" in r.getMessage() for r in caplog.records) == 1
+    assert not any("fw_test" in r.getMessage() for r in caplog.records)
+
+
 def test_nexus_director_stays_on_nexus_and_hands_over_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.services import walkthrough_director as wd
 

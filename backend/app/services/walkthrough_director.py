@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -780,19 +781,59 @@ def _finish_reason(data: Any) -> str:
     return ""
 
 
+ROUTER_MODEL = "auto"
+# Directing a take is the hardest thing the generator asks of a model, so it goes to the
+# largest open-weight model Fireworks serves instead of whichever one the router picks.
+WALKTHROUGH_DIRECTOR_MODEL = "accounts/fireworks/models/kimi-k3p1-pro"
+# A model that reasons before it answers needs room for that ahead of the tool call.
+PINNED_MIN_TOKENS = 3000
+
+
+def walkthrough_model() -> str:
+    """The model that directs generated walkthroughs."""
+    return (os.environ.get("FIREWORKS_WALKTHROUGH_MODEL") or "").strip() or WALKTHROUGH_DIRECTOR_MODEL
+
+
 class NexusDirector:
-    """Directs through Fireworks Nexus Auto, on open-weight models."""
+    """Directs on Fireworks open-weight models: a named one, or whichever Nexus Auto picks."""
 
     engine = "nexus"
 
-    def __init__(self, api_key: str, model: str = "auto") -> None:
-        self._requested_model = model
+    def __init__(self, api_key: str, model: str = ROUTER_MODEL) -> None:
         self._headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        self._requested_model = ROUTER_MODEL
+        self._use_model(model)
+        self.model: str | None = None
+        self.latency_ms: int | None = 0
+
+    def _use_model(self, model: str) -> None:
+        self._requested_model = model
+        self._headers.pop("x-nexus-providers", None)
         providers = _nexus_providers_header(model)
         if providers:
             self._headers["x-nexus-providers"] = providers
-        self.model: str | None = None
-        self.latency_ms: int | None = 0
+
+    def _post(self, tool: dict[str, Any], prompt: str, payload: dict[str, Any], ceiling: int, forced: bool) -> Any:
+        response = httpx.post(
+            FIREWORKS_CHAT_URL,
+            headers=self._headers,
+            json={
+                "model": self._requested_model,
+                "temperature": 0.3,
+                "max_tokens": ceiling,
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                "tools": [tool],
+                "tool_choice": {"type": "function", "function": {"name": tool["function"]["name"]}}
+                if forced
+                else "auto",
+            },
+            timeout=DIRECTOR_TIMEOUT_SEC,
+        )
+        response.raise_for_status()
+        return response.json()
 
     def _ask(self, tool: dict[str, Any], prompt: str, payload: dict[str, Any], max_tokens: int) -> dict[str, Any]:
         """Call one tool. A cut-off or malformed answer is retried once with a higher token ceiling.
@@ -801,32 +842,28 @@ class NexusDirector:
         spend part of the ceiling before the tool call starts.
         """
         name = tool["function"]["name"]
-        ceiling = max_tokens
+        pinned = self._requested_model != ROUTER_MODEL
+        ceiling = max(max_tokens, PINNED_MIN_TOKENS) if pinned else max_tokens
         problem = "no usable answer"
         for attempt in (1, 2):
             started = time.perf_counter()
+            # The second try names the tool, so a model that answered in prose has to call it.
+            forced = attempt == 2
             try:
-                response = httpx.post(
-                    FIREWORKS_CHAT_URL,
-                    headers=self._headers,
-                    json={
-                        "model": self._requested_model,
-                        "temperature": 0.3,
-                        "max_tokens": ceiling,
-                        "messages": [
-                            {"role": "system", "content": prompt},
-                            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-                        ],
-                        "tools": [tool],
-                        # The second try names the tool, so a model that answered in prose has to call it.
-                        "tool_choice": "auto"
-                        if attempt == 1
-                        else {"type": "function", "function": {"name": name}},
-                    },
-                    timeout=DIRECTOR_TIMEOUT_SEC,
-                )
-                response.raise_for_status()
-                data = response.json()
+                try:
+                    data = self._post(tool, prompt, payload, ceiling, forced)
+                except Exception as exc:
+                    if self._requested_model == ROUTER_MODEL:
+                        raise
+                    # The named model is unavailable to this key or too slow. The router still works.
+                    logger.warning(
+                        "Director model %s did not answer %s (%s). Nexus Auto directs the rest of this take.",
+                        self._requested_model,
+                        name,
+                        type(exc).__name__,
+                    )
+                    self._use_model(ROUTER_MODEL)
+                    data = self._post(tool, prompt, payload, ceiling, forced)
             except Exception as exc:
                 logger.info("Director call %s attempt %d: failed, request error %s", name, attempt, type(exc).__name__)
                 raise DirectorError(f"{name}: {exc}") from exc
@@ -1177,7 +1214,7 @@ def clip_sentences(text: str, limit: int) -> str:
     return clip_words(text, limit)
 
 
-def open_session(api_key: str, model: str = "auto") -> DirectorSession:
+def open_session(api_key: str, model: str = ROUTER_MODEL) -> DirectorSession:
     local = LocalDirector()
     if api_key:
         return DirectorSession(primary=NexusDirector(api_key, model), local=local)

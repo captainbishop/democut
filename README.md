@@ -98,7 +98,7 @@ Built for the Fireworks Ultra-fast Buildathon (Dec 14 to 20, 2026), Indie track,
 
 I designed DemoCut and decided what it does, from the text-first editing model and the shared `edl.json` file that keeps preview and export in sync to which features ship. Coding agents helped write parts of the code and tests. I reviewed and tested that work before merging it. The agent runs recorded in my Nexus account used Fireworks Nexus Auto (`nexus auto --providers fireworks`, `Model: auto`).
 
-Every AI feature inside the app (the Edit with Text director, demo scriptwriting and cloud transcription) calls Fireworks Nexus Auto with `providers: fireworks`, which keeps it on open-weight models.
+Every AI feature inside the app (the Edit with Text director, demo scriptwriting and cloud transcription) calls Fireworks Nexus Auto with `providers: fireworks`, which keeps it on open-weight models. The one exception is the director of a generated walkthrough. That job goes to Kimi K3.1 Pro on Fireworks, also open-weight, and falls back to Nexus Auto if the model does not answer.
 
 Third-party software used: FastAPI, React, Vite, Tailwind CSS v4, Lucide Icons, OpenCV, Pillow, NumPy, faster-whisper, imageio-ffmpeg, FFmpeg, Fireworks AI, and ElevenLabs.
 
@@ -187,7 +187,7 @@ Open `http://localhost:5173` and click Load Sample Demo, Record Screen + Mic, pa
 
 Copy [`.env.example`](.env.example) to `.env` to configure optional integrations:
 
-- **Fireworks Nexus Auto:** `FIREWORKS_API_KEY` (`FIREWORKS_DIRECTOR_MODEL=auto`, `FIREWORKS_NEXUS_PROVIDERS=fireworks`) for 36-tool Director commands, Product Demo scriptwriting, and optional cloud transcription.
+- **Fireworks Nexus Auto:** `FIREWORKS_API_KEY` (`FIREWORKS_DIRECTOR_MODEL=auto`, `FIREWORKS_NEXUS_PROVIDERS=fireworks`) for 36-tool Director commands, Product Demo scriptwriting, and optional cloud transcription. `FIREWORKS_WALKTHROUGH_MODEL` names the model that directs generated walkthroughs (Kimi K3.1 Pro by default, `auto` to let the router choose).
 - **ElevenLabs TTS & Instant Voice Cloning:** `ELEVENLABS_API_KEY` (with `voices_write` + `text_to_speech` permissions) and optional `ELEVENLABS_VOICE_ID`.
 - **Hosted Multi-User Auth:** `DEMOCUT_REQUIRE_AUTH=true`, `DEMOCUT_AUTH_SECRET`, `DEMOCUT_COOKIE_SECURE=true`, `DEMOCUT_DATA_DIR=/data`, `DEMOCUT_CORS_ORIGINS`.
 
