@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="DemoCut, screen-demo studio with repo-to-demo generation, transcript editing, voice cloning, OpenCV auto-zoom, and deterministic MP4/GIF export" width="100%">
+  <img src="docs/banner.svg" alt="DemoCut turns a repo or live app into a finished demo video, then lets you edit it by text, transcript, timeline and inspector" width="100%">
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Voice-ElevenLabs%20%2B%20Cloning-593d8c?style=flat-square" alt="ElevenLabs TTS and Instant Voice Cloning"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/Auto--Zoom-OpenCV%20Smoothstep-246047?style=flat-square" alt="OpenCV smoothstep auto-zoom"></a>
   <a href="#buildathon-setup-and-ai-disclosure"><img src="https://img.shields.io/badge/Built%20With-Fireworks%20Nexus%20Auto-593d8c?style=flat-square" alt="Built with Fireworks Nexus Auto open-weight routing"></a>
-  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-1941%20passing-246047?style=flat-square" alt="1941 passing tests (1556 pytest + 385 Vitest)"></a>
+  <a href="#test-and-verify"><img src="https://img.shields.io/badge/Tests-1945%20passing-246047?style=flat-square" alt="1945 passing tests (1560 pytest + 385 Vitest)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-394149?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -32,7 +32,7 @@
 
 Recording a short product or engineering demo usually takes far longer than expected. Raw screen captures accumulate long pauses, filler words, botched takes, and small unreadable code panels, while existing tools split the workflow across macOS-only screen recorders and expensive cloud subscription editors.
 
-DemoCut combines GitHub repo-to-demo generation, natural-language text editing, transcript-based cuts, Voiceover Studio with ElevenLabs Instant Voice Cloning, computer-vision auto-zoom, and studio framing in one app that runs both **hosted multi-user** (with private SQLite accounts, project history, and owner-scoped cloned voices) and **100% locally** on Windows, macOS, and Linux. Paste a public GitHub URL to build a voiced 5-beat Product Demo (using the repo's real UI screenshots, value proposition, proof metrics, and launch CTA) or switch to Code Tour mode for a 4-scene source walkthrough. You can also drop in an existing recording or record your screen and microphone in the browser, edit with plain-English commands in the Command Bar (`Ctrl+K`) or directly through the transcript, timeline, and inspector, clone your own voice to narrate any script, and export 1080p MP4, 720p MP4, looping palette GIF, and time-remapped `.SRT`/`.VTT` subtitles.
+DemoCut turns a GitHub repo or a live app into a finished demo video, then lets you change anything about it. Paste a link and it opens the product in a real browser, works out what is worth showing, records the take with a pointer, clicks and zooms, and adds a theme in the product's own colors, title cards, music and sound effects. From there you edit in plain English, or by hand in the transcript, timeline and inspector. It runs **hosted multi-user** (private SQLite accounts, project history, and owner-scoped cloned voices) and **100% locally** on Windows, macOS, and Linux. A repo with no live site gets a 5-beat Slides demo built from its screenshots and README, or a 4-scene Code Tour. You can also drop in an existing recording or record your screen and microphone in the browser, edit with plain-English commands in the Command Bar (`Ctrl+K`) or directly through the transcript, timeline, and inspector, clone your own voice to narrate any script, and export 1080p MP4, 720p MP4, looping palette GIF, and time-remapped `.SRT`/`.VTT` subtitles.
 
 Both the 60fps browser preview and the final renderer read one shared `edl.json` state using matching camera smoothstep math (`autozoom.py` and `camera.ts`) and kept-range/fast-forward math (`analyzer.py` and `playback.ts`). [Technical architecture](docs/architecture.md)
 
@@ -50,11 +50,15 @@ Open the live deployment at **[https://democut.up.railway.app](https://democut.u
 
 The Landing screen brings together private account sign-in, file upload, browser screen recording, the 1-click sample demo, live URL / GitHub repo generation (`Walkthrough` / `Slides` / `Code Tour`), and the Settings popover (Fireworks Nexus Auto toggle + ElevenLabs narration voice selector), alongside live backend status, `Nexus Auto` / `ElevenLabs` pills, and a Projects button in the header that opens your saved projects in a side panel.
 
-![DemoCut landing screen with file dropzone, Record Screen, Load Sample Demo, live URL and GitHub walkthrough generator, and Recent Projects](docs/landing.png)
+![DemoCut landing screen with the file dropzone, Record Screen, Load Sample Demo, and the demo generator with Type, Length, Style and Voice-over choices](docs/landing.png)
 
-The Studio puts the transcript editor, 60fps virtual-camera preview stage, Director inspector (`Frame`, `Camera`, `Chapters`), and bottom waveform timeline in one workspace. Active words stay synced across the transcript and proportional captions while cut blocks, amber fast-forward spans, and draggable zoom pills update immediately. You can also edit on the timeline itself: click a cut to select it, drag its edges to trim it, hold `Shift` and drag to mark a range and then cut, zoom or play it, and drag chapter markers to retime them. The bottom command bar shows inline receipt pills with the engine, served model, and latency (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`), quick-command presets, and a `Nexus Auto` / `Local` toggle.
+The Studio puts the transcript editor, 60fps virtual-camera preview stage, tabbed inspector (`Theme`, `Sound`, `Captions`, `Cards`, `Look`, `Frame`, `Cursor`, `Camera`, `Pacing`, `Chapters`), and bottom waveform timeline in one workspace. Active words stay synced across the transcript and proportional captions while cut blocks, amber fast-forward spans, and draggable zoom pills update immediately. You can also edit on the timeline itself: click a cut to select it, drag its edges to trim it, hold `Shift` and drag to mark a range and then cut, zoom or play it, and drag chapter markers to retime them. The bottom command bar shows inline receipt pills with the engine, served model, and latency (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`), quick-command presets, and a `Nexus Auto` / `Local` toggle.
 
-![DemoCut studio workspace showing transcript cuts, preview stage with proportional captions, Chapters inspector, command bar, and waveform timeline](docs/studio.png)
+![DemoCut Studio on a generated walkthrough: transcript, zoomed preview with the recorded pointer and captions, tabbed inspector, Edit with Text bar, and a timeline with zoom pills and title cards](docs/studio.png)
+
+A generated walkthrough opens with its title cards already in place. Each one is ordinary project state: edit it in the Cards tab, drag it on the timeline, or change it by text.
+
+![A title card filling the DemoCut preview, with the card track under the waveform](docs/cards.png)
 
 Voiceover Studio (`V`) lets you record narration against a chapter-synced teleprompter (`Auto-Place`, `Replace Full`, or `At Chapter / Playhead`) or switch to **ElevenLabs AI** to clone your voice from a short sample, upload an audio file, or promote a recorded take into a private cloned voice (`[CLONED]`) saved to your account.
 
@@ -225,7 +229,7 @@ Run the verification script to execute backend `pytest`, frontend `Vitest`, cros
 Or run each stage on its own:
 
 ```powershell
-# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (1556 tests)
+# Backend unit, auth/isolation, rate-limit, live walkthrough, parity, director, voiceover/cloning, repo-demo, and E2E tests (1560 tests)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
@@ -246,11 +250,11 @@ npm run build
 
 | Path | Contents |
 | --- | --- |
-| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 19-tool Text-Edit Director, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 1556 `pytest` tests |
-| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, chapters, waveform timeline, export modal, and 385 `Vitest` tests |
+| [backend/](backend/) | FastAPI server (including same-origin SPA serving), SQLite multi-user auth & ownership (`auth.py`), rate limiting (`rate_limit.py`), walkthrough director (`walkthrough_director.py`) and headless Chromium recorder (`live_capture.py`), FFmpeg ingest, Product Slides & Code Tour generators, 36-tool Text-Edit Director, themes, title cards, recorded pointer and sound mix, Voiceover Studio + ElevenLabs Instant Voice Cloning, transcription, analyzer, OpenCV auto-zoom, sub-pixel renderer, SRT/VTT subtitles, and 1560 `pytest` tests |
+| [frontend/](frontend/) | React 18 studio UI, account auth modal (`AuthModal.tsx`), screen recorder modal, Voiceover & Voice Cloning modal (`VoiceoverModal.tsx`), transcript editor, virtual-camera preview, tabbed inspector, title cards, command palette, waveform timeline, export modal, and 385 `Vitest` tests |
 | [Dockerfile](Dockerfile) · [railway.toml](railway.toml) · [docker-compose.yml](docker-compose.yml) | Single-container production build, Railway deployment config, and local Docker Compose setup |
 | [scripts/](scripts/) | Development launchers (`dev.ps1` / `dev.sh`) and full-stack verification scripts (`verify.ps1` / `verify.sh`) |
-| [docs/](docs/) | Vector banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |
+| [docs/](docs/) | Banner (`banner.svg`), architecture diagram (`architecture.svg` / `.mmd`), technical spec (`architecture.md`), and UI screenshots |
 
 ## License
 

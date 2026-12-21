@@ -30,7 +30,7 @@
 
   <rect x="54" y="138" width="186" height="56" rx="8" fill="#14141d" stroke="#38bdf8" stroke-opacity="0.45"/>
   <text x="66" y="159" fill="#f4f4f5" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="600">GitHub Repo-to-Demo</text>
-  <text x="66" y="176" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9">Product Demo · Code Tour</text>
+  <text x="66" y="176" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9">Walkthrough · Slides · Tour</text>
 
   <rect x="54" y="204" width="186" height="56" rx="8" fill="#14141d" stroke="rgba(255,255,255,0.14)"/>
   <text x="66" y="225" fill="#f4f4f5" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="600">Browser Recorder</text>
@@ -68,7 +68,7 @@
   <rect x="600" y="96" width="292" height="104" rx="10" fill="#0e0e14" stroke="#22c55e" stroke-width="1.4"/>
   <text x="616" y="120" fill="#4ade80" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="600">03 · SHARED EDL CONTRACT</text>
   <text x="616" y="142" fill="#f4f4f5" font-family="'JetBrains Mono', Consolas, monospace" font-size="11" font-weight="600">edl.json (Pydantic ↔ TypeScript)</text>
-  <text x="616" y="163" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">words · cuts · zoomKeyframes · chapters</text>
+  <text x="616" y="163" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">words · cuts · zooms · cards · sound</text>
   <text x="616" y="180" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">1:1 smoothstep &amp; playback-span parity</text>
 
   <rect x="600" y="216" width="292" height="122" rx="10" fill="#0e0e14" stroke="#6366f1" stroke-width="1.3"/>
@@ -92,7 +92,7 @@
   <rect x="956" y="160" width="266" height="66" rx="8" fill="#14141d" stroke="rgba(255,255,255,0.14)"/>
   <text x="968" y="182" fill="#f4f4f5" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="600">Sub-Pixel Video Compositor</text>
   <text x="968" y="199" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">OpenCV warpAffine + 2x rounded mask</text>
-  <text x="968" y="214" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">Chapter cards + active-word captions</text>
+  <text x="968" y="214" fill="#9ca3af" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">Title cards, pointer + word captions</text>
 
   <rect x="956" y="238" width="266" height="58" rx="8" fill="#14141d" stroke="rgba(255,255,255,0.14)"/>
   <text x="968" y="260" fill="#f4f4f5" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="600">Studio Audio Splice</text>
@@ -115,5 +115,5 @@
 
   <!-- Footer bar: Hosted + Local runtime -->
   <rect x="40" y="438" width="1200" height="46" rx="8" fill="#0d0d13" stroke="rgba(255,255,255,0.09)"/>
-  <text x="58" y="465" fill="#a1a1aa" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5">Hosted: democut.up.railway.app (Docker + Chromium + /data volume)  ·  Local: FastAPI (:8000) + Vite (:5173)  ·  157 tests passing</text>
+  <text x="58" y="465" fill="#a1a1aa" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5">Hosted: democut.up.railway.app (Docker + Chromium + /data volume)  ·  Local: FastAPI (:8000) + Vite (:5173)  ·  1,945 tests passing</text>
 </svg>

@@ -33,7 +33,7 @@ Files: `backend/app/services/autozoom.py`, `frontend/src/engine/camera.ts`
 - **Click-marker priority (`merge_click_markers()`):** Converts click coordinates captured during browser recording into manual zoom keyframes and drops overlapping automatic detections so explicit focus cues always win.
 - **Camera math (`evaluate_camera()`):** Evaluates cubic smoothstep easing (`3u^2 - 2u^3`) across `easeIn`, hold, and `easeOut`, clamping centers to `[0.5 / scale, 1 - 0.5 / scale]` so zoomed crops never leave the frame. Cross-language parity tests (`test_parity.py` + `engine.test.ts`) verify bit-accurate agreement between Python and TypeScript.
 
-## 4. 18-Tool Text-Edit Director & Voiceover Studio
+## 4. 36-Tool Text-Edit Director & Voiceover Studio
 
 Files: `backend/app/services/director_agent.py`, `backend/app/services/director_tools.py`, `backend/app/services/voiceover.py`
 
@@ -80,6 +80,7 @@ Files: `frontend/src/`
 Files: `backend/app/services/renderer.py`, `backend/app/services/subtitles.py`, `Dockerfile`, `railway.toml`, `docker-compose.yml`
 
 - **Deterministic sub-pixel renderer (`renderer.py`):** Pre-renders the backdrop canvas, Gaussian-blurred drop shadow, and 2x-supersampled rounded-corner alpha mask once per export job; evaluates `evaluate_camera()` per kept frame; applies floating-point sub-pixel crops via `cv2.warpAffine`; draws chapter cards and word-highlighted caption pills via Pillow; pipes raw BGR24 frames into FFmpeg.
+- **Title cards, pointer and sound (`title_card_render.py`, `pointer.py`, `sound_mix.py`):** Title cards, the recorded pointer with its click effect, the theme and the look are drawn from the same tables the browser preview reads (`frontend/src/engine/*.json`, mirrored in `backend/app/services/`), with parity tests on both sides. The sound mix lays the voice, a music bed that drops under speech, and click, typing and whoosh effects into one track.
 - **Audio & formats:** Splices kept audio segments with 15ms `acrossfade` transitions and EBU R128 `loudnorm` (`I=-16:TP=-1.5:LRA=11`) for `studio-1080p` and `social-720p` MP4s; renders 12fps two-pass palette (`palettegen` / `paletteuse`) for `preview-gif`; exports time-remapped `.SRT` and `.VTT` subtitles via `subtitles.py`.
 - **Single-container hosted deployment (`Dockerfile`, `railway.toml`, `docker-compose.yml`):**
   - Multi-stage Docker image builds `frontend/dist` in `node:20-slim` and copies it into `python:3.12-slim` with `ffmpeg`, `git`, `espeak-ng`, `fonts-dejavu-core`, OpenCV, and `faster-whisper`.

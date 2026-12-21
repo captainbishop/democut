@@ -1,6 +1,6 @@
 flowchart LR
     Auth["SQLite Auth & Ownership (users · sessions · projects · cloned voices)"] -.-> API["FastAPI + Same-Origin SPA (Railway / Docker /data volume)"]
-    U["Upload / Sample / Screen+Mic Recorder / GitHub Repo-to-Demo"] --> I["FFmpeg Ingest (CFR 30fps MP4 + 16kHz WAV + Waveform Peaks)"]
+    U["Upload / Sample / Screen+Mic Recorder / Live Walkthrough & Repo-to-Demo"] --> I["FFmpeg Ingest (CFR 30fps MP4 + 16kHz WAV + Waveform Peaks)"]
     I --> T["Transcription (faster-whisper CPU / Fireworks Whisper Turbo)"]
     I --> Z["Auto-Zoom Tracker (OpenCV Frame-Diff ROI + Click Markers)"]
     T --> A["Analyzer (Silences, Fillers, False-Start Retakes)"]
@@ -8,7 +8,7 @@ flowchart LR
     Z --> E
     I --> E
     V["Voiceover Studio (Human Mic + ElevenLabs TTS & Instant Voice Cloning)"] <--> E
-    D["18-Tool Text-Edit Director (Fireworks Nexus Auto / Local)"] <--> E
-    E <--> S["React 18 Studio (Transcript, 60fps Preview, Undo/Redo, Timeline)"]
-    E --> R["Sub-Pixel Renderer (OpenCV Affine + Pillow Mask/Chapters/Captions + FFmpeg Crossfade)"]
+    D["36-Tool Text-Edit Director (Fireworks Nexus Auto / Local)"] <--> E
+    E <--> S["React 18 Studio (Transcript, 60fps Preview, Themes, Cards, Sound, Timeline)"]
+    E --> R["Sub-Pixel Renderer (OpenCV Affine + Pillow Title Cards/Captions/Pointer + FFmpeg Sound Mix)"]
     R --> O["1080p MP4 / 720p MP4 / Palette GIF / SRT & VTT Subtitles"]
