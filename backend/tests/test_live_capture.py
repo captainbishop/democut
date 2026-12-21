@@ -1223,3 +1223,70 @@ def test_card_text_respects_the_card_limits() -> None:
     assert chosen == {2: "Hover over every single control"}
     _, capped = fit_cards({}, {}, actions, [ScriptLine(str(i), "x") for i in range(3)], brief, 1)
     assert list(capped) == [0]
+
+
+def test_a_model_directed_take_has_cards_even_when_the_model_writes_none(directed_walkthrough) -> None:
+    edl, _fake = directed_walkthrough
+    kinds = [card.kind for card in edl.cards]
+    assert kinds and kinds[0] == "title" and kinds[-1] == "end", kinds
+    assert edl.cards[0].start < 1.0
+    assert edl.cards[-1].start + edl.cards[-1].duration <= edl.source.duration + 0.05
+    # Nothing plays after the end card.
+    assert edl.cards[-1].start + edl.cards[-1].duration >= edl.source.duration - 0.05
+    _assert_nothing_under_cards(edl)
+
+
+def test_the_camera_lets_go_of_a_button_whose_click_opens_a_dialog(tmp_path: Path) -> None:
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    (site_dir / "index.html").write_text(
+        """<!doctype html><html><head><title>Taskline</title>
+        <style>
+          body { font-family: sans-serif; margin: 0; padding: 48px; background: #101114; color: #f4f4f5; }
+          .bar { display: flex; justify-content: flex-end; margin-top: 40px; }
+          button { font-size: 18px; padding: 12px 20px; }
+          #sheet { display: none; position: fixed; z-index: 50; left: 50%; top: 50%; width: 420px;
+                   transform: translate(-50%, -50%); background: #26221f; padding: 28px; border-radius: 16px; }
+          #sheet.open { display: block; }
+        </style></head><body>
+        <h1>What should your agent deliver?</h1>
+        <p>Describe a task, approve the plan, and see what was delivered.</p>
+        <div class="bar"><button id="assign">Assign to agent</button></div>
+        <div id="sheet" role="dialog" aria-label="Connect your agent">
+          <h2>Connect your agent</h2><p>Connect an agent to start assigning tasks from here.</p>
+        </div>
+        <script>
+          document.getElementById('assign').addEventListener('click', () =>
+            document.getElementById('sheet').classList.add('open'));
+        </script></body></html>""",
+        encoding="utf-8",
+    )
+    with _LocalStaticServer(site_dir) as server:
+        edl = build_live_walkthrough_project(
+            tmp_path / "proj",
+            "walk_dialog_01",
+            server.url,
+            display_name="Taskline",
+            use_fireworks=False,
+            use_elevenlabs=False,
+            allow_local=True,
+            target_duration_sec=30,
+        )
+    assert edl.pointer is not None
+    clicks = [event for event in edl.pointer.events if event.kind == "click" and event.x > 0.6]
+    assert clicks, "the Assign button was never clicked"
+    clicked_at = clicks[0].t
+    on_button = [
+        zoom
+        for zoom in edl.zoomKeyframes
+        if zoom.start <= clicked_at <= zoom.end and zoom.targetX > 0.55
+    ]
+    # The zoom on the button ends soon after the click instead of cropping the dialog.
+    assert all(zoom.end - clicked_at < 1.5 for zoom in on_button), [
+        (zoom.start, zoom.end) for zoom in on_button
+    ]
+    # Whatever frames the next two seconds is centred on the dialog, or is the full frame.
+    after = [zoom for zoom in edl.zoomKeyframes if zoom.start < clicked_at + 2.5 and zoom.end > clicked_at + 1.6]
+    assert all(abs(zoom.targetX - 0.5) < 0.12 for zoom in after), [
+        (zoom.start, zoom.end, zoom.targetX) for zoom in after
+    ]

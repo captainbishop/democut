@@ -1007,6 +1007,11 @@ def create_sample(
 
 
 logger = logging.getLogger(__name__)
+# Without a handler on the root logger, info lines from the app never reach the server log.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
+# One line per outgoing request would bury the lines that say what a generation did.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 REPO_JOBS: dict[str, RepoDemoJob] = {}
 _REPO_JOB_OWNERS: dict[str, str | None] = {}
@@ -1061,6 +1066,18 @@ def _build_repo_demo(
     if user is not None:
         auth_store.assign_project_owner(edl.projectId, user.id)
     _remember_narration_voice(DATA_DIR / edl.projectId, request.useElevenLabs, voice_id)
+    receipt = edl.generation
+    logger.info(
+        "Demo built: project %s, mode %s, format %s, directed by %s, %.1fs, %d cards, %d zooms, fallbacks %d",
+        edl.projectId,
+        request.mode,
+        getattr(receipt, "format", None) or "none",
+        getattr(receipt, "engine", None) or "none",
+        edl.source.duration,
+        len(edl.cards),
+        len(edl.zoomKeyframes),
+        len(getattr(receipt, "fallbacks", None) or []),
+    )
     return edl
 
 

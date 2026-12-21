@@ -16,6 +16,7 @@ import time
 import urllib.parse
 import wave
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -27,10 +28,12 @@ from ..models import (
     CursorStyle,
     ChapterMarker,
     ClickMarker,
+    CutSegment,
     GenerationReceipt,
     PointerTrack,
     ProjectEDL,
     SourceMedia,
+    TITLE_CARD_MAX_SEC,
     TitleCard,
     TranscriptWord,
     VideoStyle,
@@ -139,6 +142,8 @@ class LiveCaptureResult:
     headings: list[str]
     beats: list[WalkthroughBeat] = field(default_factory=list)
     click_markers: list[ClickMarker] = field(default_factory=list)
+    # Markers that frame something other than the pointer, such as a dialog a click opened.
+    pinned_markers: frozenset[int] = frozenset()
     duration: float = 0.0
     plan: DemoPlan | None = None
     recorded_steps: int = 0
@@ -769,6 +774,61 @@ def _describe_change(
     return ""
 
 
+_OVERLAY_PROBE = """
+() => {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const fits = (r) => r.width > 120 && r.height > 80 && r.width < vw * 0.92 && r.height <= vh
+    && r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+  const box = (r) => ({cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height});
+  const seen = (el) => {
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05;
+  };
+  for (const el of document.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open]")) {
+    const r = el.getBoundingClientRect();
+    if (fits(r) && seen(el)) return box(r);
+  }
+  let el = document.elementFromPoint(vw / 2, vh / 2);
+  while (el && el !== document.body && el !== document.documentElement) {
+    const s = getComputedStyle(el);
+    if ((s.position === "fixed" || s.position === "absolute") && parseInt(s.zIndex, 10) >= 10) {
+      const r = el.getBoundingClientRect();
+      if (fits(r) && seen(el)) return box(r);
+    }
+    el = el.parentElement;
+  }
+  return null;
+}
+"""
+
+
+def _overlay_box(page: Any) -> dict[str, float] | None:
+    """The dialog or floating panel in front of the page, if there is one."""
+    try:
+        found = page.evaluate(_OVERLAY_PROBE)
+    except Exception:
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def _screen_replaced(page: Any, text_before: str) -> bool:
+    """True when most of the visible text is different, as when an app swaps views in place."""
+    if not text_before:
+        return False
+    try:
+        text_after = str(_inspect_dom_targets(page).get("excerpt") or "")
+    except Exception:
+        return False
+    return SequenceMatcher(None, text_before, text_after).ratio() < 0.5
+
+
+def _release_zoom(markers: list[ClickMarker], now: float) -> None:
+    """End the latest zoom just after the click, so what the click brought up is not cropped."""
+    marker = markers[-1]
+    hold = round(max(0.5, min(marker.holdSec, now - marker.t + 0.25)), 2)
+    markers[-1] = marker.model_copy(update={"holdSec": hold})
+
+
 def _zoom_frame(item: dict[str, Any], kind: str, scale: float) -> tuple[float, float, float] | None:
     """Where to point the camera for a step, and how far in, so the element and some context fit.
 
@@ -1089,6 +1149,7 @@ def record_live_walkthrough(
     exe = resolve_chromium_executable()
     beats: list[WalkthroughBeat] = []
     markers: list[ClickMarker] = []
+    pinned: set[int] = set()
     page_title = ""
     page_desc = ""
     heading_texts: list[str] = []
@@ -1307,8 +1368,11 @@ def record_live_walkthrough(
                 if action.kind == "scroll":
                     scale = max(1.2, scale - 0.2)
                 frame = None
+                text_before = ""
                 if action.kind != "press":
-                    settled = _find_item(_inspect_dom_targets(page), action) or item
+                    dom_before = _inspect_dom_targets(page)
+                    text_before = str(dom_before.get("excerpt") or "")
+                    settled = _find_item(dom_before, action) or item
                     frame = _zoom_frame(settled, action.kind, scale)
                 if frame is not None:
                     fx, fy, scale = frame
@@ -1323,6 +1387,7 @@ def record_live_walkthrough(
                     )
                 acting = elapsed()
                 url_before = page.url
+                overlay_before = _overlay_box(page) if action.kind == "click" else None
                 if not _act(page, action, item, tx, ty, on_camera=True, pointer=pointer):
                     if frame is not None and markers:
                         markers.pop()
@@ -1336,6 +1401,25 @@ def record_live_walkthrough(
                         pass
                 page.wait_for_timeout(450)
                 remaining = speak_sec - (elapsed() - started)
+                if action.kind == "click" and frame is not None and markers:
+                    overlay = _overlay_box(page)
+                    opened = overlay is not None and overlay_before is None
+                    if opened or page.url != url_before or _screen_replaced(page, text_before):
+                        # The click changed the screen. Staying on the button would crop the result.
+                        _release_zoom(markers, elapsed())
+                        follow = _zoom_frame(overlay, "click", plan.treatment.zoom_scale) if opened else None
+                        if follow is not None:
+                            fx, fy, scale = follow
+                            pinned.add(len(markers))
+                            markers.append(
+                                ClickMarker(
+                                    t=elapsed() + 0.45,
+                                    x=fx,
+                                    y=fy,
+                                    scale=scale,
+                                    holdSec=round(max(1.2, min(6.0, remaining - 0.45)), 2),
+                                )
+                            )
                 page.wait_for_timeout(int(max(0.6, remaining) * 1000))
                 beats.append(
                     WalkthroughBeat(
@@ -1420,6 +1504,7 @@ def record_live_walkthrough(
         headings=heading_texts,
         beats=beats,
         click_markers=markers,
+        pinned_markers=frozenset(pinned),
         duration=probe.duration,
         plan=plan,
         recorded_steps=recorded_steps,
@@ -1630,7 +1715,8 @@ def build_live_walkthrough_project(
     beat_starts: list[float] = []
     beat_ends: list[float] = []
 
-    card_spans = [(card.start, card.start + card.duration) for card in capture.cards]
+    # Lines keep clear of the intro and section cards. The end card waits for the last line instead.
+    card_spans = [(card.start, card.start + card.duration) for card in capture.cards if card.kind != "end"]
     try:
         next_free_sec = 0.25
         for idx, (beat, line) in enumerate(zip(capture.beats, narrations)):
@@ -1655,6 +1741,12 @@ def build_live_walkthrough_project(
             next_free_sec = actual_start + dur_sec + 0.35
 
         total_audio_sec = max(video_duration, (beat_ends[-1] + 0.4) if beat_ends else video_duration)
+        closing_card = capture.cards[-1] if capture.cards and capture.cards[-1].kind == "end" else None
+        if closing_card is not None and beat_ends and beat_ends[-1] + 0.3 > closing_card.start:
+            # The voice ran past where the end card was recorded, so the card moves to follow it.
+            moved = closing_card.model_copy(update={"start": round(beat_ends[-1] + 0.3, 3)})
+            capture.cards[-1] = moved
+            total_audio_sec = max(total_audio_sec, moved.start + moved.duration)
         track = np.zeros(int(round(total_audio_sec * AUDIO_SAMPLE_RATE)), dtype=np.float32)
         for start_s, samples in zip(beat_starts, beat_samples):
             off = int(round(start_s * AUDIO_SAMPLE_RATE))
@@ -1712,10 +1804,10 @@ def build_live_walkthrough_project(
 
         samples = capture.pointer.samples if capture.pointer is not None else []
         clamped_markers = []
-        for m in capture.click_markers:
+        for index, m in enumerate(capture.click_markers):
             x, y = m.x, m.y
             # Where the pointer was when the step settled is where the action happened.
-            if samples and samples[0][0] <= m.t <= samples[-1][0]:
+            if index not in capture.pinned_markers and samples and samples[0][0] <= m.t <= samples[-1][0]:
                 x, y = pointer_position(samples, m.t, 0.0)
             clamped_markers.append(
                 ClickMarker(
@@ -1765,6 +1857,12 @@ def build_live_walkthrough_project(
         edl.style.captions.enabled = format == "tour"
         edl.style.cursor = CursorStyle(size=1.35, clickEffect="ripple", clickColor=look.accent)
         edl.cards = _fit_cards(capture.cards, final_duration, resolved_name)
+        opening = edl.cards[0] if edl.cards else None
+        if opening is not None and opening.kind == "title" and opening.start > 0.3:
+            # A slow site was still loading before the intro card could cover it.
+            edl.cuts.insert(
+                0, CutSegment(id="cut_loading", start=0.0, end=opening.start, reason="manual", enabled=True)
+            )
         plan = capture.plan
         if plan is not None:
             edl.generation = GenerationReceipt(
@@ -1794,9 +1892,14 @@ def build_live_walkthrough_project(
 def _fit_cards(cards: list[TitleCard], duration: float, name: str) -> list[TitleCard]:
     """Keep each card inside the finished video and put the product name on the end card."""
     kept = []
-    for card in cards:
+    for index, card in enumerate(cards):
         start = min(card.start, max(0.0, duration - 1.0))
         length = max(1.0, min(card.duration, duration - start))
+        if card.kind == "end" and index == len(cards) - 1:
+            # The end card is the last thing on screen, however long the narration ran.
+            length = max(length, duration - start)
+            if length > TITLE_CARD_MAX_SEC:
+                start, length = duration - TITLE_CARD_MAX_SEC, TITLE_CARD_MAX_SEC
         update: dict[str, Any] = {"start": round(start, 3), "duration": round(length, 3)}
         if card.kind == "end" and name:
             update["wordmark"] = wordmark_text(name)
