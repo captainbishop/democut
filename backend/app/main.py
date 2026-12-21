@@ -101,7 +101,7 @@ from .services.narration_rewrite import (
 from .services.rate_limit import enforce_rate_limit, rate_limiter
 from .services.renderer import ExportNotPossible, plan_export, render_project
 from .services.repo_demo import create_repo_demo_project
-from .services.sample_demo import create_sample_project
+from .services.sample_demo import create_sample_project, create_sample_walkthrough
 from .services.sound_design import sound_ids, sound_path
 from .services.sound_mix import (
     MUSIC_UPLOAD_EXTENSIONS,
@@ -992,11 +992,21 @@ def get_subtitles(
 
 @app.post("/api/projects/sample", response_model=ProjectEDL)
 def create_sample(
+    kind: Literal["recording", "film"] = "recording",
     user: AuthUser | None = Depends(_require_user_if_hosted),
 ) -> ProjectEDL:
+    """Open a sample: a short talking recording to cut, or a finished walkthrough film."""
     _enforce_project_quota(user)
     try:
-        edl = create_sample_project(DATA_DIR)
+        edl = None
+        if kind == "film":
+            try:
+                edl = create_sample_walkthrough(DATA_DIR)
+            except Exception:
+                # The bundled film is missing or unreadable. The recording still makes a sample.
+                logger.warning("Sample film could not be opened, using the sample recording", exc_info=True)
+        if edl is None:
+            edl = create_sample_project(DATA_DIR)
         if user is not None:
             auth_store.assign_project_owner(edl.projectId, user.id)
         return edl

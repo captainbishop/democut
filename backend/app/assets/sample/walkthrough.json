@@ -1,0 +1,1542 @@
+{
+ "projectId": "sample",
+ "source": {
+  "filename": "brightdesk-walkthrough.mp4",
+  "width": 1280,
+  "height": 720,
+  "fps": 30.0,
+  "duration": 39.333,
+  "hasAudio": true,
+  "mediaUrl": "/media/sample/normalized.mp4"
+ },
+ "words": [
+  {
+   "id": "w_0",
+   "text": "Brightdesk",
+   "start": 4.328,
+   "end": 4.803,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_1",
+   "text": "turns",
+   "start": 4.88,
+   "end": 5.149,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_2",
+   "text": "customer",
+   "start": 5.193,
+   "end": 5.585,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_3",
+   "text": "email",
+   "start": 5.649,
+   "end": 5.917,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_4",
+   "text": "into",
+   "start": 5.961,
+   "end": 6.188,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_5",
+   "text": "one",
+   "start": 6.225,
+   "end": 6.411,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_6",
+   "text": "shared",
+   "start": 6.441,
+   "end": 6.751,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_7",
+   "text": "inbox",
+   "start": 6.802,
+   "end": 7.07,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_8",
+   "text": "your",
+   "start": 7.114,
+   "end": 7.341,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_9",
+   "text": "whole",
+   "start": 7.378,
+   "end": 7.647,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_10",
+   "text": "team",
+   "start": 7.69,
+   "end": 7.918,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_11",
+   "text": "can",
+   "start": 7.955,
+   "end": 8.14,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_12",
+   "text": "answer.",
+   "start": 8.171,
+   "end": 8.563,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_13",
+   "text": "Open",
+   "start": 12.092,
+   "end": 12.326,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_14",
+   "text": "the",
+   "start": 12.364,
+   "end": 12.555,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_15",
+   "text": "inbox",
+   "start": 12.586,
+   "end": 12.862,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_16",
+   "text": "and",
+   "start": 12.907,
+   "end": 13.098,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_17",
+   "text": "the",
+   "start": 13.13,
+   "end": 13.321,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_18",
+   "text": "newest",
+   "start": 13.352,
+   "end": 13.671,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_19",
+   "text": "conversation",
+   "start": 13.722,
+   "end": 14.296,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_20",
+   "text": "is",
+   "start": 14.389,
+   "end": 14.538,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_21",
+   "text": "ready",
+   "start": 14.562,
+   "end": 14.839,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_22",
+   "text": "to",
+   "start": 14.884,
+   "end": 15.032,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_23",
+   "text": "read.",
+   "start": 15.056,
+   "end": 15.375,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_24",
+   "text": "Draft",
+   "start": 16.856,
+   "end": 17.107,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_25",
+   "text": "a",
+   "start": 17.147,
+   "end": 17.244,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_26",
+   "text": "reply,",
+   "start": 17.259,
+   "end": 17.587,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_27",
+   "text": "and",
+   "start": 17.64,
+   "end": 17.814,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_28",
+   "text": "the",
+   "start": 17.842,
+   "end": 18.016,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_29",
+   "text": "answer",
+   "start": 18.044,
+   "end": 18.333,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_30",
+   "text": "is",
+   "start": 18.38,
+   "end": 18.515,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_31",
+   "text": "written",
+   "start": 18.537,
+   "end": 18.865,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_32",
+   "text": "for",
+   "start": 18.918,
+   "end": 19.091,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_33",
+   "text": "you.",
+   "start": 19.12,
+   "end": 19.37,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_34",
+   "text": "Shared",
+   "start": 21.219,
+   "end": 21.525,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_35",
+   "text": "replies",
+   "start": 21.575,
+   "end": 21.922,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_36",
+   "text": "save",
+   "start": 21.979,
+   "end": 22.203,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_37",
+   "text": "the",
+   "start": 22.24,
+   "end": 22.424,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_38",
+   "text": "answers",
+   "start": 22.453,
+   "end": 22.801,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_39",
+   "text": "your",
+   "start": 22.857,
+   "end": 23.082,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_40",
+   "text": "team",
+   "start": 23.118,
+   "end": 23.343,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_41",
+   "text": "gives",
+   "start": 23.379,
+   "end": 23.645,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_42",
+   "text": "most.",
+   "start": 23.688,
+   "end": 23.994,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_43",
+   "text": "Assign",
+   "start": 27.379,
+   "end": 27.686,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_44",
+   "text": "to",
+   "start": 27.736,
+   "end": 27.88,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_45",
+   "text": "a",
+   "start": 27.903,
+   "end": 28.005,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_46",
+   "text": "teammate,",
+   "start": 28.022,
+   "end": 28.493,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_47",
+   "text": "and",
+   "start": 28.57,
+   "end": 28.754,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_48",
+   "text": "choose",
+   "start": 28.784,
+   "end": 29.092,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_49",
+   "text": "who",
+   "start": 29.142,
+   "end": 29.326,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_50",
+   "text": "should",
+   "start": 29.356,
+   "end": 29.663,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_51",
+   "text": "answer.",
+   "start": 29.713,
+   "end": 30.103,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_52",
+   "text": "One",
+   "start": 31.339,
+   "end": 31.543,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_53",
+   "text": "click,",
+   "start": 31.577,
+   "end": 31.963,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_54",
+   "text": "and",
+   "start": 32.026,
+   "end": 32.23,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_55",
+   "text": "Ada",
+   "start": 32.263,
+   "end": 32.468,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_56",
+   "text": "owns",
+   "start": 32.501,
+   "end": 32.751,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_57",
+   "text": "the",
+   "start": 32.792,
+   "end": 32.996,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_58",
+   "text": "conversation.",
+   "start": 33.029,
+   "end": 33.733,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_59",
+   "text": "That",
+   "start": 34.461,
+   "end": 34.696,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_60",
+   "text": "is",
+   "start": 34.734,
+   "end": 34.883,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  },
+  {
+   "id": "w_61",
+   "text": "Brightdesk.",
+   "start": 34.908,
+   "end": 35.484,
+   "confidence": 0.97,
+   "kind": "word",
+   "cut": false,
+   "cutReason": null
+  }
+ ],
+ "cuts": [
+  {
+   "id": "cut_0",
+   "start": 0.0,
+   "end": 4.248,
+   "reason": "silence",
+   "enabled": false
+  },
+  {
+   "id": "cut_1",
+   "start": 8.643,
+   "end": 12.012,
+   "reason": "silence",
+   "enabled": false
+  },
+  {
+   "id": "cut_2",
+   "start": 15.455,
+   "end": 16.776,
+   "reason": "silence",
+   "enabled": false
+  },
+  {
+   "id": "cut_3",
+   "start": 19.45,
+   "end": 21.139,
+   "reason": "silence",
+   "enabled": false
+  },
+  {
+   "id": "cut_4",
+   "start": 24.074,
+   "end": 27.299,
+   "reason": "silence",
+   "enabled": false
+  },
+  {
+   "id": "cut_5",
+   "start": 30.183,
+   "end": 31.259,
+   "reason": "silence",
+   "enabled": false
+  },
+  {
+   "id": "cut_6",
+   "start": 35.564,
+   "end": 39.333,
+   "reason": "silence",
+   "enabled": false
+  }
+ ],
+ "zoomKeyframes": [
+  {
+   "id": "z_0",
+   "start": 12.96,
+   "end": 17.86,
+   "targetX": 0.3333,
+   "targetY": 0.3528,
+   "scale": 1.5,
+   "easeIn": 0.45,
+   "easeOut": 0.45,
+   "source": "manual",
+   "enabled": true
+  },
+  {
+   "id": "z_1",
+   "start": 17.709,
+   "end": 22.209,
+   "targetX": 0.3333,
+   "targetY": 0.3528,
+   "scale": 1.5,
+   "easeIn": 0.45,
+   "easeOut": 0.45,
+   "source": "manual",
+   "enabled": true
+  },
+  {
+   "id": "z_2",
+   "start": 23.17,
+   "end": 27.27,
+   "targetX": 0.3846,
+   "targetY": 0.6154,
+   "scale": 1.3,
+   "easeIn": 0.45,
+   "easeOut": 0.45,
+   "source": "manual",
+   "enabled": true
+  },
+  {
+   "id": "z_3",
+   "start": 28.242,
+   "end": 29.102,
+   "targetX": 0.3414,
+   "targetY": 0.3333,
+   "scale": 1.5,
+   "easeIn": 0.45,
+   "easeOut": 0.45,
+   "source": "manual",
+   "enabled": true
+  },
+  {
+   "id": "z_4",
+   "start": 29.153,
+   "end": 31.233,
+   "targetX": 0.5,
+   "targetY": 0.5,
+   "scale": 1.5,
+   "easeIn": 0.45,
+   "easeOut": 0.45,
+   "source": "manual",
+   "enabled": true
+  },
+  {
+   "id": "z_5",
+   "start": 32.189,
+   "end": 35.489,
+   "targetX": 0.6023,
+   "targetY": 0.6375,
+   "scale": 1.5,
+   "easeIn": 0.45,
+   "easeOut": 0.45,
+   "source": "manual",
+   "enabled": true
+  }
+ ],
+ "chapters": [
+  {
+   "id": "ch_0",
+   "time": 4.228,
+   "title": "Open inbox",
+   "durationSec": 2.4,
+   "enabled": false
+  },
+  {
+   "id": "ch_1",
+   "time": 21.119,
+   "title": "Shared replies",
+   "durationSec": 2.4,
+   "enabled": false
+  },
+  {
+   "id": "ch_2",
+   "time": 27.279,
+   "title": "Assign to teammate",
+   "durationSec": 2.4,
+   "enabled": false
+  }
+ ],
+ "cards": [
+  {
+   "id": "card_0",
+   "start": 0.0,
+   "duration": 4.228,
+   "lines": [
+    "One inbox for every customer"
+   ],
+   "kind": "title",
+   "chip": null,
+   "wordmark": null,
+   "animation": "words",
+   "ground": "auto",
+   "accent": null,
+   "align": "center",
+   "enabled": true
+  },
+  {
+   "id": "card_1",
+   "start": 9.79,
+   "duration": 2.202,
+   "lines": [
+    "Open inbox"
+   ],
+   "kind": "section",
+   "chip": null,
+   "wordmark": null,
+   "animation": "words",
+   "ground": "auto",
+   "accent": null,
+   "align": "center",
+   "enabled": true
+  },
+  {
+   "id": "card_2",
+   "start": 25.075,
+   "duration": 2.204,
+   "lines": [
+    "Assign to teammate"
+   ],
+   "kind": "section",
+   "chip": null,
+   "wordmark": null,
+   "animation": "words",
+   "ground": "auto",
+   "accent": null,
+   "align": "center",
+   "enabled": true
+  },
+  {
+   "id": "card_3",
+   "start": 35.951,
+   "duration": 3.382,
+   "lines": [
+    "Try it yourself"
+   ],
+   "kind": "end",
+   "chip": null,
+   "wordmark": "Brightdesk",
+   "animation": "words",
+   "ground": "auto",
+   "accent": null,
+   "align": "center",
+   "enabled": true
+  }
+ ],
+ "waveform": {
+  "samplesPerSecond": 20,
+  "peaks": []
+ },
+ "style": {
+  "aspectRatio": "16:9",
+  "padding": 72,
+  "cornerRadius": 14,
+  "shadow": true,
+  "shadowStrength": 0.3,
+  "theme": "clean-light",
+  "accentColor": "#2f6bff",
+  "headingFont": "inter",
+  "look": {
+   "brightness": 0.0,
+   "contrast": 0.0,
+   "saturation": 0.0,
+   "warmth": 0.0,
+   "vignette": 0.0
+  },
+  "backdrop": "custom-gradient",
+  "backdropColor": "#f7f6f2",
+  "backdropColor2": "#e8e6df",
+  "backdropAngle": 160,
+  "backdropImage": null,
+  "backdropBlur": 0,
+  "captions": {
+   "enabled": false,
+   "position": "bottom",
+   "highlightActiveWord": true,
+   "size": "medium",
+   "preset": "pill",
+   "font": "inter",
+   "scale": 1.0,
+   "textColor": "#18181b",
+   "accentColor": null,
+   "boxColor": "#ffffff",
+   "boxOpacity": 0.94,
+   "uppercase": false
+  },
+  "cursor": {
+   "visible": true,
+   "shape": "arrow",
+   "size": 1.35,
+   "color": null,
+   "clickEffect": "ripple",
+   "clickColor": "#2f6bff",
+   "smoothing": 0.5,
+   "hideWhenIdle": false
+  },
+  "targetDurationSec": 120,
+  "silenceMode": "speedup",
+  "silenceSpeed": 2.0,
+  "silenceThreshold": 1.2
+ },
+ "sound": {
+  "voice": {
+   "volume": 1.0,
+   "muted": true
+  },
+  "music": {
+   "track": "calm",
+   "file": null,
+   "volume": 0.3,
+   "muted": false,
+   "duck": 0.7,
+   "fadeIn": 1.0,
+   "fadeOut": 2.0
+  },
+  "effects": {
+   "enabled": true,
+   "volume": 0.6,
+   "pack": "soft",
+   "clicks": true,
+   "typing": true,
+   "whoosh": true,
+   "pop": true
+  }
+ },
+ "status": "ready",
+ "errorMessage": null,
+ "generation": {
+  "engine": "local",
+  "model": null,
+  "latencyMs": null,
+  "style": "A short tour of the main screen and the actions it offers, because that is where the product starts.",
+  "targetDurationSec": 45,
+  "plannedSteps": 5,
+  "recordedSteps": 5,
+  "recordedDurationSec": 39.33,
+  "fallbacks": [],
+  "notes": [],
+  "format": "film",
+  "narration": false,
+  "theme": "clean-light",
+  "accentColor": "#2f6bff",
+  "look": "Clean Light sets off the light page, and the accent is the page's own colour #2f6bff."
+ },
+ "pointer": {
+  "samples": [
+   [
+    1.425,
+    0.5,
+    0.48
+   ],
+   [
+    4.228,
+    0.5,
+    0.48
+   ],
+   [
+    4.305,
+    0.5,
+    0.4748
+   ],
+   [
+    4.408,
+    0.5,
+    0.4612
+   ],
+   [
+    4.541,
+    0.5,
+    0.4349
+   ],
+   [
+    4.704,
+    0.5,
+    0.398
+   ],
+   [
+    4.837,
+    0.5,
+    0.3735
+   ],
+   [
+    4.941,
+    0.5,
+    0.3624
+   ],
+   [
+    5.008,
+    0.5,
+    0.36
+   ],
+   [
+    5.738,
+    0.5,
+    0.36
+   ],
+   [
+    5.841,
+    0.5017,
+    0.3682
+   ],
+   [
+    5.941,
+    0.5045,
+    0.3813
+   ],
+   [
+    6.091,
+    0.5104,
+    0.4093
+   ],
+   [
+    6.491,
+    0.5296,
+    0.5007
+   ],
+   [
+    6.641,
+    0.5355,
+    0.5287
+   ],
+   [
+    6.741,
+    0.5383,
+    0.5418
+   ],
+   [
+    6.841,
+    0.5398,
+    0.549
+   ],
+   [
+    6.891,
+    0.54,
+    0.55
+   ],
+   [
+    11.992,
+    0.54,
+    0.55
+   ],
+   [
+    11.995,
+    0.5377,
+    0.549
+   ],
+   [
+    12.04,
+    0.5312,
+    0.5461
+   ],
+   [
+    12.072,
+    0.5208,
+    0.5415
+   ],
+   [
+    12.107,
+    0.5069,
+    0.5354
+   ],
+   [
+    12.174,
+    0.4702,
+    0.5192
+   ],
+   [
+    12.24,
+    0.4241,
+    0.4989
+   ],
+   [
+    12.307,
+    0.3718,
+    0.4758
+   ],
+   [
+    12.337,
+    0.3444,
+    0.4637
+   ],
+   [
+    12.374,
+    0.3165,
+    0.4514
+   ],
+   [
+    12.405,
+    0.2886,
+    0.4391
+   ],
+   [
+    12.441,
+    0.2611,
+    0.427
+   ],
+   [
+    12.472,
+    0.2344,
+    0.4152
+   ],
+   [
+    12.539,
+    0.1849,
+    0.3933
+   ],
+   [
+    12.606,
+    0.1431,
+    0.3749
+   ],
+   [
+    12.672,
+    0.1122,
+    0.3613
+   ],
+   [
+    12.708,
+    0.1018,
+    0.3567
+   ],
+   [
+    12.739,
+    0.0952,
+    0.3538
+   ],
+   [
+    12.774,
+    0.093,
+    0.3528
+   ],
+   [
+    16.756,
+    0.093,
+    0.3528
+   ],
+   [
+    16.855,
+    0.1012,
+    0.3528
+   ],
+   [
+    16.988,
+    0.1219,
+    0.3528
+   ],
+   [
+    17.29,
+    0.1817,
+    0.3528
+   ],
+   [
+    17.389,
+    0.1964,
+    0.3528
+   ],
+   [
+    17.491,
+    0.2041,
+    0.3528
+   ],
+   [
+    17.523,
+    0.2047,
+    0.3528
+   ],
+   [
+    22.513,
+    0.2047,
+    0.3528
+   ],
+   [
+    22.515,
+    0.2042,
+    0.3548
+   ],
+   [
+    22.557,
+    0.2029,
+    0.3606
+   ],
+   [
+    22.623,
+    0.198,
+    0.3822
+   ],
+   [
+    22.651,
+    0.1945,
+    0.3973
+   ],
+   [
+    22.69,
+    0.1905,
+    0.4148
+   ],
+   [
+    22.717,
+    0.1861,
+    0.4344
+   ],
+   [
+    22.757,
+    0.1812,
+    0.4558
+   ],
+   [
+    22.784,
+    0.176,
+    0.4785
+   ],
+   [
+    22.823,
+    0.1706,
+    0.5022
+   ],
+   [
+    22.851,
+    0.165,
+    0.5266
+   ],
+   [
+    22.89,
+    0.1594,
+    0.5514
+   ],
+   [
+    22.917,
+    0.1537,
+    0.5762
+   ],
+   [
+    22.957,
+    0.1482,
+    0.6006
+   ],
+   [
+    22.984,
+    0.1427,
+    0.6243
+   ],
+   [
+    23.024,
+    0.1376,
+    0.647
+   ],
+   [
+    23.051,
+    0.1327,
+    0.6683
+   ],
+   [
+    23.09,
+    0.1282,
+    0.6879
+   ],
+   [
+    23.117,
+    0.1242,
+    0.7055
+   ],
+   [
+    23.157,
+    0.1208,
+    0.7206
+   ],
+   [
+    23.184,
+    0.118,
+    0.7329
+   ],
+   [
+    23.251,
+    0.1145,
+    0.748
+   ],
+   [
+    23.29,
+    0.1141,
+    0.75
+   ],
+   [
+    27.279,
+    0.1141,
+    0.75
+   ],
+   [
+    27.281,
+    0.1152,
+    0.7467
+   ],
+   [
+    27.323,
+    0.1185,
+    0.7371
+   ],
+   [
+    27.355,
+    0.1238,
+    0.7219
+   ],
+   [
+    27.39,
+    0.1309,
+    0.7015
+   ],
+   [
+    27.422,
+    0.1396,
+    0.6767
+   ],
+   [
+    27.456,
+    0.1496,
+    0.6478
+   ],
+   [
+    27.523,
+    0.173,
+    0.5804
+   ],
+   [
+    27.59,
+    0.1996,
+    0.5039
+   ],
+   [
+    27.621,
+    0.2136,
+    0.4637
+   ],
+   [
+    27.656,
+    0.2277,
+    0.4229
+   ],
+   [
+    27.688,
+    0.2419,
+    0.3821
+   ],
+   [
+    27.723,
+    0.2559,
+    0.3419
+   ],
+   [
+    27.754,
+    0.2695,
+    0.3028
+   ],
+   [
+    27.79,
+    0.2825,
+    0.2654
+   ],
+   [
+    27.82,
+    0.2947,
+    0.2303
+   ],
+   [
+    27.888,
+    0.3159,
+    0.1692
+   ],
+   [
+    27.954,
+    0.3316,
+    0.1239
+   ],
+   [
+    27.99,
+    0.3369,
+    0.1087
+   ],
+   [
+    28.02,
+    0.3403,
+    0.0991
+   ],
+   [
+    28.057,
+    0.3414,
+    0.0958
+   ],
+   [
+    31.239,
+    0.3414,
+    0.0958
+   ],
+   [
+    31.241,
+    0.3427,
+    0.0986
+   ],
+   [
+    31.272,
+    0.3465,
+    0.1065
+   ],
+   [
+    31.306,
+    0.3526,
+    0.1191
+   ],
+   [
+    31.373,
+    0.3707,
+    0.1566
+   ],
+   [
+    31.44,
+    0.3951,
+    0.2072
+   ],
+   [
+    31.507,
+    0.424,
+    0.2672
+   ],
+   [
+    31.706,
+    0.5198,
+    0.4661
+   ],
+   [
+    31.738,
+    0.5347,
+    0.4971
+   ],
+   [
+    31.805,
+    0.5616,
+    0.5529
+   ],
+   [
+    31.87,
+    0.583,
+    0.5974
+   ],
+   [
+    31.937,
+    0.5972,
+    0.6268
+   ],
+   [
+    31.974,
+    0.601,
+    0.6348
+   ],
+   [
+    32.005,
+    0.6023,
+    0.6375
+   ],
+   [
+    34.399,
+    0.6023,
+    0.6375
+   ],
+   [
+    34.471,
+    0.5979,
+    0.6299
+   ],
+   [
+    34.539,
+    0.5909,
+    0.6176
+   ],
+   [
+    34.639,
+    0.5758,
+    0.5915
+   ],
+   [
+    34.905,
+    0.5265,
+    0.506
+   ],
+   [
+    35.006,
+    0.5115,
+    0.4799
+   ],
+   [
+    35.073,
+    0.5044,
+    0.4676
+   ],
+   [
+    35.139,
+    0.5005,
+    0.4609
+   ],
+   [
+    35.171,
+    0.5,
+    0.46
+   ],
+   [
+    39.153,
+    0.5,
+    0.46
+   ]
+  ],
+  "events": [
+   {
+    "t": 13.113,
+    "kind": "click",
+    "x": 0.093,
+    "y": 0.3528
+   },
+   {
+    "t": 17.861,
+    "kind": "click",
+    "x": 0.2047,
+    "y": 0.3528
+   },
+   {
+    "t": 21.122,
+    "kind": "scroll",
+    "x": 0.2047,
+    "y": 0.3528
+   },
+   {
+    "t": 28.394,
+    "kind": "click",
+    "x": 0.3414,
+    "y": 0.0958
+   },
+   {
+    "t": 32.342,
+    "kind": "click",
+    "x": 0.6023,
+    "y": 0.6375
+   }
+  ]
+ }
+}

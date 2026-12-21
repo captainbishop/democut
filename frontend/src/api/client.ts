@@ -165,7 +165,7 @@ export function uploadRecording(file: File): Promise<ProjectEDL> {
 }
 
 export function loadSampleProject(): Promise<ProjectEDL> {
-  return request<ProjectEDL>("/api/projects/sample", {
+  return request<ProjectEDL>("/api/projects/sample?kind=film", {
     method: "POST",
   }).then(normalizeProjectEdl);
 }

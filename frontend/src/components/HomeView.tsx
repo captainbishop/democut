@@ -735,7 +735,7 @@ export default function HomeView({
               >
                 Load Sample Demo
                 <span className="text-[11px] font-normal text-muted-foreground">
-                  12s IDE clip
+                  39s walkthrough film
                 </span>
               </button>
             </div>
