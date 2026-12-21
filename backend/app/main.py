@@ -1068,7 +1068,7 @@ def _build_repo_demo(
     _remember_narration_voice(DATA_DIR / edl.projectId, request.useElevenLabs, voice_id)
     receipt = edl.generation
     logger.info(
-        "Demo built: project %s, mode %s, format %s, directed by %s (%s), %.1fs, %d cards, %d zooms, fallbacks %d",
+        "Demo built: project %s, mode %s, format %s, directed by %s (%s), %.1fs, %d cards (%s), %d cuts on, %d zooms, fallbacks %d",
         edl.projectId,
         request.mode,
         getattr(receipt, "format", None) or "none",
@@ -1076,6 +1076,8 @@ def _build_repo_demo(
         getattr(receipt, "model", None) or "no model",
         edl.source.duration,
         len(edl.cards),
+        ", ".join(f"{card.kind} {card.start:.1f}-{card.start + card.duration:.1f}" for card in edl.cards) or "none",
+        sum(1 for cut in edl.cuts if cut.enabled),
         len(edl.zoomKeyframes),
         len(getattr(receipt, "fallbacks", None) or []),
     )

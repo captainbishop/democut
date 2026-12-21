@@ -108,6 +108,8 @@ logger = logging.getLogger(__name__)
 ProgressFn = Callable[[str, float, str], None]
 
 VIEWPORT_W = 1280
+# A page that is up within this long loads under the intro card. A slower one has its loading cut.
+INTRO_COVERS_LOAD_SEC = 2.5
 VIEWPORT_H = 720
 CAPTURE_TIMEOUT_MS = 22_000
 GITHUB_API_TIMEOUT_SEC = 5.0
@@ -1306,13 +1308,21 @@ def record_live_walkthrough(
             cursor = [VIEWPORT_W * 0.5, VIEWPORT_H * 0.48]
             pointer.move(cursor[0], cursor[1])
 
+            # Seconds of loading at the head of the take that the finished video leaves out.
+            trimmed = [0.0]
+
             def hold_for_card(kind: str, seconds: float, lines: list[str], **extra: Any) -> None:
                 """Hold the take still for as long as the card covers it."""
                 start = elapsed()
                 page.wait_for_timeout(int(seconds * 1000))
                 if kind == "title":
-                    # The intro also covers the page loading under it.
-                    start = max(0.0, elapsed() - 10.0)
+                    if start <= INTRO_COVERS_LOAD_SEC:
+                        # A quick page loads under the intro.
+                        start = 0.0
+                    else:
+                        # A slow one would stretch the card, so the loading is cut and the card keeps its length.
+                        start = max(0.0, start - 0.4)
+                        trimmed[0] = start
                 cards.append(
                     TitleCard(
                         id=f"card_{len(cards)}",
@@ -1444,7 +1454,7 @@ def record_live_walkthrough(
 
             # Last resort when the steps ran short: a slow return to the top of the page.
             closing_sec = speech_seconds(plan.closing, plan.treatment) + 0.9 + end_sec
-            short_by = target_sec - (elapsed() + closing_sec + 0.5)
+            short_by = target_sec - (elapsed() - trimmed[0] + closing_sec + 0.5)
             if short_by > 1.0:
                 logger.info("Walkthrough ran %.1fs short of its length, holding before the closing", short_by)
                 hold_start = elapsed()

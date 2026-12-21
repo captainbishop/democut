@@ -1352,3 +1352,59 @@ def test_the_camera_lets_go_of_a_button_whose_click_opens_a_dialog(tmp_path: Pat
     assert all(abs(zoom.targetX - 0.5) < 0.12 for zoom in after), [
         (zoom.start, zoom.end, zoom.targetX) for zoom in after
     ]
+
+
+def test_a_slow_site_keeps_a_short_intro_card_and_loses_its_loading(tmp_path: Path) -> None:
+    import http.server
+    import socketserver
+    import threading
+    import time
+
+    # A page that takes three seconds to arrive and then polls, so the network never goes quiet.
+    html = _BRAND_HTML.replace(
+        "</body>",
+        "<script>setInterval(() => fetch('/ping?' + Date.now()).catch(() => {}), 250);</script></body>",
+    ).encode("utf-8")
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args: object) -> None:
+            return
+
+        def do_GET(self) -> None:  # noqa: N802
+            polling = self.path.startswith("/ping")
+            time.sleep(0.2 if polling else 3.0)
+            body = b"ok" if polling else html
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain" if polling else "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:
+                return
+
+    class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+        daemon_threads = True
+
+        def handle_error(self, request: object, client_address: object) -> None:
+            return
+
+    server = Server(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        edl = build_live_walkthrough_project(
+            tmp_path / "proj", "walk_slow", f"http://127.0.0.1:{server.server_address[1]}/",
+            display_name="Brightdesk", use_fireworks=False, allow_local=True,
+            target_duration_sec=30, format="film",
+        )
+    finally:
+        server.shutdown()
+
+    intro = edl.cards[0]
+    assert intro.kind == "title"
+    # The card keeps the length it was given instead of stretching over the wait.
+    assert intro.start > 3.0 and intro.duration <= 5.0, (intro.start, intro.duration)
+    # Everything before it is cut, so the finished video opens on the card.
+    head = edl.cuts[0]
+    assert (head.start, head.enabled) == (0.0, True) and abs(head.end - intro.start) < 0.01
+    assert all(zoom.start >= intro.start + intro.duration - 0.2 for zoom in edl.zoomKeyframes)
