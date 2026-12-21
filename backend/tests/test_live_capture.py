@@ -437,6 +437,60 @@ class _FakeNexus:
         return self._Resp(200, {"model": "open-weight-test", "choices": [{"message": {"tool_calls": [call]}}]})
 
 
+@pytest.fixture(autouse=True)
+def _forget_the_answering_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import walkthrough_director as wd
+
+    monkeypatch.setattr(wd, "_answering_model", [])
+
+
+class _Refused(Exception):
+    """What httpx raises for a 4xx, as far as the director looks at it."""
+
+    def __init__(self, status: int, text: str) -> None:
+        super().__init__(f"HTTP {status}")
+        self.response = type("Response", (), {"status_code": status, "text": text})()
+
+
+def test_the_director_finds_the_name_this_key_may_call_and_keeps_it(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    from app.services import walkthrough_director as wd
+
+    monkeypatch.delenv("FIREWORKS_NEXUS_PROVIDERS", raising=False)
+    monkeypatch.delenv("FIREWORKS_WALKTHROUGH_MODEL", raising=False)
+    us_router = "accounts/fireworks/routers/kimi-k3p1-pro-us"
+    asked: list[str] = []
+    fake = _FakeNexus(rounds=[], script_lines=[])
+
+    def post(url, headers=None, json=None, timeout=None):  # noqa: A002
+        asked.append(json["model"])
+        if json["model"] != us_router:
+            raise _Refused(404, '{"error": "Model not found, inaccessible, and/or not deployed"}')
+        return fake.post(url, headers=headers, json=json, timeout=timeout)
+
+    monkeypatch.setattr(wd.httpx, "post", post)
+    screen = {"targets": [{"id": "t0", "kind": "control", "label": "Run"}], "scroll_h": 720, "viewport_h": 720}
+    assert wd.walkthrough_models() == list(wd.WALKTHROUGH_DIRECTOR_MODELS)
+    with caplog.at_level(logging.WARNING, logger=wd.__name__):
+        session = wd.open_session("fw_test", wd.walkthrough_models())
+        session.choose_treatment({"display_name": "Acme"}, screen, 60)
+
+    # Each refused name is tried once, in order, and the one that answers directs the take.
+    assert asked == ["kimi-k3p1-pro", "accounts/fireworks/models/kimi-k3p1-pro", us_router]
+    refusals = [r.getMessage() for r in caplog.records if "did not answer" in r.getMessage()]
+    assert len(refusals) == 2 and all("HTTP 404 " in line and "Model not found" in line for line in refusals)
+    assert not any("fw_test" in line for line in refusals)
+
+    # The next take starts on the name that worked.
+    assert wd.walkthrough_models() == [us_router]
+    # A model named in the environment is the only one tried.
+    monkeypatch.setenv("FIREWORKS_WALKTHROUGH_MODEL", "auto")
+    assert wd.walkthrough_models() == ["auto"]
+
+
 def test_walkthroughs_are_directed_by_the_named_open_model(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.services import walkthrough_director as wd
 
@@ -495,7 +549,7 @@ def test_a_named_model_that_does_not_answer_hands_the_take_to_nexus_auto(
         ("auto", "fireworks"),
     ]
     assert session.active.engine == "nexus" and not session.fallbacks
-    assert sum("Nexus Auto directs the rest" in r.getMessage() for r in caplog.records) == 1
+    assert sum("Trying Nexus Auto for the rest" in r.getMessage() for r in caplog.records) == 1
     assert not any("fw_test" in r.getMessage() for r in caplog.records)
 
 

@@ -785,6 +785,15 @@ ROUTER_MODEL = "auto"
 # Directing a take is the hardest thing the generator asks of a model, so it goes to the
 # largest open-weight model Fireworks serves instead of whichever one the router picks.
 WALKTHROUGH_DIRECTOR_MODEL = "accounts/fireworks/models/kimi-k3p1-pro"
+# The same model under the other names Fireworks gives it. Which one a key may call depends
+# on the account: Nexus takes the short name, and a US-only account takes the US router.
+WALKTHROUGH_DIRECTOR_MODELS = (
+    "kimi-k3p1-pro",
+    WALKTHROUGH_DIRECTOR_MODEL,
+    "accounts/fireworks/routers/kimi-k3p1-pro-us",
+)
+# The name that last answered, so later takes skip the ones this key cannot call.
+_answering_model: list[str] = []
 # A model that reasons before it answers needs room for that ahead of the tool call.
 PINNED_MIN_TOKENS = 3000
 
@@ -794,15 +803,41 @@ def walkthrough_model() -> str:
     return (os.environ.get("FIREWORKS_WALKTHROUGH_MODEL") or "").strip() or WALKTHROUGH_DIRECTOR_MODEL
 
 
+def walkthrough_models() -> list[str]:
+    """Model names to try in order. A model named in the environment is the only one tried."""
+    named = (os.environ.get("FIREWORKS_WALKTHROUGH_MODEL") or "").strip()
+    if named:
+        return [named]
+    if _answering_model:
+        return list(_answering_model)
+    return list(WALKTHROUGH_DIRECTOR_MODELS)
+
+
+def _refusal(exc: Exception) -> str:
+    """Why a request failed, in a form that is safe to log."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    if status is None:
+        return type(exc).__name__
+    try:
+        detail = " ".join(str(response.text).split())[:160]
+    except Exception:
+        detail = ""
+    return f"HTTP {status} {detail}".strip()
+
+
 class NexusDirector:
     """Directs on Fireworks open-weight models: a named one, or whichever Nexus Auto picks."""
 
     engine = "nexus"
 
-    def __init__(self, api_key: str, model: str = ROUTER_MODEL) -> None:
+    def __init__(self, api_key: str, model: str | list[str] = ROUTER_MODEL) -> None:
         self._headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        names = [model] if isinstance(model, str) else list(model) or [ROUTER_MODEL]
+        # Names still to try if the current one is refused. The router is always last.
+        self._spare_models = [name for name in names[1:] if name != ROUTER_MODEL]
         self._requested_model = ROUTER_MODEL
-        self._use_model(model)
+        self._use_model(names[0])
         self.model: str | None = None
         self.latency_ms: int | None = 0
 
@@ -850,20 +885,25 @@ class NexusDirector:
             # The second try names the tool, so a model that answered in prose has to call it.
             forced = attempt == 2
             try:
-                try:
-                    data = self._post(tool, prompt, payload, ceiling, forced)
-                except Exception as exc:
-                    if self._requested_model == ROUTER_MODEL:
-                        raise
-                    # The named model is unavailable to this key or too slow. The router still works.
-                    logger.warning(
-                        "Director model %s did not answer %s (%s). Nexus Auto directs the rest of this take.",
-                        self._requested_model,
-                        name,
-                        type(exc).__name__,
-                    )
-                    self._use_model(ROUTER_MODEL)
-                    data = self._post(tool, prompt, payload, ceiling, forced)
+                while True:
+                    try:
+                        data = self._post(tool, prompt, payload, ceiling, forced)
+                        break
+                    except Exception as exc:
+                        if self._requested_model == ROUTER_MODEL:
+                            raise
+                        refused = getattr(getattr(exc, "response", None), "status_code", 500) < 500
+                        # A refusal says this key cannot call the model under this name, so the next
+                        # name is worth a try. Anything else is a slow or failing service.
+                        following = self._spare_models.pop(0) if refused and self._spare_models else ROUTER_MODEL
+                        logger.warning(
+                            "Director model %s did not answer %s (%s). Trying %s.",
+                            self._requested_model,
+                            name,
+                            _refusal(exc),
+                            "Nexus Auto for the rest of this take" if following == ROUTER_MODEL else following,
+                        )
+                        self._use_model(following)
             except Exception as exc:
                 logger.info("Director call %s attempt %d: failed, request error %s", name, attempt, type(exc).__name__)
                 raise DirectorError(f"{name}: {exc}") from exc
@@ -886,6 +926,8 @@ class NexusDirector:
             )
             if arguments is not None:
                 self.model = str(data.get("model") or self._requested_model)
+                if self._requested_model != ROUTER_MODEL and self._requested_model in WALKTHROUGH_DIRECTOR_MODELS:
+                    _answering_model[:] = [self._requested_model]
                 return arguments
             ceiling = min(16000, ceiling * 2)
         raise DirectorError(f"{name}: {problem}")
@@ -1214,7 +1256,7 @@ def clip_sentences(text: str, limit: int) -> str:
     return clip_words(text, limit)
 
 
-def open_session(api_key: str, model: str = ROUTER_MODEL) -> DirectorSession:
+def open_session(api_key: str, model: str | list[str] = ROUTER_MODEL) -> DirectorSession:
     local = LocalDirector()
     if api_key:
         return DirectorSession(primary=NexusDirector(api_key, model), local=local)
