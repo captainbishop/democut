@@ -14,7 +14,6 @@
 </p>
 
 <p align="center">
-  <a href="https://democut.up.railway.app"><strong>Live App</strong></a> ·
   <a href="#try-democut">Quick tour</a> ·
   <a href="#workspaces">Workspaces</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -28,9 +27,7 @@
 
 # DemoCut
 
-**Live hosted app:** [https://democut.up.railway.app](https://democut.up.railway.app)
-
-Recording a short product or engineering demo usually takes far longer than expected. Raw screen captures accumulate long pauses, filler words, botched takes, and small unreadable code panels, while existing tools split the workflow across macOS-only screen recorders and expensive cloud subscription editors.
+Recording a short product demo takes longer than it should. The raw capture is full of pauses, filler words and botched takes, the code on screen is too small to read, and the tools that fix this are split between macOS-only screen recorders and paid cloud editors.
 
 DemoCut turns a GitHub repo or a live app into a finished demo video, then lets you change anything about it. Paste a link and it opens the product in a real browser, works out what is worth showing, records the take with a pointer, clicks and zooms, and adds a theme in the product's own colors, title cards, music and sound effects. From there you edit in plain English, or by hand in the transcript, timeline and inspector. It runs **hosted multi-user** (private SQLite accounts, project history, and owner-scoped cloned voices) and **100% locally** on Windows, macOS, and Linux. A repo with no live site gets a 5-beat Slides demo built from its screenshots and README, or a 4-scene Code Tour. You can also drop in an existing recording or record your screen and microphone in the browser, edit with plain-English commands in the Command Bar (`Ctrl+K`) or directly through the transcript, timeline, and inspector, clone your own voice to narrate any script, and export 1080p MP4, 720p MP4, looping palette GIF, and time-remapped `.SRT`/`.VTT` subtitles.
 
@@ -38,35 +35,35 @@ Both the 60fps browser preview and the final renderer read one shared `edl.json`
 
 ## Try DemoCut
 
-Open the live deployment at **[https://democut.up.railway.app](https://democut.up.railway.app)** (create a private workspace account so your projects and cloned voices stay scoped to you) or start DemoCut locally (see [Run locally](#run-locally)), then try these five flows:
+Use the hosted app (make an account so your projects and cloned voices stay yours) or [run it locally](#run-locally). Five things to try:
 
-1. **Record a Live Walkthrough from any URL or GitHub Repo:** Paste any public web app URL (`https://…`) or GitHub repo (`owner/repo`) into the Generate Demo bar, choose **Walkthrough** (default), **Slides**, or **Code Tour**, and for a walkthrough pick a length from 30 seconds to 3 minutes. Walkthrough mode finds the repo's live homepage (or a static HTML preview) and makes the demo in three passes. A director decides how this product should be shown, scouts the app off camera across its screens, and writes one script sized to the length you picked. Headless Chromium then replays the scouted steps on camera with an animated pointer, typing, clicks and scrolling, and stays on each step for as long as its line takes to read. The director is Fireworks Nexus Auto (`model: auto`) whenever the server has a key, and an on-device director otherwise. A tool gets a hands-on task and a long page gets a guided read. Destructive buttons, account controls, links that leave the site and password fields are never used, and the only text it types comes from the README or the page. Progress is reported stage by stage while it works, narration runs locally or through ElevenLabs / your cloned voice, and the result opens in the studio with click-aligned zoom keyframes, chapters, and a receipt showing who directed the take, the style chosen, and the length aimed for and recorded. (If a repo has no live site, Walkthrough falls back to **Slides** mode.)
-2. **Record or Load a Sample:** Click **Load Sample Demo** for a 12-second IDE clip, drop any `.mp4`/`.mov`/`.webm`/`.mkv` recording, or click **Record Screen + Mic** to capture your screen while clicking the live preview to pin exact zoom markers.
-3. **Edit with Plain English (`Ctrl+K`):** Run compound commands across 36 studio tools (for example: `"Switch to emerald, fast-forward pauses at 2.5x, zoom 2x, and move captions to top"` or `"Auto-generate chapters, one-click demo polish"`). Inspect the inline action receipt pills showing the live served model and latency on Nexus Auto runs, toggle `Nexus Auto` / `Local` anytime, or edit directly in the transcript, timeline, and inspector with 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`).
-4. **Record or Clone Your Voice (`V`):** Open **Voiceover Studio** to record human narration against a chapter-synced teleprompter (with `Auto-Place`, `Replace Full`, or `At Chapter / Playhead` 20ms crossfade placement), or switch to **ElevenLabs AI** → **Clone My Voice** to clone your voice from a short mic sample, an uploaded clip, or a recorded take. Your cloned voice is saved privately to your account (`★ [Cloned]`), automatically selected for future Studio voiceovers and Repo Demos, and can be deleted inline anytime.
-5. **Export & Download Subtitles (`E`):** Choose Studio 1080p MP4, Social 720p MP4, or 12fps palette GIF, watch frame-by-frame progress, preview the finished render inline with exact byte size, and download the video plus time-remapped `.SRT` or `.VTT` subtitles.
+1. **Generate a demo from a repo or a live app.** Paste a GitHub repo (`owner/repo`) or any public URL, pick a length from 30 seconds to 3 minutes, and choose Film (title cards over music) or Tour (narrated, with captions). DemoCut scouts the app off camera, decides what is worth showing, then records the take in headless Chromium with a pointer, typing, clicks and zooms. It never presses destructive buttons, touches account controls, follows links off the site or types into password fields, and the only text it types comes from the README or the page. The result opens in the Studio with a theme in the product's colors, title cards, music, and a receipt naming the model that directed it. A repo with no live site becomes a Slides demo.
+2. **Bring your own recording.** Drop an `.mp4`, `.mov`, `.webm` or `.mkv`, click **Record Screen + Mic** to capture in the browser, or load the 12-second sample. While you record, click the live preview to mark where the camera should zoom.
+3. **Edit by typing (`Ctrl+K`).** Say what you want in plain English: `skip the first two seconds`, `make the captions yellow`, `add an intro card that says Ship faster`. One command can change several things. The receipt lists what changed, anything it could not do, and the model and latency when Nexus Auto handled it. Undo takes it back, 50 steps deep. The transcript, timeline and inspector do the same jobs by hand.
+4. **Narrate it (`V`).** Record your voice against a teleprompter that follows the chapters, or clone your voice with ElevenLabs from a short sample and have it read the script. A cloned voice is private to your account and you can delete it at any time.
+5. **Export (`E`).** Studio 1080p MP4, Social 720p MP4 or a 12fps looping GIF, with `.SRT` and `.VTT` subtitles timed to the edit.
 
 ## Workspaces
 
-The Landing screen brings together private account sign-in, file upload, browser screen recording, the 1-click sample demo, live URL / GitHub repo generation (`Walkthrough` / `Slides` / `Code Tour`), and the Settings popover (Fireworks Nexus Auto toggle + ElevenLabs narration voice selector), alongside live backend status, `Nexus Auto` / `ElevenLabs` pills, and a Projects button in the header that opens your saved projects in a side panel.
+The landing page has the dropzone, the recorder, the sample, and the demo generator with its Type, Length, Style and Voice-over choices. Settings holds the Nexus Auto switch and the narration voice. Projects opens your saved work in a side panel.
 
 ![DemoCut landing screen with the file dropzone, Record Screen, Load Sample Demo, and the demo generator with Type, Length, Style and Voice-over choices](docs/landing.png)
 
-The Studio puts the transcript editor, 60fps virtual-camera preview stage, tabbed inspector (`Theme`, `Sound`, `Captions`, `Cards`, `Look`, `Frame`, `Cursor`, `Camera`, `Pacing`, `Chapters`), and bottom waveform timeline in one workspace. Active words stay synced across the transcript and proportional captions while cut blocks, amber fast-forward spans, and draggable zoom pills update immediately. You can also edit on the timeline itself: click a cut to select it, drag its edges to trim it, hold `Shift` and drag to mark a range and then cut, zoom or play it, and drag chapter markers to retime them. The bottom command bar shows inline receipt pills with the engine, served model, and latency (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`), quick-command presets, and a `Nexus Auto` / `Local` toggle.
+The Studio keeps the transcript, the 60fps preview, the tabbed inspector (`Theme`, `Sound`, `Captions`, `Cards`, `Look`, `Frame`, `Cursor`, `Camera`, `Pacing`, `Chapters`) and the waveform timeline in one window. The spoken word stays highlighted in the transcript and the captions as it plays. On the timeline you can select a cut and drag its edges, hold `Shift` and drag to mark a range and then cut, zoom or play it, and drag chapter markers to retime them. The bar under the preview takes Edit with Text commands and shows a receipt for each one (`Local · 5ms` or `Nexus Auto · <model> · <n>ms`).
 
 ![DemoCut Studio on a generated walkthrough: transcript, zoomed preview with the recorded pointer and captions, tabbed inspector, Edit with Text bar, and a timeline with zoom pills and title cards](docs/studio.png)
+
+Voiceover Studio (`V`) records narration against a teleprompter that follows the chapters, and places it by `Auto-Place`, `Replace Full`, or `At Chapter / Playhead`. The **ElevenLabs AI** tab clones your voice from a short sample, an uploaded file or a take you just recorded.
+
+![DemoCut Voiceover Studio showing the Record Voice and ElevenLabs AI tabs, placement modes, and the script teleprompter](docs/voiceover.png)
+
+Export offers 1080p MP4, 720p MP4 and a 12fps GIF, sized for the aspect ratio you chose. It shows progress while it renders, plays the finished file with its size, and lets you export another format without editing again.
+
+![DemoCut export format selector showing 1080p MP4, 720p MP4, and Animated GIF presets](docs/export.png)
 
 A generated walkthrough opens with its title cards already in place. Each one is ordinary project state: edit it in the Cards tab, drag it on the timeline, or change it by text.
 
 ![A title card filling the DemoCut preview, with the card track under the waveform](docs/cards.png)
-
-Voiceover Studio (`V`) lets you record narration against a chapter-synced teleprompter (`Auto-Place`, `Replace Full`, or `At Chapter / Playhead`) or switch to **ElevenLabs AI** to clone your voice from a short sample, upload an audio file, or promote a recorded take into a private cloned voice (`[CLONED]`) saved to your account.
-
-![DemoCut Voiceover Studio showing ElevenLabs AI voice selector, Instant Voice Cloning panel, sample prompt, and script editor](docs/voiceover.png)
-
-The Export modal lets you choose 1080p MP4, 720p MP4, or 12fps palette GIF with per-aspect-ratio dimensions and edited duration, tracks render progress live, previews the rendered file inline with its byte size, and lets you export another format without re-editing.
-
-![DemoCut export format selector showing 1080p MP4, 720p MP4, and Animated GIF presets](docs/export.png)
 
 ## How it works
 
