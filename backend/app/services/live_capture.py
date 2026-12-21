@@ -154,6 +154,8 @@ class LiveCaptureResult:
     notes: list[str] = field(default_factory=list)
     cards: list[TitleCard] = field(default_factory=list)
     look: Look | None = None
+    # When the take ended on its own clock. The browser can keep recording a little past that.
+    take_sec: float = 0.0
 
 
 SIGN_IN_NOTE = "The app asks for sign-in, so this walkthrough covers the public pages."
@@ -1489,6 +1491,7 @@ def record_live_walkthrough(
             )
 
             pointer.hold()
+            take_end = elapsed()
             vid = page.video
             context.close()
             if vid is not None:
@@ -1517,6 +1520,7 @@ def record_live_walkthrough(
         click_markers=markers,
         pinned_markers=frozenset(pinned),
         duration=probe.duration,
+        take_sec=take_end,
         plan=plan,
         recorded_steps=recorded_steps,
         pointer=pointer.track(duration=probe.duration) if pointer is not None else None,
@@ -1557,6 +1561,24 @@ def _fade_edges(samples: np.ndarray) -> np.ndarray:
     out[:fade_n] *= ramp
     out[-fade_n:] *= ramp[::-1]
     return out
+
+
+def _trim_tail(video_path: Path, seconds: float) -> float:
+    """Cut a video to its first ``seconds``. Returns the new length, or 0 if it could not be cut."""
+    trimmed = video_path.with_name(f"{video_path.stem}.trim{video_path.suffix}")
+    cmd = [resolve_ffmpeg(), "-y", "-i", str(video_path), "-t", f"{seconds:.3f}", "-c", "copy", str(trimmed)]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, timeout=120)
+        length = probe_video(trimmed).duration
+        if length <= 0:
+            return 0.0
+        trimmed.replace(video_path)
+        return length
+    except Exception:
+        logger.warning("Could not trim the recording to the end of the take")
+        return 0.0
+    finally:
+        trimmed.unlink(missing_ok=True)
 
 
 def _mux_walkthrough_audio(video_path: Path, audio_wav: Path) -> float:
@@ -1712,6 +1734,9 @@ def build_live_walkthrough_project(
     probe = normalize_to_cfr(capture.video_path, normalized_path, target_fps=30)
     capture.video_path.unlink(missing_ok=True)
     video_duration = probe.duration if probe.duration > 0 else max(capture.duration, 10.0)
+    if 0 < capture.take_sec < video_duration - 0.3:
+        # Still frames recorded after the take ended would sit under the end card and stretch it.
+        video_duration = _trim_tail(normalized_path, capture.take_sec + 0.1) or video_duration
 
     narrations = [beat.narration for beat in capture.beats]
     _report(progress, "narrating", 0.84, "Recording the narration")
